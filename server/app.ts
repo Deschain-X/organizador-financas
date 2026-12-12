@@ -7,6 +7,7 @@ import { assetClassFromTicker, categorize } from '../shared/categorize';
 import { ASSET_CLASSES, CATEGORIES, type Dashboard, type Investment, type Liability, type Account } from '../shared/types';
 import type { DB } from './db';
 import { parseStatement } from './importers';
+import { allItemIds, type PluggyLike } from './pluggy';
 
 export interface SyncStatus {
   pluggy: string | null;
@@ -18,6 +19,7 @@ export interface AppDeps {
   db: DB;
   status: SyncStatus;
   runSync: () => Promise<unknown>;
+  pluggy?: PluggyLike | null;
   password?: string;
   today?: () => string;
 }
@@ -63,7 +65,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
 
 const num = (v: unknown) => (v === '' || v === null || v === undefined ? null : Number(v));
 
-export function createApp({ db, status, runSync, password, today }: AppDeps) {
+export function createApp({ db, status, runSync, password, today, pluggy }: AppDeps) {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
   app.use(express.text({ limit: '5mb', type: ['text/*', 'application/x-ofx'] }));
@@ -91,6 +93,43 @@ export function createApp({ db, status, runSync, password, today }: AppDeps) {
     } catch (e) {
       res.status(502).json({ ok: false, error: (e as Error).message });
     }
+  });
+
+  // Conexão com os bancos (Pluggy)
+  api.get('/pluggy', async (_req, res) => {
+    const ids = allItemIds(db);
+    const items = await Promise.all(
+      ids.map(async (id) => {
+        if (!pluggy) return { id, name: null, status: null };
+        try {
+          const it = (await pluggy.fetchItem(id)) as { connector: { name: string }; status?: string };
+          return { id, name: it.connector.name, status: it.status ?? null };
+        } catch (e) {
+          return { id, name: null, status: `erro: ${(e as Error).message}` };
+        }
+      }),
+    );
+    res.json({ configured: Boolean(pluggy), items });
+  });
+  api.post('/pluggy/connect-token', async (_req, res) => {
+    if (!pluggy?.createConnectToken) return void res.status(400).json({ error: 'Preencha PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET no .env e reinicie o app.' });
+    try {
+      res.json(await pluggy.createConnectToken());
+    } catch (e) {
+      res.status(502).json({ error: `Pluggy recusou as chaves: ${(e as Error).message}` });
+    }
+  });
+  api.post('/pluggy/items', async (req, res) => {
+    const id = String(req.body?.itemId ?? '').trim();
+    if (!/^[0-9a-f-]{20,}$/i.test(id)) return void res.status(400).json({ error: 'Item ID inválido.' });
+    const saved = db.getSetting<string[]>('pluggyItems', []);
+    if (!saved.includes(id)) db.setSetting('pluggyItems', [...saved, id]);
+    res.status(201).json({ ok: true });
+    void runSync().catch(() => {});
+  });
+  api.delete('/pluggy/items/:id', (req, res) => {
+    db.setSetting('pluggyItems', db.getSetting<string[]>('pluggyItems', []).filter((i) => i !== req.params.id));
+    res.json({ ok: true });
   });
 
   // Configurações: metas de alocação, orçamentos e taxa de referência

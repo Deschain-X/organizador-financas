@@ -1,16 +1,17 @@
 import 'dotenv/config';
 import { createApp, recordSnapshot, type SyncStatus } from './app';
 import { openDb } from './db';
-import { itemIdsFromEnv, pluggyFromEnv, syncPluggy } from './pluggy';
+import { allItemIds, pluggyFromEnv, syncPluggy } from './pluggy';
 import { marketOpen, refreshQuotes } from './quotes';
 
 const db = openDb();
 const status: SyncStatus = { pluggy: null, quotes: null, error: null };
 const pluggy = pluggyFromEnv();
-const itemIds = itemIdsFromEnv();
 
 async function syncBanks() {
-  if (!pluggy || itemIds.length === 0) return { skipped: 'Pluggy não configurado (.env)' };
+  const itemIds = allItemIds(db);
+  if (!pluggy) return { skipped: 'Pluggy não configurado (.env)' };
+  if (itemIds.length === 0) return { skipped: 'Nenhum banco conectado ainda' };
   try {
     const counts = await syncPluggy(db, pluggy, itemIds);
     status.pluggy = new Date().toISOString();
@@ -68,7 +69,7 @@ scheduleQuotes();
 // Foto diária do patrimônio, mesmo sem mudanças.
 setInterval(() => recordSnapshot(db), 60 * 60_000);
 
-const app = createApp({ db, status, runSync: runAll, password: process.env.APP_PASSWORD || undefined });
+const app = createApp({ db, status, runSync: runAll, pluggy, password: process.env.APP_PASSWORD || undefined });
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, () => {
   console.log(`Organizador rodando em http://localhost:${port}`);

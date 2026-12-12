@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ASSET_CLASSES, CATEGORIES, NON_SPENDING, type Dashboard } from '../../shared/types';
 import { api, brl } from '../api';
+import { BankConnections } from './BankConnections';
 
 type Kind = 'accounts' | 'investments' | 'liabilities';
 
@@ -49,6 +50,8 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
     <div className="stack">
       {msg && <p className="pos">{msg}</p>}
       {err && <p className="error">{err}</p>}
+
+      <BankConnections reload={reload} />
 
       <div className="card">
         <h2>Alocação-alvo da carteira</h2>

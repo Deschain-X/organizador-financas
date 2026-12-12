@@ -34,8 +34,9 @@ Para desenvolver: `npm run dev` (interface em http://localhost:5173 com recarga 
 
 1. Crie uma conta em [meu.pluggy.ai](https://meu.pluggy.ai) e conecte, pelo Open Finance, o Banco do Brasil, o Nubank, a XP e a Caixa.
 2. Crie uma conta no [dashboard do Pluggy](https://dashboard.pluggy.ai). Em *Customization*, adicione o conector **MeuPluggy**. Em *Applications*, crie uma aplicação de desenvolvimento e copie o `client_id` e o `client_secret` para `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET` no `.env`.
-3. Abra a aplicação de demonstração do dashboard, escolha **MeuPluggy** e autorize **uma vez para cada banco**. Cada autorização gera um *item*; copie os IDs para `PLUGGY_ITEM_IDS`, separados por vírgula.
-4. Reinicie o app (`npm start`). Ele busca os últimos 12 meses na primeira vez.
+3. Reinicie o app (`npm start`) e abra *Contas e ajustes › Conexão com os bancos*. Clique em **Conectar banco**, escolha **MeuPluggy** e autorize. Repita **uma vez para cada banco**. O app guarda cada conexão sozinho e busca os últimos 12 meses na primeira vez.
+
+Se a janela de conexão não abrir, use a aplicação de demonstração do dashboard do Pluggy (escolha MeuPluggy e autorize cada banco) e cole o *Item ID* que ela mostra no campo "Já tem um Item ID?". Também dá para listar os IDs em `PLUGGY_ITEM_IDS` no `.env`, separados por vírgula.
 
 O passo a passo oficial está em [github.com/pluggyai/meu-pluggy](https://github.com/pluggyai/meu-pluggy). O MeuPluggy atualiza os dados uma vez por dia.
 

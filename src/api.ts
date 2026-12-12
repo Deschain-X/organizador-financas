@@ -23,6 +23,10 @@ export const api = {
   addInvestment: (i: object) => call('POST', '/investments', i),
   addLiability: (l: object) => call('POST', '/liabilities', l),
   remove: (kind: 'transactions' | 'accounts' | 'investments' | 'liabilities', id: string) => call('DELETE', `/${kind}/${encodeURIComponent(id)}`),
+  pluggy: () => call<{ configured: boolean; items: { id: string; name: string | null; status: string | null }[] }>('GET', '/pluggy'),
+  connectToken: () => call<{ accessToken: string }>('POST', '/pluggy/connect-token'),
+  addItem: (itemId: string) => call('POST', '/pluggy/items', { itemId }),
+  removeItem: (id: string) => call('DELETE', `/pluggy/items/${encodeURIComponent(id)}`),
   importStatement: (account: string, content: string) => call<{ imported: number }>('POST', `/import?account=${encodeURIComponent(account)}`, content, 'text/plain'),
 };
 

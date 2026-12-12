@@ -115,6 +115,29 @@ describe('API', () => {
     const r = await request(app).post('/api/import?account=nu').set('Content-Type', 'text/csv').send('date,title,amount\n2026-12-01,Spotify,21.90');
     expect(r.body.imported).toBe(1);
   });
+  it('salva conexões de banco e gera token do Pluggy', async () => {
+    const db = openDb(':memory:');
+    let synced = 0;
+    const fake = {
+      fetchItem: async () => ({ connector: { name: 'MeuPluggy' }, status: 'UPDATED' }),
+      createConnectToken: async () => ({ accessToken: 'tok' }),
+    } as unknown as PluggyLike;
+    const app = createApp({ db, status: { pluggy: null, quotes: null, error: null }, runSync: async () => synced++, pluggy: fake });
+    expect((await request(app).post('/api/pluggy/connect-token').expect(200)).body.accessToken).toBe('tok');
+    await request(app).post('/api/pluggy/items').send({ itemId: 'nao-e-id' }).expect(400);
+    const id = '3f2a1b4c-5d6e-7f80-9a1b-2c3d4e5f6a7b';
+    await request(app).post('/api/pluggy/items').send({ itemId: id }).expect(201);
+    await request(app).post('/api/pluggy/items').send({ itemId: id }).expect(201);
+    expect(synced).toBe(2);
+    const st = (await request(app).get('/api/pluggy').expect(200)).body;
+    expect(st).toEqual({ configured: true, items: [{ id, name: 'MeuPluggy', status: 'UPDATED' }] });
+    await request(app).delete(`/api/pluggy/items/${id}`).expect(200);
+    expect((await request(app).get('/api/pluggy')).body.items).toEqual([]);
+  });
+  it('sem chaves do Pluggy, explica o que falta', async () => {
+    const { app } = setup();
+    expect((await request(app).post('/api/pluggy/connect-token').expect(400)).body.error).toMatch(/PLUGGY_CLIENT_ID/);
+  });
   it('exige senha quando configurada', async () => {
     const { app } = setup('segredo');
     await request(app).get('/api/dashboard').expect(401);

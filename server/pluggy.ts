@@ -11,6 +11,7 @@ export interface PluggyLike {
   fetchAllTransactions(accountId: string, options?: { dateFrom?: string }): Promise<PTransaction[]>;
   fetchInvestments(itemId: string): Promise<{ results: PInvestment[] }>;
   fetchLoans(itemId: string): Promise<{ results: Loan[] }>;
+  createConnectToken?(itemId?: string): Promise<{ accessToken: string }>;
 }
 
 export function pluggyFromEnv(): PluggyLike | null {
@@ -24,6 +25,11 @@ export function itemIdsFromEnv(): string[] {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+/** Conexões salvas pelo botão "Conectar banco" do app, somadas às do .env. */
+export function allItemIds(db: DB): string[] {
+  return [...new Set([...itemIdsFromEnv(), ...db.getSetting<string[]>('pluggyItems', [])])];
 }
 
 const isoDate = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
