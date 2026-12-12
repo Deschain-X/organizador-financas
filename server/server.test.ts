@@ -287,3 +287,16 @@ describe('Pix na conta', () => {
     expect(pix(200, { documentNumber: { type: 'CPF', value: '999.888.777-66' }, name: 'Joao Silva' }).category).toBe('Transferências');
   });
 });
+
+describe('aprender categoria', () => {
+  it('corrigir um Pix vale para os outros com a mesma descrição, inclusive os próximos', () => {
+    const db = openDb(':memory:');
+    const tx = (id: string, date: string) => ({ id, accountId: 'nu', date, description: 'Pix para Mari Souza', amount: -200, category: 'Outros gastos' as const, source: 'pluggy' as const });
+    db.upsertTransaction(tx('a', '2026-10-01'));
+    db.upsertTransaction(tx('b', '2026-11-01'));
+    expect(db.learnCategory('a', 'Contas da casa')).toBe(2);
+    db.upsertTransaction(tx('b', '2026-11-01'));
+    db.upsertTransaction(tx('c', '2026-12-01'));
+    expect(db.transactions().map((t) => t.category)).toEqual(['Contas da casa', 'Contas da casa', 'Contas da casa']);
+  });
+});

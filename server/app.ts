@@ -184,8 +184,9 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
   });
   api.patch('/transactions/:id', (req, res) => {
     if (!CATEGORIES.includes(req.body?.category)) return void res.status(400).json({ error: 'Categoria inválida.' });
-    db.setCategory(req.params.id, req.body.category);
-    res.json({ ok: true });
+    if (req.body.onlyThis) db.setCategory(req.params.id, req.body.category);
+    const changed = req.body.onlyThis ? 1 : db.learnCategory(req.params.id, req.body.category);
+    res.json({ ok: true, changed });
   });
   api.delete('/transactions/:id', (req, res) => {
     db.remove('transactions', req.params.id);

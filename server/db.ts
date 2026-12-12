@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Account, Budgets, CardBill, Investment, Liability, Snapshot, Targets, Transaction } from '../shared/types';
+import { normalize } from '../shared/categorize';
 
 export type DB = ReturnType<typeof openDb>;
 
@@ -57,6 +58,8 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     currency: 'BRL', avgPrice: null, fxRate: null, purchaseFx: null,
   };
 
+  const ruleKey = (d: string) => normalize(d).replace(/\(parcela[^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+
   const getSetting = <T>(key: string, fallback: T): T => {
     const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
     return row ? (JSON.parse(row.value) as T) : fallback;
@@ -109,6 +112,8 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
         .all(from ?? '0000') as Transaction[],
     /** Insere ou atualiza; não sobrescreve categoria que o usuário corrigiu à mão. */
     upsertTransaction(t: Transaction) {
+      const learned = getSetting<Record<string, string>>('categoryRules', {})[ruleKey(t.description)];
+      if (learned) t = { ...t, category: learned as Transaction['category'] };
       db.prepare(
         `INSERT INTO transactions (id, account_id, date, description, amount, category, source)
          VALUES (@id, @accountId, @date, @description, @amount, @category, @source)
@@ -118,6 +123,22 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     },
     setCategory(id: string, category: string) {
       db.prepare('UPDATE transactions SET category = ?, category_locked = 1 WHERE id = ?').run(category, id);
+    },
+    /**
+     * Corrige a categoria e aprende: todos os lançamentos com a mesma descrição (ex.: "Pix para Fulana"),
+     * os antigos e os que vierem, passam a usar essa categoria. Devolve quantos foram alterados.
+     */
+    learnCategory(id: string, category: string): number {
+      const row = db.prepare('SELECT description FROM transactions WHERE id = ?').get(id) as { description: string } | undefined;
+      if (!row) return 0;
+      const key = ruleKey(row.description);
+      setSetting('categoryRules', { ...getSetting<Record<string, string>>('categoryRules', {}), [key]: category });
+      const all = db.prepare('SELECT id, description FROM transactions').all() as { id: string; description: string }[];
+      const upd = db.prepare('UPDATE transactions SET category = ? WHERE id = ?');
+      let n = 0;
+      for (const t of all) if (ruleKey(t.description) === key) { upd.run(category, t.id); n++; }
+      db.prepare('UPDATE transactions SET category_locked = 1 WHERE id = ?').run(id);
+      return n;
     },
 
     /** Aplicações em carteira hoje. */
