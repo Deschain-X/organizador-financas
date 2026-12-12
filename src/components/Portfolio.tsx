@@ -90,7 +90,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
       )}
 
       <div className="card">
-        <h2><Ic icon={Briefcase} tone="teal" size="sm" />Aplicações</h2>
+        <h2><Ic icon={Briefcase} tone="blue" size="sm" />Aplicações</h2>
         <div style={{ overflowX: 'auto' }}>
           <table>
             <thead>
@@ -154,7 +154,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
 
       {data.liabilities.length > 0 && (
         <div className="card">
-          <h2><Ic icon={Building2} tone="coral" size="sm" />Dívidas</h2>
+          <h2><Ic icon={Building2} tone="gold" size="sm" />Dívidas</h2>
           <table>
             <thead><tr><th>Contrato</th><th className="num">Saldo devedor</th><th className="num hide-sm">Parcela</th><th className="num hide-sm">Parcelas restantes</th><th className="num">Taxa ao ano</th></tr></thead>
             <tbody>

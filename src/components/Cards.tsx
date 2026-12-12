@@ -21,7 +21,7 @@ export function Cards({ data }: { data: Dashboard }) {
     <div className="stack">
       <div className="grid">
         <div className="card tile hero">
-          <div className="label"><Ic icon={Receipt} tone="coral" />Faturas em aberto</div>
+          <div className="label"><Ic icon={Receipt} tone="gold" />Faturas em aberto</div>
           <div className="value">{brl(totalOpen)}</div>
           <div className="sub">{data.cards.length} cartões</div>
         </div>
@@ -37,7 +37,7 @@ export function Cards({ data }: { data: Dashboard }) {
         return (
           <div className="card" key={c.id}>
             <h2>
-              <Ic icon={CreditCard} tone="violet" size="sm" />
+              <Ic icon={CreditCard} tone="navy" size="sm" />
               {c.name} <span className="muted">· {c.institution}</span>
             </h2>
             <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>

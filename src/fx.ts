@@ -1,8 +1,7 @@
-// Efeitos visuais: onda no clique dos botões, confete nos botões principais e números que "contam" até o valor.
+// Efeitos visuais: onda no clique dos botões e números que "contam" até o valor.
 import { useEffect, useRef, useState } from 'react';
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SPARKS = ['#cf9c18', '#e8c25a', '#1d4ed8', '#7d9ff0', '#0e2670'];
 
 export function installClickEffects() {
   document.addEventListener('pointerdown', (e) => {
@@ -18,22 +17,6 @@ export function installClickEffects() {
     el.appendChild(wave);
     wave.addEventListener('animationend', () => wave.remove());
 
-    if (el.classList.contains('primary')) {
-      for (let i = 0; i < 7; i++) {
-        const s = document.createElement('span');
-        s.className = 'spark';
-        s.style.background = SPARKS[i % SPARKS.length];
-        const a = (Math.PI * 2 * i) / 7 + Math.random() * 0.5;
-        const d = 34 + Math.random() * 26;
-        s.style.left = `${e.clientX}px`;
-        s.style.top = `${e.clientY}px`;
-        s.style.setProperty('--dx', `${Math.cos(a) * d}px`);
-        s.style.setProperty('--dy', `${Math.sin(a) * d}px`);
-        s.style.setProperty('--rot', `${Math.round(Math.random() * 120 - 60)}deg`);
-        document.body.appendChild(s);
-        s.addEventListener('animationend', () => s.remove());
-      }
-    }
   });
 }
 

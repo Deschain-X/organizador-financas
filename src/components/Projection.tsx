@@ -72,10 +72,10 @@ export function Projection({ data }: { data: Dashboard }) {
   const monthlyRealRate = Math.pow(1 + realRate(rate, true) / 100, 1 / 12) - 1;
   const freedom = avgExpenses > 0 ? avgExpenses / monthlyRealRate : null;
   const milestones = [
-    { icon: Medal, tone: 'teal' as Tone, title: 'Primeiros R$ 100 mil', target: 100_000, freedom: false },
+    { icon: Medal, tone: 'blue' as Tone, title: 'Primeiros R$ 100 mil', target: 100_000, freedom: false },
     { icon: Award, tone: 'blue' as Tone, title: 'R$ 500 mil', target: 500_000, freedom: false },
     { icon: Gem, tone: 'gold' as Tone, title: 'O primeiro milhão', target: 1_000_000, freedom: false },
-    ...(freedom ? [{ icon: Sun, tone: 'violet' as Tone, title: 'Rendimento paga seus gastos', target: freedom, freedom: true }] : []),
+    ...(freedom ? [{ icon: Sun, tone: 'navy' as Tone, title: 'Rendimento paga seus gastos', target: freedom, freedom: true }] : []),
   ].map((m) => ({ ...m, year: start >= m.target ? 0 : yearOf((p) => p.total >= m.target) }));
   // Ano em que o rendimento do ano passa a ser maior que tudo o que você aporta no ano.
   const crossover = yearOf((p, i) => i > 0 && p.total - full[i - 1].total - monthly * 12 > monthly * 12);
@@ -96,14 +96,14 @@ export function Projection({ data }: { data: Dashboard }) {
           <div className="sub">Começando de {brl(start)} e somando {brl(monthly)} por mês</div>
         </div>
         <div className="card tile">
-          <div className="label"><Ic icon={Sparkles} tone="green" />Os juros terão feito</div>
+          <div className="label"><Ic icon={Sparkles} tone="gold" />Os juros terão feito</div>
           <div className="value pos"><Money value={end.growth} /></div>
           <div className="sub">Cada real seu vira {multiplier.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} reais</div>
         </div>
       </div>
 
       <div className="card">
-        <h2><Ic icon={ChartArea} tone="violet" size="sm" />Para onde seu dinheiro vai</h2>
+        <h2><Ic icon={ChartArea} tone="navy" size="sm" />Para onde seu dinheiro vai</h2>
         <div className="proj-controls">
           <label>
             <span>Quanto você guarda por mês <b>{brl(monthly)}</b></span>
@@ -167,7 +167,7 @@ export function Projection({ data }: { data: Dashboard }) {
         <div className="milestones">
           {milestones.map((m) => (
             <div key={m.title} className={`milestone ${m.year === null ? 'locked' : ''}`}>
-              {m.year === null ? <Ic icon={Lock} tone="navy" /> : <Ic icon={m.year === 0 ? CircleCheck : m.icon} tone={m.year === 0 ? 'green' : m.tone} />}
+              {m.year === null ? <Ic icon={Lock} tone="navy" /> : <Ic icon={m.year === 0 ? CircleCheck : m.icon} tone={m.year === 0 ? 'gold' : m.tone} />}
               <div className="t">{m.title}{m.freedom && ` (${brl(m.target)})`}</div>
               <div className="v">
                 {m.year === 0 ? 'Já conquistado' : m.year === null ? `Mais de ${MAX_YEARS} anos` : `Em ${THIS_YEAR + m.year} · ${m.year} ${m.year === 1 ? 'ano' : 'anos'}`}

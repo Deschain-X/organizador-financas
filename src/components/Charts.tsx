@@ -9,7 +9,7 @@ export const compact = (v: number) =>
 export const axis = { stroke: 'var(--text-secondary)', fontSize: 12, tickLine: false, axisLine: false } as const;
 
 /** Paleta da carteira: tons de azul e amarelo intercalados, para vizinhos se distinguirem. */
-export const CLASS_COLORS = ['#1d4ed8', '#cf9c18', '#0e2670', '#7d9ff0', '#9c7108', '#0f8a7e', '#e8c25a', '#5b45c4'];
+export const CLASS_COLORS = ['#1d4ed8', '#cf9c18', '#0e2670', '#7d9ff0', '#9c7108', '#4f7be6', '#e8c25a', '#071337'];
 
 export function NetWorthChart({ history }: { history: Dashboard['history'] }) {
   if (history.length < 2) {

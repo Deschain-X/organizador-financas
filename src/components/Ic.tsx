@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 
-export type Tone = 'blue' | 'gold' | 'teal' | 'coral' | 'violet' | 'navy' | 'green' | 'muted';
+export type Tone = 'blue' | 'gold' | 'navy' | 'muted';
 
 /** Ícone de traço dentro de um quadradinho colorido. A cor identifica a seção. */
 export function Ic({ icon: I, tone = 'blue', size }: { icon: LucideIcon; tone?: Tone; size?: 'sm' | 'lg' }) {

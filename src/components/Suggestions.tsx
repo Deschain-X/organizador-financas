@@ -5,10 +5,10 @@ import { Ic } from './Ic';
 
 const PRIORITY = { 1: 'Urgente', 2: 'Importante', 3: 'Quando puder' } as const;
 const KIND = {
-  gasto: { label: 'Gastos', icon: ShoppingCart, tone: 'coral' },
+  gasto: { label: 'Gastos', icon: ShoppingCart, tone: 'gold' },
   carteira: { label: 'Carteira', icon: ChartPie, tone: 'gold' },
-  reserva: { label: 'Reserva', icon: ShieldCheck, tone: 'teal' },
-  divida: { label: 'Dívidas', icon: Building2, tone: 'violet' },
+  reserva: { label: 'Reserva', icon: ShieldCheck, tone: 'blue' },
+  divida: { label: 'Dívidas', icon: Building2, tone: 'navy' },
 } as const;
 const PRIORITY_ICON = { 1: TriangleAlert, 2: CircleAlert, 3: Clock } as const;
 
@@ -42,7 +42,7 @@ export function Suggestions({ data }: { data: Dashboard }) {
     <div className="stack">
       {savings > 0 && (
         <div className="card tile">
-          <div className="label"><Ic icon={PiggyBank} tone="green" />Economia possível seguindo as sugestões de gastos</div>
+          <div className="label"><Ic icon={PiggyBank} tone="gold" />Economia possível seguindo as sugestões de gastos</div>
           <div className="value pos"><Money value={savings} /> por mês</div>
         </div>
       )}

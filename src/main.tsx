@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/nunito';
-import '@fontsource-variable/lora';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/space-grotesk';
 import { App } from './App';
 import { installClickEffects } from './fx';
 import './styles.css';

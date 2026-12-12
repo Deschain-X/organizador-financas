@@ -25,15 +25,15 @@ function checks(d: Dashboard): Check[] {
   const has = (kind: string) => d.suggestions.some((s) => s.kind === kind);
   return [
     {
-      icon: ShieldCheck, tone: 'teal', title: 'Reserva de emergência', done: !has('reserva'),
+      icon: ShieldCheck, tone: 'blue', title: 'Reserva de emergência', done: !has('reserva'),
       detail: has('reserva') ? 'Ainda abaixo de 6 meses de gastos.' : 'Cobre seus imprevistos.',
     },
     {
-      icon: PiggyBank, tone: 'green', title: 'Poupar 20% da renda', done: rate !== null && rate >= 0.2,
+      icon: PiggyBank, tone: 'gold', title: 'Poupar 20% da renda', done: rate !== null && rate >= 0.2,
       detail: rate === null ? 'Aparece depois do primeiro mês.' : `Você guardou ${pct(rate * 100)} em ${monthLabel(last!.month)}.`,
     },
     {
-      icon: ListChecks, tone: 'coral', title: 'Gastos no orçamento', done: over.length === 0,
+      icon: ListChecks, tone: 'gold', title: 'Gastos no orçamento', done: over.length === 0,
       detail: over.length === 0 ? 'Nenhuma categoria estourou.' : `${over.map((c) => c.category).join(', ')} passou do previsto.`,
     },
     {
@@ -45,7 +45,7 @@ function checks(d: Dashboard): Check[] {
       detail: targeted.length === 0 ? 'Defina a alocação-alvo em Contas e ajustes.' : offTarget.length === 0 ? 'Todas as classes a até 5 pontos da meta.' : `${offTarget.length} classe(s) fora da meta.`,
     },
     {
-      icon: Building2, tone: 'violet', title: 'Dívidas sob controle', done: !has('divida'),
+      icon: Building2, tone: 'navy', title: 'Dívidas sob controle', done: !has('divida'),
       detail: has('divida') ? 'Há dívida mais cara que a renda fixa.' : 'Nenhuma dívida mais cara que seus investimentos.',
     },
   ];

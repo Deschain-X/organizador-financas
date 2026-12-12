@@ -34,13 +34,13 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
           <div className="sub">{data.investments.length} aplicações</div>
         </div>
         <div className="card tile">
-          <div className="label"><Ic icon={Landmark} tone="teal" />Em conta</div>
+          <div className="label"><Ic icon={Landmark} tone="blue" />Em conta</div>
           <div className="value"><Money value={nw.cash} /></div>
           <div className="sub">{data.accounts.filter((a) => a.kind === 'conta' || a.kind === 'poupanca').length} contas
             {nw.property > 0 && ` · bens ${brl(nw.property)}`}</div>
         </div>
         <div className="card tile">
-          <div className="label"><Ic icon={ShoppingBag} tone="coral" />Gastos do mês</div>
+          <div className="label"><Ic icon={ShoppingBag} tone="gold" />Gastos do mês</div>
           <div className="value"><Money value={spending.expenses} /></div>
           <div className="sub">
             Renda {brl(spending.income)}
@@ -64,7 +64,7 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
 
       {data.netWorthMonthly.length > 0 && (
         <div className="card">
-          <h2><Ic icon={CalendarRange} tone="teal" size="sm" />Patrimônio mês a mês</h2>
+          <h2><Ic icon={CalendarRange} tone="blue" size="sm" />Patrimônio mês a mês</h2>
           <div style={{ overflowX: 'auto' }}>
             <table>
               <thead>
@@ -120,7 +120,7 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
       )}
 
       <div className="card teaser">
-        <Ic icon={Telescope} tone="violet" size="lg" />
+        <Ic icon={Telescope} tone="navy" size="lg" />
         <div>
           <b>Quanto o seu patrimônio pode virar?</b>
           <div className="muted">Brinque com aportes, rendimento e prazo e veja suas próximas conquistas.</div>

@@ -2,7 +2,7 @@
 export function Logo({ size = 44 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 44 44" aria-hidden>
-      <rect x="1" y="1" width="42" height="42" rx="12" fill="rgb(255 255 255 / 0.12)" stroke="rgb(255 255 255 / 0.3)" />
+      <rect x="1" y="1" width="42" height="42" rx="10" fill="rgb(255 255 255 / 0.1)" stroke="rgb(255 255 255 / 0.3)" />
       <ellipse cx="22" cy="30" rx="11" ry="4" fill="none" stroke="#e8c25a" strokeWidth="2" />
       <path d="M11 25v5M33 25v5" stroke="#e8c25a" strokeWidth="2" strokeLinecap="round" />
       <ellipse cx="22" cy="25" rx="11" ry="4" fill="#cf9c18" stroke="#e8c25a" strokeWidth="2" />

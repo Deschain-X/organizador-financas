@@ -34,7 +34,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
   return (
     <div className="stack">
       <div className="card">
-        <h2><Ic icon={ShoppingCart} tone="coral" size="sm" />Gastos por categoria em {monthLabel(data.month)}</h2>
+        <h2><Ic icon={ShoppingCart} tone="gold" size="sm" />Gastos por categoria em {monthLabel(data.month)}</h2>
         {rows.length === 0 ? (
           <p className="muted">Sem gastos registrados neste mês.</p>
         ) : (
@@ -85,7 +85,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2><Ic icon={Receipt} tone="teal" size="sm" />Movimentações</h2>
+        <h2><Ic icon={Receipt} tone="blue" size="sm" />Movimentações</h2>
         <form className="inline" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 8 }}>
           <input placeholder="Buscar" value={filter} onChange={(e) => setFilter(e.target.value)} />
           <select value={cat} onChange={(e) => setCat(e.target.value)}>

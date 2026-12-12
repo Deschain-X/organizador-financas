@@ -70,7 +70,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2><Ic icon={ListChecks} tone="coral" size="sm" />Orçamento mensal por categoria</h2>
+        <h2><Ic icon={ListChecks} tone="gold" size="sm" />Orçamento mensal por categoria</h2>
         <p className="muted">Deixe em branco as categorias sem limite.</p>
         <form className="inline" onSubmit={(e) => { e.preventDefault(); void run(() => api.saveSettings({ budgets }), 'Orçamentos salvos.'); }}>
           {CATEGORIES.filter((c) => !NON_SPENDING.has(c)).map((c) => (
@@ -91,7 +91,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2><Ic icon={Percent} tone="teal" size="sm" />Taxa de referência (CDI ao ano)</h2>
+        <h2><Ic icon={Percent} tone="blue" size="sm" />Taxa de referência (CDI ao ano)</h2>
         <p className="muted">Usada para dizer se vale mais amortizar uma dívida ou investir. Atualize quando o CDI mudar.</p>
         <form className="inline" onSubmit={(e) => { e.preventDefault(); void run(() => api.saveSettings({ referenceRate: rate }), 'Taxa salva.'); }}>
           <label>CDI (% a.a.)<input type="number" step="0.01" value={rate} onChange={(e) => setRate(Number(e.target.value))} /></label>
@@ -130,7 +130,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2><Ic icon={PenLine} tone="violet" size="sm" />Cadastro manual</h2>
+        <h2><Ic icon={PenLine} tone="navy" size="sm" />Cadastro manual</h2>
         <p className="muted">Para o que a conexão automática não trouxer. Itens vindos dos bancos aparecem sozinhos e não precisam de cadastro.</p>
 
         <h3>Conta, cartão ou bem</h3>
