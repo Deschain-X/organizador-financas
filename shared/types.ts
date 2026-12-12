@@ -72,6 +72,7 @@ export const CATEGORIES = [
   'Viagem',
   'Tarifas e juros',
   'Impostos',
+  'Consultório',
   'Outros gastos',
   'Salário e renda',
   'Transferências',
