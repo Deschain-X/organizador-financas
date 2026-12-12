@@ -420,3 +420,13 @@ describe('compra em dólar', () => {
     expect(b.amount).toBe(-20);
   });
 });
+
+describe('regra aprendida sobrevive à mudança de formato', () => {
+  it('"Transferência enviada pelo Pix|LUIZA X" e "Pix para LUIZA X" são a mesma regra', () => {
+    const db = openDb(':memory:');
+    db.upsertTransaction({ id: 'a', accountId: 'nu', date: '2026-02-01', description: 'Transferência enviada pelo Pix|LUIZA X', amount: -50, category: 'Outros gastos', source: 'pluggy' });
+    db.learnCategory('a', 'Consultório');
+    db.upsertTransaction({ id: 'b', accountId: 'nu', date: '2026-03-01', description: 'Pix para LUIZA X', amount: -50, category: 'Outros gastos', source: 'pluggy' });
+    expect(db.transactions().find((t) => t.id === 'b')?.category).toBe('Consultório');
+  });
+});
