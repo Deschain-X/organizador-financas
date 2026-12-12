@@ -5,6 +5,7 @@ import { openDb } from './db';
 import { parseStatement } from './importers';
 import { loanAnnualRate, mapTransaction, syncPluggy, type PluggyLike } from './pluggy';
 import { fetchQuote, refreshQuotes } from './quotes';
+import { foreignGain, maturityProjection } from '../shared/history';
 
 const setup = (password?: string) => {
   const db = openDb(':memory:');
@@ -205,6 +206,25 @@ describe('API', () => {
     expect(voo).toMatchObject({ code: 'VOO', assetClass: 'Exterior', quantity: 20, price: 500, balance: 54000, avgPrice: 400, purchaseFx: 5 });
     expect(d.netWorth.invested).toBe(108000);
     expect(d.rates).toEqual({ cdi: 14, ipca: 4.5 });
+  });
+  it('cadastra bonds e fundos em dólar pelo saldo e valor aplicado', async () => {
+    const db = openDb(':memory:');
+    const app = createApp({ db, status: { pluggy: null, quotes: null, error: null }, runSync: async () => 0, quote: async (c) => (c === 'USDBRL=X' ? 5 : null), today: () => '2026-12-12' });
+    await request(app).post('/api/foreign-positions').send({ kind: 'bond', name: 'Klabin SA', value: 1000 }).expect(400); // sem vencimento
+    await request(app).post('/api/foreign-positions').send({ kind: 'bond', name: 'Klabin SA', value: 999.63, invested: 1008.9, rate: 5.49, dueDate: '2029-04-03' }).expect(200);
+    await request(app).post('/api/foreign-positions').send({ kind: 'fund', name: 'JP Morgan Global High Yield Bond (A)', value: 21110.58, invested: 20875 }).expect(200);
+    await request(app).post('/api/foreign-positions').send({ kind: 'fund', name: 'JP Morgan Global High Yield Bond (A)', value: 21200, invested: 20875 }).expect(200); // atualiza
+    const d = (await request(app).get('/api/dashboard')).body;
+    expect(d.investments).toHaveLength(2);
+    const bond = d.investments.find((i: { name: string }) => i.name === 'Klabin SA');
+    const fund = d.investments.find((i: { name: string }) => i.name.startsWith('JP'));
+    expect(bond).toMatchObject({ id: 'manual:us:bond:klabin-sa', code: null, dueDate: '2029-04-03', fixedRate: 5.49, avgPrice: 1 });
+    expect(bond.balance).toBeCloseTo(999.63 * 5, 6);
+    expect(foreignGain(bond)!.usdGain).toBeCloseTo(999.63 - 1008.9, 6);
+    expect(fund.balance).toBeCloseTo(21200 * 5, 6);
+    const p = maturityProjection(bond, '2026-12-12', d.rates)!;
+    expect(p).toMatchObject({ foreign: true, taxRate: 0 });
+    expect(p.gross).toBeCloseTo(999.63 * 5 * 1.0549 ** ((Date.parse('2029-04-03') - Date.parse('2026-12-12')) / 86_400_000 / 365), 4);
   });
   it('atualiza ativos em dólar na rodada de cotações', async () => {
     const { db } = setup();

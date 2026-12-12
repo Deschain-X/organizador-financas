@@ -16,7 +16,19 @@ export const api = {
   sync: () => call<{ ok: boolean }>('POST', '/sync'),
   settings: () =>
     call<{ targets: Record<string, number>; budgets: Record<string, number>; referenceRate: number; ipcaProjection: number }>('GET', '/settings'),
-  saveForeignPosition: (p: { ticker?: string; quantity: number; avgPrice?: number | null; purchaseFx?: number | null; institution?: string }) =>
+  saveForeignPosition: (p: {
+    ticker?: string;
+    kind?: string;
+    name?: string;
+    quantity?: number;
+    value?: number;
+    invested?: number | null;
+    rate?: number | null;
+    dueDate?: string;
+    avgPrice?: number | null;
+    purchaseFx?: number | null;
+    institution?: string;
+  }) =>
     call('POST', '/foreign-positions', p),
   saveSettings: (s: object) => call('PUT', '/settings', s),
   contribution: (amount: number) => call<Record<string, number>>('POST', '/contribution', { amount }),

@@ -242,30 +242,48 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
     recordSnapshot(db);
     res.status(201).json(i);
   });
-  // Conta internacional (fora do Open Finance): cada posição em dólar. Sem ticker = caixa em US$.
+  // Conta internacional (fora do Open Finance), em dólar:
+  // - ticker (ação, ETF, REIT): quantidade de cotas, preço do Yahoo;
+  // - bond ou fundo (nome, sem ticker): saldo de hoje e valor aplicado em US$, atualizados à mão;
+  // - sem ticker e sem nome: caixa em US$.
   api.post('/foreign-positions', async (req, res) => {
     const b = req.body ?? {};
     const ticker = String(b.ticker ?? '').trim().toUpperCase();
     if (ticker && !/^[A-Z][A-Z0-9.\-]{0,9}$/.test(ticker)) return void res.status(400).json({ error: 'Ticker inválido (ex.: VOO, AAPL, BRK-B).' });
-    const quantity = Number(b.quantity);
-    if (!(quantity >= 0)) return void res.status(400).json({ error: ticker ? 'Informe a quantidade de cotas.' : 'Informe o saldo em dólares.' });
-    const id = `manual:us:${ticker ? ticker.toLowerCase() : 'caixa'}`;
+    const name = String(b.name ?? '').trim();
+    const kind: 'ticker' | 'bond' | 'fund' | 'cash' = ticker ? 'ticker' : !name ? 'cash' : b.kind === 'bond' || b.dueDate ? 'bond' : 'fund';
+    const slug = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+    const id = `manual:us:${kind === 'ticker' ? ticker.toLowerCase() : kind === 'cash' ? 'caixa' : `${kind}:${slug(name)}`}`;
+    // Bond/fundo: quantidade = valor aplicado e preço = saldo / aplicado (preço médio 1), para o ganho em US$ sair do mesmo cálculo.
+    const value = Number(kind === 'ticker' ? b.quantity : b.value ?? b.quantity);
+    if (!(value >= 0)) return void res.status(400).json({ error: kind === 'ticker' ? 'Informe a quantidade de cotas.' : 'Informe o saldo em dólares.' });
+    const invested = num(b.invested);
+    const dueDate = kind === 'bond' ? (typeof b.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.dueDate) ? b.dueDate : null) : null;
+    if (kind === 'bond' && !dueDate) return void res.status(400).json({ error: 'Informe o vencimento do bond.' });
     const prev = db.investments().find((i) => i.id === id);
     const others = db.investments().filter((i) => i.currency === 'USD');
     let fx = prev?.fxRate ?? others.find((i) => i.fxRate)?.fxRate ?? null;
-    let price = ticker ? prev?.price ?? null : 1;
+    let quantity = value;
+    let price: number | null = 1;
+    let avgPrice = num(b.avgPrice) ?? prev?.avgPrice ?? null;
+    if (kind === 'ticker') price = prev?.price ?? null;
+    else if ((kind === 'bond' || kind === 'fund') && invested && invested > 0) {
+      quantity = invested;
+      price = value / invested;
+      avgPrice = 1;
+    } else if (kind !== 'cash') avgPrice = null;
     try {
       fx = (await quote(FX_CODE)) ?? fx;
-      if (ticker) price = (await quote(ticker, 'USD')) ?? price;
+      if (kind === 'ticker') price = (await quote(ticker, 'USD')) ?? price;
     } catch {
       /* sem internet: mantém a última cotação */
     }
-    if (ticker && price === null) return void res.status(400).json({ error: `Não achei a cotação de ${ticker}. Confira o ticker.` });
+    if (kind === 'ticker' && price === null) return void res.status(400).json({ error: `Não achei a cotação de ${ticker}. Confira o ticker.` });
     const i: Investment = {
       id,
       source: 'manual',
       institution: b.institution || prev?.institution || 'XP Global',
-      name: ticker ? b.name || prev?.name || ticker : 'Caixa (US$)',
+      name: kind === 'ticker' ? name || prev?.name || ticker : kind === 'cash' ? 'Caixa (US$)' : name,
       code: ticker || null,
       assetClass: 'Exterior',
       quantity,
@@ -274,8 +292,11 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
       updatedAt: new Date().toISOString(),
       currency: 'USD',
       fxRate: fx,
-      avgPrice: num(b.avgPrice) ?? prev?.avgPrice ?? null,
+      avgPrice,
       purchaseFx: num(b.purchaseFx) ?? prev?.purchaseFx ?? null,
+      dueDate,
+      fixedRate: kind === 'bond' ? num(b.rate) : null,
+      rateType: null,
     };
     db.upsertInvestment(i);
     recordSnapshot(db);

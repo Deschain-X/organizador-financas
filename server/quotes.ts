@@ -85,7 +85,7 @@ export async function refreshQuotes(db: DB, fetcher: Fetcher = fetch) {
     }
     for (const inv of usd) {
       try {
-        const price = inv.code ? (await fetchQuote(inv.code, fetcher, '', 'USD')) ?? inv.price : 1;
+        const price = inv.code ? (await fetchQuote(inv.code, fetcher, '', 'USD')) ?? inv.price : inv.price ?? 1;
         const rate = fx ?? inv.fxRate ?? null;
         if (price && rate) {
           db.upsertInvestment({ ...inv, price, fxRate: rate, balance: (inv.quantity ?? 0) * price * rate, updatedAt: now });
