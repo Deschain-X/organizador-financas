@@ -76,6 +76,7 @@ export const CATEGORIES = [
   'Consultório',
   'Outros gastos',
   'Salário e renda',
+  'Atendimentos',
   'Transferências',
   'Investimentos',
   'Pagamento de fatura',
@@ -86,11 +87,15 @@ export type Category = (typeof CATEGORIES)[number];
 /** Categorias que não são consumo (não entram no total de gastos). */
 export const NON_SPENDING: ReadonlySet<Category> = new Set<Category>([
   'Salário e renda',
+  'Atendimentos',
   'Transferências',
   'Investimentos',
   'Pagamento de fatura',
   'Ignorado',
 ]);
+
+/** Categorias de ganho (entram na renda). */
+export const INCOME: ReadonlySet<Category> = new Set<Category>(['Salário e renda', 'Atendimentos']);
 
 export const ASSET_CLASSES = [
   'Renda fixa',

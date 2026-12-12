@@ -283,8 +283,9 @@ describe('Pix na conta', () => {
   it('Pix para a corretora não é gasto', () => {
     expect(pix(-10000, { documentNumber: { type: 'CNPJ', value: '02.332.886/0001-04' }, name: 'XP Investimentos CCTVM' }).category).toBe('Transferências');
   });
-  it('Pix recebido não é renda nem gasto', () => {
-    expect(pix(200, { documentNumber: { type: 'CPF', value: '999.888.777-66' }, name: 'Joao Silva' }).category).toBe('Transferências');
+  it('Pix recebido de pessoa física é atendimento (ganho); de empresa é transferência', () => {
+    expect(pix(200, { documentNumber: { type: 'CPF', value: '999.888.777-66' }, name: 'Joao Silva' }).category).toBe('Atendimentos');
+    expect(pix(200, { documentNumber: { type: 'CNPJ', value: '12.345.678/0001-90' }, name: 'Empresa X LTDA' }).category).toBe('Transferências');
   });
 });
 

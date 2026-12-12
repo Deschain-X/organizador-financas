@@ -2,6 +2,7 @@ import {
   ASSET_CLASSES,
   CATEGORIES,
   NON_SPENDING,
+  INCOME,
   type Account,
   type AllocationRow,
   type Budgets,
@@ -57,7 +58,7 @@ export function monthTotals(transactions: Transaction[], month: string) {
   for (const t of transactions) {
     if (monthOf(t.date) !== month) continue;
     if (isSpending(t)) expenses += -t.amount;
-    else if (t.amount > 0 && t.category === 'Salário e renda') income += t.amount;
+    else if (INCOME.has(t.category)) income += t.amount;
   }
   return { income, expenses };
 }

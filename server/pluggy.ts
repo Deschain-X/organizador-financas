@@ -91,8 +91,13 @@ export function classifyTransfer(t: PTransaction, ownerDoc: string | null, amoun
   const myDoc = onlyDigits(me?.documentNumber?.value) || onlyDigits(ownerDoc);
   const name = other?.name?.trim();
   const sameOwner = (otherDoc && myDoc && otherDoc === myDoc) || /mesma titularidade|same person|entre contas/i.test(`${t.description} ${t.category ?? ''}`);
-  if (sameOwner || amount > 0) {
+  if (sameOwner) {
     return { category: 'Transferências', description: name ? `${amount < 0 ? 'Pix para' : 'Pix de'} ${name}` : t.description };
+  }
+  if (amount > 0) {
+    // Pix recebido de pessoa física = pagamento de atendimento do consultório (ganho). De empresa ou sem dados, transferência.
+    const fromPerson = name && other?.documentNumber?.type !== 'CNPJ' && !OWN_INSTITUTIONS.test(name);
+    return { category: fromPerson ? 'Atendimentos' : 'Transferências', description: name ? `Pix de ${name}` : t.description };
   }
   // Saída para terceiros
   const label = name ? `Pix para ${name}` : t.description;
