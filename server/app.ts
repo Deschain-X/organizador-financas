@@ -298,7 +298,7 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
   api.post('/foreign-positions', async (req, res) => {
     const b = req.body ?? {};
     const ticker = String(b.ticker ?? '').trim().toUpperCase();
-    if (ticker && !/^[A-Z][A-Z0-9.\-]{0,9}$/.test(ticker)) return void res.status(400).json({ error: 'Ticker inválido (ex.: VOO, AAPL, BRK-B).' });
+    if (ticker && !/^[A-Z0-9][A-Z0-9.\-]{0,15}$/.test(ticker)) return void res.status(400).json({ error: 'Ticker inválido (ex.: VOO, AAPL, BRK-B ou o código Yahoo de um fundo, como 0P0000XXXX.F).' });
     const name = String(b.name ?? '').trim();
     const kind: 'ticker' | 'bond' | 'fund' | 'cash' = ticker ? 'ticker' : !name ? 'cash' : b.kind === 'bond' || b.dueDate ? 'bond' : 'fund';
     const slug = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
