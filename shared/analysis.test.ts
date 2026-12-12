@@ -56,6 +56,8 @@ describe('categorize', () => {
     expect(categorize('ONIX DISTRIBUIDORA', -250)).toBe('Carro');
     expect(categorize('Wagner', -150)).toBe('Carro');
     expect(categorize('GROWTH SUPPLEMENTS', -180)).toBe('Mercado');
+    expect(categorize('ABASTECEDORA X', -300, 'Utilities')).toBe('Carro');
+    expect(categorize('TAKTO*CREMERS', -1119)).toBe('Consultório');
     expect(categorize('UBER *TRIP', -30)).toBe('Transporte');
     expect(categorize('A. MELLO ESPORTES LTDA', -120)).toBe('Esporte');
     expect(categorize('Porto Seguro Auto', -300)).toBe('Carro');
