@@ -342,6 +342,8 @@ export function bankLabel(name: string | null | undefined): string {
   const n = normalize(name ?? '');
   if (!n) return 'Outros';
   if (/xp global|xp inc|international/.test(n)) return 'XP Global';
+  // As contas da XP chegam pelo agregador MeuPluggy.
+  if (/meu ?pluggy/.test(n)) return 'XP';
   if (/\bnu\b|nubank|nu pagamentos|nu invest/.test(n)) return 'Nubank';
   if (/\bxp\b|xp invest/.test(n)) return 'XP';
   if (/banco do brasil|^bb\b/.test(n)) return 'Banco do Brasil';
@@ -366,7 +368,8 @@ export function netWorthByBank(accounts: Account[], investments: Investment[], l
     else if (a.kind === 'bem') r.property += a.balance;
     else if (a.kind === 'cartao') r.cards += Math.max(0, a.balance);
   }
-  for (const i of investments) row(i.custody || i.institution).invested += i.balance;
+  // Posições em dólar (inclusive o caixa em US$) ficam na conta internacional.
+  for (const i of investments) row(i.currency === 'USD' ? 'XP Global' : i.custody || i.institution).invested += i.balance;
   for (const l of liabilities) row(l.institution).loans += l.outstanding;
   for (const r of rows.values()) r.net = r.cash + r.invested + r.property - r.cards - r.loans;
   return [...rows.values()].filter((r) => Math.abs(r.net) > 0.5 || r.cards || r.loans).sort((a, b) => b.net - a.net);

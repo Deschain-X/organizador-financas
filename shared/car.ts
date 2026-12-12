@@ -8,9 +8,9 @@ export type CarGroup = (typeof CAR_GROUPS)[number];
 const RULES: [RegExp, CarGroup][] = [
   [/onix ?distrib|posto|combustivel|gasolina|shell|ipiranga|petrobras|\bbr mania|\bsim rede|buffon|alesat/, 'Combustível'],
   [/franquia|bradesco|seguro|porto seguro|azul seguros|tokio marine|allianz|mapfre|hdi/, 'Seguro'],
-  [/ipva|licenciamento|detran|multa|dpvat/, 'Impostos e taxas'],
-  [/\bmello\b|\bwagner\b|oficina|mecanic|pneu|auto ?center|autopecas|pecas|revisao|concessionaria|lava ?(jato|car)|lavagem|funilaria|alinhamento|bateria/, 'Manutenção'],
-  [/estacion|parking|\bpark\b|sem parar|veloe|conectcar|pedagio|zona azul|indigo|estapar/, 'Estacionamento e pedágio'],
+  [/ipva|licenciamento|detran|multa|dpvat|secretaria da fazenda|sefaz/, 'Impostos e taxas'],
+  [/\bmello\b|\bwagner\b|\bturbo\b|oficina|mecanic|pneu|auto ?center|autopecas|pecas|revisao|concessionaria|lava ?(jato|car)|lavagem|funilaria|alinhamento|bateria/, 'Manutenção'],
+  [/estacion|\bestac\b|sigapay|via ?costeira|via ?sul|\bccr\b|autopista|concepa|parking|\bpark\b|sem parar|veloe|conectcar|pedagio|zona azul|indigo|estapar/, 'Estacionamento e pedágio'],
   [/uber|\b99\b|99app|99 pop|cabify|taxi/, 'Aplicativos e táxi'],
 ];
 
@@ -34,16 +34,17 @@ export interface CarReport {
   items: (Transaction & { group: CarGroup })[];
 }
 
-/** Últimos 12 meses fechados + o mês atual. Valores positivos = gasto (estornos abatem). */
+/** Últimos 12 meses corridos. Valores positivos = gasto (estornos abatem). */
 export function carReport(transactions: Transaction[], today: string): CarReport {
   const months: string[] = [];
   const [y, m] = today.slice(0, 7).split('-').map(Number);
-  for (let i = 11; i >= 0; i--) {
+  for (let i = 12; i >= 0; i--) {
     const d = new Date(Date.UTC(y, m - 1 - i, 1));
     months.push(d.toISOString().slice(0, 7));
   }
-  const inRange = new Set(months);
-  const items = carTransactions(transactions).filter((t) => inRange.has(monthOf(t.date)) && t.date <= today);
+  // Últimos 12 meses corridos (de hoje menos 1 ano até hoje), em 13 colunas de mês.
+  const from = `${y - 1}${today.slice(4, 10)}`;
+  const items = carTransactions(transactions).filter((t) => t.date > from && t.date <= today);
   const empty = () => Object.fromEntries(CAR_GROUPS.map((g) => [g, 0])) as Record<CarGroup, number>;
   const rows = months.map((month) => ({ month, total: 0, ...empty() }));
   const byGroup = new Map<CarGroup, { group: CarGroup; total: number; count: number }>();

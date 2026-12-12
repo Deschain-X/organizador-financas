@@ -123,6 +123,7 @@ describe('netWorthByBank', () => {
     const rows = netWorthByBank([acc('conta', 5000), acc('cartao', 1200)], [cdb, nuCaixinha, inv('PETR4', 'Ações', 10000)], [loan]);
     expect(rows.map((r) => [r.bank, r.net])).toEqual([['XP', 60000], ['Nubank', 6800], ['Caixa', -200000]]);
     expect(bankLabel('XP Global')).toBe('XP Global');
+    expect(bankLabel('MeuPluggy')).toBe('XP');
     expect(bankLabel('Banco do Brasil S.A.')).toBe('Banco do Brasil');
   });
 });

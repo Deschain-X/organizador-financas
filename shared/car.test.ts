@@ -17,9 +17,12 @@ describe('carReport', () => {
       tx('2026-12-05', 'IPVA 2026', -900, 'Impostos'),
       tx('2026-12-06', 'Mercado', -50, 'Mercado'),
       tx('2025-10-01', 'ONIXDISTRIBUIDORA', -280),
+      tx('2025-12-26', 'Pix para SECRETARIA DA FAZENDA', -2000),
+      tx('2026-04-27', 'SIGAPAY', -5),
     ], '2026-12-12');
-    expect(r.total).toBe(2530);
+    expect(r.total).toBe(4535);
+    expect(r.months).toHaveLength(13);
     expect(r.months.at(-1)).toMatchObject({ month: '2026-12', total: 1050, Manutenção: 150, 'Impostos e taxas': 900 });
-    expect(r.byGroup.map((g) => g.group)).toEqual(['Combustível', 'Seguro', 'Manutenção', 'Impostos e taxas']);
+    expect(r.byGroup.map((g) => g.group)).toEqual(['Combustível', 'Seguro', 'Manutenção', 'Impostos e taxas', 'Estacionamento e pedágio']);
   });
 });
