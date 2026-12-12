@@ -655,3 +655,8 @@ input[type='range']::-moz-range-thumb { width: 16px; height: 16px; border-radius
   .hero .value { font-size: 30px; }
   .groups-sum { grid-template-columns: 1fr 1fr; }
 }
+@media (max-width: 960px) {
+  .month-label { min-width: 0; padding: 0 4px; font-size: 13.5px; }
+  .period-toggle button { padding: 0 11px; }
+  .spend-bar > .month-nav { flex: 1; justify-content: space-between; }
+}
