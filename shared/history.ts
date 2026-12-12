@@ -114,10 +114,14 @@ export function maturityProjection(i: Investment, today: string, r: RateAssumpti
 export function curveValue(i: Investment, today: string, r: RateAssumptions): number {
   const market = Math.max(i.balance, i.gross ?? 0);
   if (i.assetClass !== 'Renda fixa' && i.assetClass !== 'Tesouro Direto') return market;
+  // Lançado à mão: o valor informado já é o da corretora.
+  if (i.source === 'manual') return market;
   if (i.gross && i.gross - i.balance > 1) return i.gross;
   const rate = projectedAnnualRate(i, r);
   if (rate === null || !i.amountOriginal || !(i.amountOriginal > 0) || !i.purchaseDate || i.purchaseDate > today) return market;
   let curve = i.amountOriginal * (1 + rate / 100) ** (days(i.purchaseDate, today) / 365);
+  // Valor de mercado muito abaixo do aplicado (marcação ruim ou preço sem liquidez): a curva desde a compra é a referência.
+  if (market < 0.7 * i.amountOriginal) return curve;
   // Bem acima do valor de hoje: o título paga juros periódicos (CRI, CRA e debêntures costumam pagar a cada 6 meses,
   // no mês do vencimento). A curva recomeça no último pagamento, então conta só os juros desde ele.
   if (curve > market * 1.15 && i.dueDate) {
@@ -125,6 +129,8 @@ export function curveValue(i: Investment, today: string, r: RateAssumptions): nu
     while (last > today) last = addMonthsIso(last, -6);
     if (last < i.purchaseDate) last = i.purchaseDate;
     curve = i.amountOriginal * (1 + rate / 100) ** (days(last, today) / 365);
+    // Estimativa por baixo (nem todo título paga juros a cada 6 meses): nunca abaixo do valor de mercado.
+    return Math.max(curve, market);
   }
   // Ainda muito longe do mercado: houve amortização do principal; fica com o valor de hoje.
   return curve > market * 1.15 || curve < market * 0.85 ? market : curve;
