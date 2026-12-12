@@ -60,6 +60,8 @@ describe('categorize', () => {
     expect(categorize('Decathlon', -300)).toBe('Esporte');
     expect(categorize('TICKET SPORTS*MARATONA POA', -180)).toBe('Esporte');
     expect(categorize('Garmin Brasil', -2500)).toBe('Esporte');
+    for (const d of ['Ticketsports', 'A. MELLO ESPORTES LTDA', 'TOP SPORTS CLUB', 'PROFIT PORTO ALEGRE LT'])
+      expect(categorize(d, -150, 'Wellness and fitness')).toBe('Esporte');
     expect(categorize('Loja XYZ', -80, 'Gym and fitness centers')).toBe('Esporte');
     expect(categorize('Pgto Juros 21K0914380 | CRI BEACH PARK - NOV/2028', 150)).toBe('Salário e renda');
     expect(categorize('RENDIMENTO FUNDO FECHADO BALCÃO AZ-AXS', 230)).toBe('Salário e renda');
