@@ -5,8 +5,9 @@ import { curveValue, foreignGain, investmentGain, maturityProjection, projectedA
 import { api, brl, dateBr, pct, usd } from '../api';
 import { AllocationStrip, classColor } from './Charts';
 import { Money } from './Money';
-import { Briefcase, Building2, ChartPie, ChevronDown, Sparkles, Target, Scale } from 'lucide-react';
+import { Briefcase, Building2, ChartPie, ChevronDown, FileText, Sparkles, Target, Scale } from 'lucide-react';
 import { Ic } from './Ic';
+import { AssetReport } from './AssetReport';
 
 const pctSigned = (v: number) => `${v > 0 ? '+' : ''}${pct(v)}`;
 
@@ -33,6 +34,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
   const hasTargets = rows.some((r) => r.targetPct !== null);
   const [openClass, setOpenClass] = useState<string | null>(null);
   const [classFilter, setClassFilter] = useState<string>('');
+  const [report, setReport] = useState<string | null>(null);
   const expectedRate = (i: (typeof data.investments)[number]) => projectedAnnualRate(i, data.rates) ?? fundProfile(i)?.expectedRate ?? i.twelveMonthRate ?? null;
   const weighted = (list: typeof data.investments) => {
     const known = list.filter((i) => expectedRate(i) !== null);
@@ -127,7 +129,11 @@ export function Portfolio({ data }: { data: Dashboard }) {
                               const c = curveValue(i, today, data.rates);
                               return Math.abs(c - i.balance) > 10 ? <small className="muted">na curva {brl(c)}</small> : null;
                             })()}
+                            <button className="report-btn" onClick={() => setReport(report === i.id ? null : i.id)} aria-expanded={report === i.id}>
+                              <FileText size={13} strokeWidth={2} />{report === i.id ? 'Fechar relatório' : 'Relatório'}
+                            </button>
                           </span>
+                          {report === i.id && <AssetReport i={i} all={data.investments} cdiIndex={data.cdiIndex ?? []} today={today} curve={curveValue(i, today, data.rates)} />}
                         </div>
                       );
                     })}

@@ -602,3 +602,19 @@ input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
 .card-head h2 { margin-bottom: 0; }
 .money-input { width: 120px; font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; padding: 2px 6px; border: 1px solid var(--grid); background: var(--surface-1); color: inherit; border-radius: 4px; }
+
+/* Relatório por ativo */
+.report-btn { align-self: flex-end; margin-top: 4px; display: inline-flex; gap: 5px; align-items: center; font-size: 12px; font-weight: 600; font-family: inherit; color: var(--blue-700); background: var(--blue-100); border: 1px solid transparent; border-radius: 0; padding: 3px 8px; cursor: pointer; }
+.report-btn:hover, .report-btn[aria-expanded="true"] { border-color: var(--yellow-500); background: var(--yellow-100); }
+.asset-report { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px 24px; padding: 14px 16px; margin-top: 6px; background: var(--surface-2); border-left: 3px solid var(--yellow-500); }
+.asset-report section { min-width: 0; }
+.asset-report h4 { margin: 0 0 6px; font: 600 13px var(--font-display); letter-spacing: .02em; text-transform: uppercase; color: var(--blue-700); }
+.asset-report p { margin: 0 0 8px; font-size: 13px; line-height: 1.45; }
+.asset-report dl { margin: 0; display: flex; flex-direction: column; gap: 5px; }
+.asset-report dl > div { display: grid; grid-template-columns: minmax(120px, 42%) 1fr; gap: 10px; font-size: 13px; border-bottom: 1px dashed var(--border); padding-bottom: 4px; }
+.asset-report dt { color: var(--text-secondary); }
+.asset-report dd { margin: 0; font-variant-numeric: tabular-nums; }
+.asset-report dd small { display: block; color: var(--text-secondary); font-size: 12px; }
+.report-news { margin: 0; padding-left: 16px; font-size: 13px; line-height: 1.45; display: flex; flex-direction: column; gap: 6px; }
+.report-news small { display: block; }
+.report-foot { grid-column: 1 / -1; font-size: 12px; }

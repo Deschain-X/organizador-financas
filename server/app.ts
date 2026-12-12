@@ -90,6 +90,12 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     recentTransactions: transactions.slice(0, 3000),
     fixedExpenses: db.fixedExpenses(),
     cancelledSubs: db.getSetting<Record<string, string>>('cancelledSubs', {}),
+    cdiIndex: (() => {
+      // CDI acumulado dia a dia (base 1 no primeiro dia), para comparar cada aplicação com o CDI do período.
+      const daily = db.getSetting<Record<string, number>>('cdiDaily', {});
+      let idx = 1;
+      return Object.keys(daily).sort().map((d) => [d, (idx *= 1 + daily[d] / 100)] as [string, number]);
+    })(),
     lastSync: status,
   };
 }

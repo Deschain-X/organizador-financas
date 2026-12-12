@@ -137,3 +137,27 @@ export async function refreshMonthlyCloses(db: DB, fetcher: Fetcher = fetch, tod
   db.setSetting('monthlyCloses', all);
   db.setSetting('monthlyClosesDate', today);
 }
+
+/**
+ * CDI diário oficial (Banco Central, série SGS 12, % ao dia), desde 2020, para comparar cada aplicação
+ * com o CDI do mesmo período. Busca só o que falta, uma vez por dia.
+ */
+export async function refreshCdi(db: DB, fetcher: Fetcher = fetch, today = new Date().toISOString().slice(0, 10)) {
+  if (db.getSetting<string>('cdiDate', '') === today) return;
+  const daily = db.getSetting<Record<string, number>>('cdiDaily', {});
+  const dates = Object.keys(daily).sort();
+  const br = (iso: string) => iso.split('-').reverse().join('/');
+  let from = dates.length ? dates[dates.length - 1] : '2020-01-01';
+  // A API aceita no máximo 10 anos por consulta; de 2020 para cá cabe numa só.
+  const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json&dataInicial=${br(from)}&dataFinal=${br(today)}`;
+  const res = await fetcher(url, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`bcb ${res.status}`);
+  const rows = (await res.json()) as { data: string; valor: string }[];
+  for (const r of rows) {
+    const [d, m, y] = r.data.split('/');
+    daily[`${y}-${m}-${d}`] = Number(r.valor);
+  }
+  db.setSetting('cdiDaily', daily);
+  db.setSetting('cdiDate', today);
+  from = today;
+}
