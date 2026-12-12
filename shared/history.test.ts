@@ -232,6 +232,8 @@ describe('curveValue', () => {
     const mrv = { ...base, name: 'CRI MRV', assetClass: 'Renda fixa' as const, balance: 22726, amountOriginal: 31529, purchaseDate: '2026-02-23', dueDate: '2032-09-15', rateType: 'IPCA', fixedRate: 8.9 };
     expect(curveValue(mrv, '2026-12-12', r)).toBeGreaterThan(32000);
     expect(curveValue({ ...mrv, source: 'manual', balance: 41178.69 }, '2026-12-12', r)).toBe(41178.69);
+    // Menos da metade do aplicado: perda real, fica a mercado.
+    expect(curveValue({ ...mrv, name: 'Debêntures CVC', balance: 4921, amountOriginal: 10801 }, '2026-12-12', r)).toBe(4921);
     expect(curveValue({ ...base, name: 'Fundo', assetClass: 'Fundos', balance: 100, gross: 101 }, '2026-12-12', r)).toBe(101);
   });
 });

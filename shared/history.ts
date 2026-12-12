@@ -120,7 +120,9 @@ export function curveValue(i: Investment, today: string, r: RateAssumptions): nu
   const rate = projectedAnnualRate(i, r);
   if (rate === null || !i.amountOriginal || !(i.amountOriginal > 0) || !i.purchaseDate || i.purchaseDate > today) return market;
   let curve = i.amountOriginal * (1 + rate / 100) ** (days(i.purchaseDate, today) / 365);
-  // Valor de mercado muito abaixo do aplicado (marcação ruim ou preço sem liquidez): a curva desde a compra é a referência.
+  // Mercado entre 50% e 70% do aplicado: marcação ruim ou preço sem liquidez, a curva desde a compra é a referência.
+  // Abaixo da metade é perda de crédito de verdade (ex.: emissor em reestruturação): fica o valor de mercado.
+  if (market < 0.5 * i.amountOriginal) return market;
   if (market < 0.7 * i.amountOriginal) return curve;
   // Bem acima do valor de hoje: o título paga juros periódicos (CRI, CRA e debêntures costumam pagar a cada 6 meses,
   // no mês do vencimento). A curva recomeça no último pagamento, então conta só os juros desde ele.
