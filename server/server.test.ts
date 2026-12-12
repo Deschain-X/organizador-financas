@@ -399,3 +399,15 @@ describe('ignorar lançamento', () => {
     expect(db.transactions().every((t) => t.category === 'Ignorado')).toBe(true);
   });
 });
+
+describe('Transferência Recebida|NOME (sem dados do Pix)', () => {
+  const tx = (description: string, amount: number) => mapTransaction({
+    id: 't', accountId: 'a', date: new Date('2026-05-10T12:00:00Z'), description, amount: Math.abs(amount), type: amount < 0 ? 'DEBIT' : 'CREDIT',
+  } as never, false, null, 'ANDRE DA SILVA SOUZA');
+  it('de outra pessoa é atendimento; do próprio titular é transferência', () => {
+    expect(tx('Transferência Recebida|Luiz Rocha', 250).category).toBe('Atendimentos');
+    expect(tx('Transferência Recebida|ANDRE DA SILVA SOUZA', 3000).category).toBe('Transferências');
+    expect(tx('Transferência enviada pelo Pix|ANDRE SOUZA', -3000).category).toBe('Transferências');
+    expect(tx('Transferência enviada pelo Pix|Padaria Pao Bom', -40).category).not.toBe('Transferências');
+  });
+});

@@ -7,7 +7,7 @@ import type {
   Loan,
   Transaction as PTransaction,
 } from 'pluggy-sdk';
-import { assetClassFromPluggy, categorize } from '../shared/categorize';
+import { assetClassFromPluggy, categorize, normalize } from '../shared/categorize';
 import type { Account, CardBill, Investment, Liability, Transaction } from '../shared/types';
 import type { DB } from './db';
 
@@ -81,7 +81,7 @@ const OWN_INSTITUTIONS = /\bxp\b|nu ?pagamentos|nubank|banco do brasil|caixa eco
  * Pix e transferências: entre contas suas não é gasto; para empresa ou outra pessoa é gasto (compra por Pix,
  * pagamento de serviço). Devolve null quando não é transferência.
  */
-export function classifyTransfer(t: PTransaction, ownerDoc: string | null, amount: number): { category: Transaction['category']; description: string } | null {
+export function classifyTransfer(t: PTransaction, ownerDoc: string | null, amount: number, ownerName: string | null = null): { category: Transaction['category']; description: string } | null {
   const isTransfer = /\bpix\b|transfer|\bted\b|\bdoc\b/i.test(`${t.description} ${t.operationType ?? ''}`) || t.operationType === 'PIX';
   if (!isTransfer) return null;
   const pd = t.paymentData;
@@ -89,8 +89,15 @@ export function classifyTransfer(t: PTransaction, ownerDoc: string | null, amoun
   const me = amount < 0 ? pd?.payer : pd?.receiver;
   const otherDoc = onlyDigits(other?.documentNumber?.value);
   const myDoc = onlyDigits(me?.documentNumber?.value) || onlyDigits(ownerDoc);
-  const name = other?.name?.trim();
-  const sameOwner = (otherDoc && myDoc && otherDoc === myDoc) || /mesma titularidade|same person|entre contas/i.test(`${t.description} ${t.category ?? ''}`);
+  // Sem dados do Pix, o nome vem na descrição: "Transferência Recebida|NOME", "Transferência enviada pelo Pix|NOME".
+  const fromDesc = t.description.match(/transfer[eê]ncia (?:enviada|recebida)(?: pelo pix)?\s*\|\s*(.+)$/i)?.[1]?.trim();
+  const name = other?.name?.trim() || fromDesc;
+  const words = (s: string) => normalize(s).split(/\s+/).filter(Boolean);
+  const nameIsOwner = !!(name && ownerName && (() => {
+    const [a, b] = [words(name), words(ownerName)];
+    return a[0] === b[0] && (a.length < 2 || b.length < 2 || a[1] === b[1] || a.at(-1) === b.at(-1));
+  })());
+  const sameOwner = (otherDoc && myDoc && otherDoc === myDoc) || (!otherDoc && nameIsOwner) || /mesma titularidade|same person|entre contas/i.test(`${t.description} ${t.category ?? ''}`);
   if (sameOwner) {
     return { category: 'Transferências', description: name ? `${amount < 0 ? 'Pix para' : 'Pix de'} ${name}` : t.description };
   }
@@ -109,7 +116,7 @@ export function classifyTransfer(t: PTransaction, ownerDoc: string | null, amoun
   return { category, description: label };
 }
 
-export function mapTransaction(t: PTransaction, isCard = false, ownerDoc: string | null = null): Transaction {
+export function mapTransaction(t: PTransaction, isCard = false, ownerDoc: string | null = null, ownerName: string | null = null): Transaction {
   // Alguns cartões (XP) mandam o estorno da anuidade como débito; estorno é sempre crédito.
   const isRefund = isCard && /^est\b|estorno/i.test(t.description.trim());
   const amount = t.type === 'DEBIT' && !isRefund ? -Math.abs(t.amount) : Math.abs(t.amount);
@@ -132,7 +139,7 @@ export function mapTransaction(t: PTransaction, isCard = false, ownerDoc: string
     accountId: `pluggy:${t.accountId}`,
     date: futureInstallment ? isoDate(billPost!) : isoDate(installments ? t.date : cc?.purchaseDate ?? t.date),
     ...(() => {
-      const transfer = isCard ? null : classifyTransfer(t, ownerDoc, amount);
+      const transfer = isCard ? null : classifyTransfer(t, ownerDoc, amount, ownerName);
       // Compras de renda fixa/pagamento de fatura têm prioridade sobre a regra de Pix.
       const byText = categorize(`${description} ${t.description}`, amount, t.category, isCard);
       if (transfer && !['Investimentos', 'Pagamento de fatura'].includes(byText)) return transfer;
@@ -221,7 +228,7 @@ export async function syncPluggy(db: DB, client: PluggyLike, itemIds: string[], 
       counts.accounts++;
       const txs = await client.fetchAllTransactions(a.id, { dateFrom });
       for (const t of txs) {
-        db.upsertTransaction(mapTransaction(t, a.type === 'CREDIT', a.taxNumber ?? null));
+        db.upsertTransaction(mapTransaction(t, a.type === 'CREDIT', a.taxNumber ?? null, a.owner ?? null));
         counts.transactions++;
       }
       if (a.type === 'CREDIT' && client.fetchCreditCardBills) {
