@@ -53,7 +53,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
         <div className="card tile">
           <div className="label"><Ic icon={Layers} tone="blue" />De onde veio</div>
           <div className="value"><Money value={surplusSum} /></div>
-          <div className="sub">sobra do trabalho (salário + atendimentos − gastos) · {brl(otherSum)} de rendimentos e outros</div>
+          <div className="sub">sobra do trabalho (salário + atendimentos − gastos) · {brl(otherSum)} de rendimentos e ajustes da estimativa</div>
         </div>
         <div className="card tile">
           <div className="label"><Ic icon={best.change >= 0 ? TrendingUp : TrendingDown} tone="gold" />Melhor e pior mês</div>
@@ -86,7 +86,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
                       <div className="k"><CalendarDays size={13} />{r.label} · {r.source === 'registrado' ? 'saldo real' : 'estimado'}</div>
                       <div className="row"><i style={{ background: r.change >= 0 ? 'var(--series-1)' : 'var(--series-2)' }} />Variação <b>{r.change >= 0 ? '+' : ''}{brl(r.change)}</b></div>
                       <div className="row"><i style={{ background: 'var(--neutral)' }} />Sobra do trabalho <b>{brl(r.surplus)}</b></div>
-                      <div className="row"><i style={{ background: 'var(--neutral)' }} />Rendimentos e outros <b>{brl(r.other)}</b></div>
+                      <div className="row"><i style={{ background: 'var(--neutral)' }} />Rendimentos e ajustes <b>{brl(r.other)}</b></div>
                     </div>
                   );
                 }}
@@ -118,7 +118,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
                 <th className="num">Patrimônio</th>
                 <th className="num">Variação</th>
                 <th className="num hide-sm">Sobra do trabalho</th>
-                <th className="num hide-sm">Rendimentos e outros</th>
+                <th className="num hide-sm">Rendimentos e ajustes</th>
               </tr>
             </thead>
             <tbody>
@@ -149,7 +149,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
         </div>
         <p className="muted">
           {real} de {rows.length} meses com saldo real gravado; o app grava a soma dos saldos todo dia, então daqui para frente cada fim de mês entra como saldo real.
-          Os meses anteriores são estimados a partir dos saldos de hoje. "Rendimentos e outros" é a variação que não veio da sobra do trabalho: juros, valorização, câmbio e ajustes da estimativa.
+          Os meses anteriores são estimados a partir dos saldos de hoje. "Rendimentos e ajustes" é a variação que não veio da sobra do trabalho: juros, valorização, câmbio e também erros da estimativa nos meses estimados (por isso alguns meses podem sair negativos sem ter havido perda). O rendimento real da carteira está em Custo e ganhos.
         </p>
       </div>
     </>
