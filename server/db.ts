@@ -38,15 +38,23 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
   addColumns('investments', {
     amount_original: 'REAL', purchase_date: 'TEXT', due_date: 'TEXT', rate_type: 'TEXT', rate: 'REAL', fixed_rate: 'REAL',
     twelve_month_rate: 'REAL', status: "TEXT DEFAULT 'active'", withdrawn_date: 'TEXT', withdrawn_amount: 'REAL',
+    currency: "TEXT DEFAULT 'BRL'", avg_price: 'REAL', fx_rate: 'REAL', purchase_fx: 'REAL',
   });
+  // A primeira versão da conta internacional era um saldo único com code USDBRL=X: vira a posição "Caixa (US$)".
+  db.prepare(
+    `UPDATE investments SET id = 'manual:us:caixa', code = NULL, currency = 'USD', fx_rate = price, price = 1, name = 'Caixa (US$)'
+     WHERE id = 'manual:conta-internacional' AND NOT EXISTS (SELECT 1 FROM investments WHERE id = 'manual:us:caixa')`,
+  ).run();
 
   const INV_COLS = `id, source, institution, name, code, asset_class AS assetClass, quantity, price, balance, updated_at AS updatedAt,
     amount_original AS amountOriginal, purchase_date AS purchaseDate, due_date AS dueDate, rate_type AS rateType, rate,
     fixed_rate AS fixedRate, twelve_month_rate AS twelveMonthRate, COALESCE(status, 'active') AS status,
-    withdrawn_date AS withdrawnDate, withdrawn_amount AS withdrawnAmount`;
+    withdrawn_date AS withdrawnDate, withdrawn_amount AS withdrawnAmount, COALESCE(currency, 'BRL') AS currency,
+    avg_price AS avgPrice, fx_rate AS fxRate, purchase_fx AS purchaseFx`;
   const invDefaults = {
     amountOriginal: null, purchaseDate: null, dueDate: null, rateType: null, rate: null, fixedRate: null,
     twelveMonthRate: null, status: 'active', withdrawnDate: null, withdrawnAmount: null,
+    currency: 'BRL', avgPrice: null, fxRate: null, purchaseFx: null,
   };
 
   const getSetting = <T>(key: string, fallback: T): T => {
@@ -63,6 +71,7 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     targets: () => getSetting<Targets>('targets', {}),
     budgets: () => getSetting<Budgets>('budgets', {}),
     referenceRate: () => getSetting<number>('referenceRate', 14),
+    ipcaProjection: () => getSetting<number>('ipcaProjection', 4.5),
 
     accounts: (): Account[] =>
       db
@@ -120,15 +129,18 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     upsertInvestment(i: Investment) {
       db.prepare(
         `INSERT INTO investments (id, source, institution, name, code, asset_class, quantity, price, balance, updated_at,
-           amount_original, purchase_date, due_date, rate_type, rate, fixed_rate, twelve_month_rate, status, withdrawn_date, withdrawn_amount)
+           amount_original, purchase_date, due_date, rate_type, rate, fixed_rate, twelve_month_rate, status, withdrawn_date, withdrawn_amount,
+           currency, avg_price, fx_rate, purchase_fx)
          VALUES (@id, @source, @institution, @name, @code, @assetClass, @quantity, @price, @balance, @updatedAt,
-           @amountOriginal, @purchaseDate, @dueDate, @rateType, @rate, @fixedRate, @twelveMonthRate, @status, @withdrawnDate, @withdrawnAmount)
+           @amountOriginal, @purchaseDate, @dueDate, @rateType, @rate, @fixedRate, @twelveMonthRate, @status, @withdrawnDate, @withdrawnAmount,
+           @currency, @avgPrice, @fxRate, @purchaseFx)
          ON CONFLICT(id) DO UPDATE SET institution=excluded.institution, name=excluded.name, code=excluded.code,
            asset_class=excluded.asset_class, quantity=excluded.quantity, price=excluded.price, balance=excluded.balance,
            updated_at=excluded.updated_at, amount_original=excluded.amount_original, purchase_date=excluded.purchase_date,
            due_date=excluded.due_date, rate_type=excluded.rate_type, rate=excluded.rate, fixed_rate=excluded.fixed_rate,
            twelve_month_rate=excluded.twelve_month_rate, status=excluded.status,
-           withdrawn_date=COALESCE(excluded.withdrawn_date, withdrawn_date), withdrawn_amount=COALESCE(excluded.withdrawn_amount, withdrawn_amount)`,
+           withdrawn_date=COALESCE(excluded.withdrawn_date, withdrawn_date), withdrawn_amount=COALESCE(excluded.withdrawn_amount, withdrawn_amount),
+           currency=excluded.currency, avg_price=excluded.avg_price, fx_rate=excluded.fx_rate, purchase_fx=excluded.purchase_fx`,
       ).run({ ...invDefaults, ...i });
     },
 

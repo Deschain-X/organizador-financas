@@ -14,13 +14,15 @@ const month = now.slice(0, 7);
 db.upsertAccount({ id: 'bb', source: 'manual', institution: 'Banco do Brasil', name: 'Conta corrente', kind: 'conta', balance: 640, updatedAt: now });
 db.upsertAccount({ id: 'nu', source: 'manual', institution: 'Nubank', name: 'Conta', kind: 'conta', balance: 8200, updatedAt: now });
 db.upsertAccount({ id: 'casa', source: 'manual', institution: 'Imóvel', name: 'Apartamento (valor de mercado)', kind: 'bem', balance: 450000, updatedAt: now });
-db.upsertAccount({ id: 'nucard', source: 'manual', institution: 'Nubank', name: 'Cartão', kind: 'cartao', balance: 3100, updatedAt: now });
+db.upsertAccount({ id: 'nucard', source: 'manual', institution: 'Nubank', name: 'Cartão', kind: 'cartao', balance: 3100, updatedAt: now, creditLimit: 15000 });
+db.upsertAccount({ id: 'xpcard', source: 'manual', institution: 'XP', name: 'Cartão XP Visa Infinite', kind: 'cartao', balance: 1840, updatedAt: now, creditLimit: 30000 });
 
-const inv = (id: string, name: string, code: string | null, assetClass: any, quantity: number | null, price: number | null, balance: number) =>
-  db.upsertInvestment({ id, source: 'manual', institution: 'XP', name, code, assetClass, quantity, price, balance, updatedAt: now });
-inv('i1', 'Tesouro Selic 2029', null, 'Tesouro Direto', null, null, 42000);
-inv('i2', 'CDB Banco Master 2027', null, 'Renda fixa', null, null, 65000);
-inv('i3', 'LCI 2026', null, 'Renda fixa', null, null, 30000);
+const inv = (id: string, name: string, code: string | null, assetClass: any, quantity: number | null, price: number | null, balance: number, extra: object = {}) =>
+  db.upsertInvestment({ id, source: 'manual', institution: 'XP', name, code, assetClass, quantity, price, balance, updatedAt: now, ...extra });
+inv('i1', 'Tesouro Selic 2029', null, 'Tesouro Direto', null, null, 42000, { rateType: 'SELIC', rate: 100, fixedRate: 0.1, amountOriginal: 36000, purchaseDate: '2025-03-10', dueDate: '2029-03-01' });
+inv('i2', 'CDB Banco Master 2027', null, 'Renda fixa', null, null, 65000, { rateType: 'CDI', rate: 120, amountOriginal: 55000, purchaseDate: '2025-06-02', dueDate: '2027-06-02' });
+inv('i3', 'LCI 2026', null, 'Renda fixa', null, null, 30000, { rateType: 'CDI', rate: 94, amountOriginal: 27000, purchaseDate: '2025-01-15', dueDate: '2026-12-20' });
+inv('i8', 'CDB Inter IPCA 2030', null, 'Renda fixa', null, null, 24000, { rateType: 'IPCA', fixedRate: 7.2, amountOriginal: 20000, purchaseDate: '2024-09-01', dueDate: '2030-09-01' });
 inv('i4', 'ITUB4', 'ITUB4', 'Ações', 600, 36.2, 21720);
 inv('i5', 'WEGE3', 'WEGE3', 'Ações', 300, 52.1, 15630);
 inv('i6', 'HGLG11', 'HGLG11', 'FIIs', 120, 158, 18960);
@@ -49,6 +51,10 @@ for (let i = 5; i >= 0; i--) {
   tx(day(22), 'Amazon Marketplace', -300 - (i % 2) * 250);
   tx(day(25), 'Cinema Sympla', -90);
   tx(day(26), 'Aplicacao XP Investimentos', -3000, 'nu');
+  tx(day(9), 'Outback Steakhouse', -280 - i * 15, 'xpcard');
+  tx(day(14), 'Latam Airlines', i % 3 === 0 ? -1450 : -0, 'xpcard');
+  tx(day(17), 'Decathlon', -190 + i * 10, 'xpcard');
+  tx(day(21), 'Shell Box combustivel', -310, 'xpcard');
   if (i === 2) tx(day(18), 'Juros rotativo', -86);
 }
 tx(`${month}-02`, 'Anuidade cartao', -45);

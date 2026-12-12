@@ -129,6 +129,14 @@ export interface Investment {
   status?: 'active' | 'withdrawn';
   withdrawnDate?: string | null;
   withdrawnAmount?: number | null;
+  /** 'USD' = ativo no exterior: price e avgPrice em dólar, balance em reais (quantidade × preço × dólar). */
+  currency?: 'BRL' | 'USD';
+  /** Preço médio de compra, na moeda do ativo. */
+  avgPrice?: number | null;
+  /** Cotação do dólar usada no balance. */
+  fxRate?: number | null;
+  /** Dólar na data da compra (para separar a variação cambial). */
+  purchaseFx?: number | null;
 }
 
 export interface Liability {
@@ -198,6 +206,8 @@ export interface Dashboard {
   /** Patrimônio no fim de cada um dos últimos 12 meses (estimativa reconstruída). */
   netWorthMonthly: NetWorthMonth[];
   cards: CardSummary[];
+  /** Projeções usadas no valor no vencimento (% ao ano). */
+  rates: { cdi: number; ipca: number };
   spending: {
     income: number;
     expenses: number;

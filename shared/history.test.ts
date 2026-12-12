@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { cardSummaries, investmentGain, investmentValueAt, monthEnd, netWorthByMonth, rateLabel } from './history';
+import {
+  cardSummaries,
+  foreignGain,
+  incomeTaxRate,
+  investmentGain,
+  investmentValueAt,
+  isTaxExempt,
+  maturityProjection,
+  monthEnd,
+  netWorthByMonth,
+  projectedAnnualRate,
+  rateLabel,
+} from './history';
 import type { Account, Investment, Transaction } from './types';
 
 const inv = (o: Partial<Investment>): Investment => ({
@@ -45,7 +57,73 @@ describe('investimentos', () => {
   });
 });
 
+describe('exterior', () => {
+  it('separa ganho em dólar e variação cambial', () => {
+    const g = foreignGain(inv({ code: 'VOO', currency: 'USD', quantity: 10, price: 550, avgPrice: 500, fxRate: 5.5, purchaseFx: 5, balance: 30250 }))!;
+    expect(g.usdValue).toBe(5500);
+    expect(g.usdGain).toBe(500);
+    expect(g.usdPct).toBeCloseTo(10);
+    expect(g.fxPct).toBeCloseTo(10);
+    expect(g.brlPct).toBeCloseTo(21);
+    expect(foreignGain(inv({}))).toBeNull();
+  });
+  it('usa preço e dólar de cada mês na evolução do patrimônio', () => {
+    const voo = inv({ code: 'VOO', currency: 'USD', assetClass: 'Exterior', quantity: 10, price: 550, fxRate: 5.5, balance: 30250 });
+    const [nov, dec] = netWorthByMonth({
+      today: '2026-12-12', accounts: [], investments: [voo], withdrawn: [], liabilities: [], transactions: [], months: 2,
+      closes: { VOO: { '2026-11': 500 }, 'USDBRL=X': { '2026-11': 5 } },
+    });
+    expect(nov.invested).toBe(25000);
+    expect(dec.invested).toBe(30250);
+  });
+});
+
+describe('valor no vencimento', () => {
+  const r = { cdi: 10, ipca: 4 };
+  it('converte cada tipo de taxa para taxa anual', () => {
+    expect(projectedAnnualRate({ rateType: null, rate: null, fixedRate: 12 }, r)).toBe(12);
+    expect(projectedAnnualRate({ rateType: 'IPCA', rate: 100, fixedRate: 6 }, r)).toBeCloseTo(10.24);
+    expect(projectedAnnualRate({ rateType: 'CDI', rate: 100, fixedRate: 2 }, r)).toBeCloseTo(12.2);
+    expect(projectedAnnualRate({ rateType: 'CDI', rate: 100, fixedRate: null }, r)).toBeCloseTo(10, 6);
+    // 110% do CDI pela taxa diária: um pouco mais que 11%
+    expect(projectedAnnualRate({ rateType: 'CDI', rate: 110, fixedRate: null }, r)!).toBeGreaterThan(11);
+    expect(projectedAnnualRate({ rateType: 'CDI', rate: 110, fixedRate: null }, r)!).toBeLessThan(11.1);
+    expect(projectedAnnualRate({ rateType: 'IPCA', rate: 100, fixedRate: null }, r)).toBeNull();
+  });
+  it('IR regressivo e isenção', () => {
+    expect([100, 300, 600, 1000].map(incomeTaxRate)).toEqual([22.5, 20, 17.5, 15]);
+    expect(isTaxExempt({ name: 'CRA - ECO SECURITIZADORA' })).toBe(true);
+    expect(isTaxExempt({ name: 'LCI Banco X' })).toBe(true);
+    expect(isTaxExempt({ name: 'CDB - BANCO PINE S/A' })).toBe(false);
+    expect(isTaxExempt({ name: 'DEBENTURES - MOVIDA' })).toBe(false);
+  });
+  it('projeta do valor aplicado até o vencimento, bruto e líquido', () => {
+    const cdb = inv({ name: 'CDB - Banco X', amountOriginal: 10000, balance: 10800, purchaseDate: '2026-01-01', dueDate: '2028-01-01', rateType: null, fixedRate: 12 });
+    const p = maturityProjection(cdb, '2026-12-12', r)!;
+    expect(p.gross).toBeCloseTo(10000 * 1.12 ** (730 / 365), 0);
+    expect(p.taxRate).toBe(15);
+    expect(p.net).toBeCloseTo(p.gross - (p.gross - 10000) * 0.15, 6);
+    expect(p.gainVsToday).toBeCloseTo(p.net - 10800, 6);
+    const cra = { ...cdb, name: 'CRA - Y' };
+    expect(maturityProjection(cra, '2026-12-12', r)!.net).toBeCloseTo(p.gross, 6);
+    // CRI que já amortizou metade: projeta do valor de hoje, não do aplicado.
+    const amort = maturityProjection({ ...cdb, name: 'CRI - Z', balance: 5500 }, '2026-12-12', r)!;
+    expect(amort.amortized).toBe(true);
+    expect(amort.gross).toBeCloseTo(5500 * 1.12 ** ((Date.parse('2028-01-01') - Date.parse('2026-12-12')) / 86_400_000 / 365), 0);
+    expect(maturityProjection({ ...cdb, dueDate: '2026-06-01' }, '2026-12-12', r)).toBeNull(); // já venceu
+    expect(maturityProjection({ ...cdb, fixedRate: null }, '2026-12-12', r)).toBeNull(); // sem taxa
+  });
+});
+
 describe('netWorthByMonth', () => {
+  it('conta internacional: o câmbio enviado só entra no mês em que foi enviado', () => {
+    const accounts: Account[] = [{ id: 'c', source: 'pluggy', institution: 'XP', name: 'XP', kind: 'conta', balance: 0, updatedAt: '' }];
+    const usd = inv({ name: 'Caixa (US$)', code: null, currency: 'USD', assetClass: 'Exterior', quantity: 50000, price: 1, fxRate: 5, balance: 250000 });
+    const transactions = [{ ...tx('c', '2026-12-05', -79000, 'Transferências'), description: 'Cambio VD Intern' }];
+    const [nov, dec] = netWorthByMonth({ today: '2026-12-12', accounts, investments: [usd], withdrawn: [], liabilities: [], transactions, months: 2 });
+    expect(nov).toMatchObject({ cash: 79000, invested: 171000, netWorth: 250000 });
+    expect(dec).toMatchObject({ cash: 0, invested: 250000, netWorth: 250000 });
+  });
   it('reconstrói contas, cartão e aplicações de trás para frente', () => {
     const accounts: Account[] = [
       { id: 'c', source: 'pluggy', institution: 'Nu', name: 'Conta', kind: 'conta', balance: 5000, updatedAt: '' },

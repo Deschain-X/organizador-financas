@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Award, ChartArea, CircleCheck, Coins, Gauge, Gem, Lock, Medal, Repeat, Shield, Sparkles, Square, SquareCheck, Sun, Telescope, Trophy, Zap } from 'lucide-react';
+import { Award, Briefcase, ChartArea, CircleCheck, Coins, Gauge, Gem, Lock, Medal, Repeat, Shield, Sparkles, Square, SquareCheck, Sun, Telescope, Trophy, Zap } from 'lucide-react';
 import { Ic, type Tone } from './Ic';
 import type { Dashboard } from '../../shared/types';
+import { projectedAnnualRate } from '../../shared/history';
 import { brl, pct } from '../api';
 import { ProjectionChart, type ProjectionPoint } from './Charts';
 import { Money } from './Money';
@@ -42,7 +43,13 @@ export function Projection({ data }: { data: Dashboard }) {
   const suggestedMonthly = Math.max(0, Math.round(avgLeft / 100) * 100);
 
   const [monthly, setMonthly] = useState(suggestedMonthly || 1000);
-  const [rate, setRate] = useState(11);
+  // Taxa média ponderada da carteira, pelas taxas contratadas (CDI e IPCA projetados) e pela rentabilidade de 12 meses dos fundos.
+  const known = data.investments
+    .map((i) => ({ b: i.balance, r: projectedAnnualRate(i, data.rates) ?? i.twelveMonthRate ?? null }))
+    .filter((x) => x.r !== null);
+  const knownSum = known.reduce((s, x) => s + x.b, 0);
+  const carteiraRate = knownSum > 0 ? Math.round((known.reduce((s, x) => s + x.b * x.r!, 0) / knownSum) * 2) / 2 : null;
+  const [rate, setRate] = useState(carteiraRate ?? 11);
   const [years, setYears] = useState(20);
   const [real, setReal] = useState(true);
   const maxMonthly = Math.max(10_000, Math.ceil((suggestedMonthly * 2) / 1000) * 1000);
@@ -127,6 +134,9 @@ export function Projection({ data }: { data: Dashboard }) {
               onChange={(e) => setRate(Number(e.target.value))}
             />
             <span className="chips">
+              {carteiraRate !== null && (
+                <button type="button" className="chip" aria-pressed={rate === carteiraRate} onClick={() => setRate(carteiraRate)}><Briefcase size={14} strokeWidth={2} />Sua carteira</button>
+              )}
               {PRESETS.map((p) => (
                 <button type="button" key={p.rate} className="chip" aria-pressed={rate === p.rate} onClick={() => setRate(p.rate)}><p.icon size={14} strokeWidth={2} />{p.label}</button>
               ))}

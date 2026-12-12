@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import type { Dashboard } from '../../shared/types';
-import { investmentGain, rateLabel } from '../../shared/history';
-import { api, brl, dateBr, pct } from '../api';
+import { foreignGain, investmentGain, maturityProjection, projectedAnnualRate, rateLabel } from '../../shared/history';
+import { api, brl, dateBr, pct, usd } from '../api';
 import { AllocationStrip, classColor } from './Charts';
 import { Money } from './Money';
-import { Briefcase, Building2, ChartPie, Sparkles, Target } from 'lucide-react';
+import { Briefcase, Building2, ChartPie, ChevronDown, Sparkles, Target, Scale } from 'lucide-react';
 import { Ic } from './Ic';
 
 const pctSigned = (v: number) => `${v > 0 ? '+' : ''}${pct(v)}`;
@@ -16,8 +16,26 @@ export function Portfolio({ data }: { data: Dashboard }) {
   const withOrig = data.investments.filter((i) => i.amountOriginal && i.amountOriginal > 0);
   const origSum = withOrig.reduce((s, i) => s + i.amountOriginal!, 0);
   const balWithOrig = withOrig.reduce((s, i) => s + i.balance, 0);
+  const proj = new Map(data.investments.map((i) => [i.id, maturityProjection(i, today, data.rates)]));
+  const fixedIncome = data.investments.filter((i) => i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto');
+  const projected = fixedIncome.filter((i) => proj.get(i.id));
+  const fiToday = projected.reduce((s, i) => s + i.balance, 0);
+  const fiGross = projected.reduce((s, i) => s + proj.get(i.id)!.gross, 0);
+  const fiNet = projected.reduce((s, i) => s + proj.get(i.id)!.net, 0);
+  const missing = fixedIncome.length - projected.length;
   const max = Math.max(1, ...rows.flatMap((r) => [r.pct, r.targetPct ?? 0]));
   const hasTargets = rows.some((r) => r.targetPct !== null);
+  const [openClass, setOpenClass] = useState<string | null>(null);
+  const [classFilter, setClassFilter] = useState<string>('');
+  const expectedRate = (i: (typeof data.investments)[number]) => projectedAnnualRate(i, data.rates) ?? i.twelveMonthRate ?? null;
+  const weighted = (list: typeof data.investments) => {
+    const known = list.filter((i) => expectedRate(i) !== null);
+    const sum = known.reduce((s, i) => s + i.balance, 0);
+    return { rate: sum > 0 ? known.reduce((s, i) => s + i.balance * expectedRate(i)!, 0) / sum : null, sum };
+  };
+  const classRate = (c: string) => weighted(data.investments.filter((i) => i.assetClass === c)).rate;
+  const { rate: carteiraRate, sum: knownSum } = weighted(data.investments);
+  const knownShare = total > 0 ? (knownSum / total) * 100 : 0;
   const [split, setSplit] = useState<Record<string, number> | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,30 +55,76 @@ export function Portfolio({ data }: { data: Dashboard }) {
 
   return (
     <div className="stack">
-      <div className="card">
-        <h2><Ic icon={ChartPie} tone="gold" size="sm" />Alocação da carteira · <Money value={total} /></h2>
+      <div className="card alloc">
+        <div className="alloc-head">
+          <div>
+            <h2 style={{ marginBottom: 4 }}><Ic icon={ChartPie} tone="gold" size="sm" />Sua carteira</h2>
+            <div className="alloc-total"><Money value={total} /></div>
+            <div className="muted">
+              {carteiraRate !== null
+                ? <>Rende cerca de <b className="pos">{pct(carteiraRate)} ao ano</b> pelas taxas contratadas ({pct(knownShare)} da carteira com taxa conhecida)</>
+                : 'As taxas dos títulos aparecem quando o banco informa'}
+            </div>
+          </div>
+        </div>
         <AllocationStrip rows={rows} />
-        <div className="barlist">
+        <div className="classes">
           {rows.map((r) => {
             const color = classColor(rows.filter((x) => x.value > 0).indexOf(r));
+            const assets = data.investments.filter((i) => i.assetClass === r.assetClass).sort((x, y) => y.balance - x.balance);
+            const open = openClass === r.assetClass;
+            const cr = classRate(r.assetClass);
+            const diff = r.targetPct !== null ? r.pct - r.targetPct : null;
             return (
-            <div className="barrow" key={r.assetClass}>
-              <span><i className="dotc" style={{ background: color }} />{r.assetClass}</span>
-              <div className="bartrack">
-                <div className="barfill" style={{ width: `${(r.pct / max) * 100}%`, background: color }} />
-                {r.targetPct !== null && <div className="barmark" style={{ left: `${(r.targetPct / max) * 100}%` }} />}
+              <div key={r.assetClass} className={`class ${open ? 'open' : ''}`} style={{ '--c': color } as React.CSSProperties}>
+                <button className="class-head" onClick={() => setOpenClass(open ? null : r.assetClass)} aria-expanded={open}>
+                  <span className="class-dot" />
+                  <span className="class-name">
+                    <b>{r.assetClass}</b>
+                    <small>{assets.length} {assets.length === 1 ? 'ativo' : 'ativos'}{cr !== null && ` · rende ${pct(cr)} a.a.`}</small>
+                  </span>
+                  <span className="class-bar">
+                    <i style={{ width: `${(r.pct / max) * 100}%` }} />
+                    {r.targetPct !== null && <em style={{ left: `${(r.targetPct / max) * 100}%` }} title={`Meta ${pct(r.targetPct)}`} />}
+                  </span>
+                  <span className="class-num">
+                    <b>{brl(r.value)}</b>
+                    <small>
+                      {pct(r.pct)}
+                      {diff !== null && <span className={Math.abs(diff) <= 2 ? '' : diff > 0 ? 'neg' : 'pos'}> · meta {pct(r.targetPct!)}</span>}
+                    </small>
+                  </span>
+                  <ChevronDown size={18} className="class-chev" />
+                </button>
+                {open && (
+                  <div className="class-body">
+                    {assets.map((i) => {
+                      const er = expectedRate(i);
+                      const g = investmentGain(i, today);
+                      return (
+                        <div key={i.id} className="asset">
+                          <span className="asset-name">
+                            <b>{i.code ?? i.name}</b>
+                            <small>{i.code && i.name !== i.code ? `${i.name} · ` : ''}{i.institution}{i.dueDate ? ` · vence ${dateBr(i.dueDate)}` : ''}</small>
+                          </span>
+                          <span className="asset-rate">
+                            {rateLabel(i) ? <span className="rate-pill">{rateLabel(i)}</span> : <span className="rate-pill none">{i.code ? 'renda variável' : 'taxa não informada'}</span>}
+                            {er !== null && <small>≈ {pct(er)} ao ano</small>}
+                          </span>
+                          <span className="asset-num">
+                            <b>{brl(i.balance)}</b>
+                            <small className={g ? (g.gain < 0 ? 'neg' : 'pos') : ''}>
+                              {g ? `${pctSigned(g.totalPct)} desde a compra` : `${pct((i.balance / Math.max(1, r.value)) * 100)} da classe`}
+                            </small>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-                {pct(r.pct)}
-                {r.targetPct !== null && <span className="muted"> / meta {pct(r.targetPct)}</span>}
-              </span>
-            </div>
             );
           })}
-        </div>
-        <div className="legend">
-          <span><i style={{ background: 'var(--neutral)' }} />Barra: quanto você tem hoje</span>
-          {hasTargets && <span><i className="tick" style={{ background: 'var(--text-primary)' }} />Meta</span>}
         </div>
         {!hasTargets && <p className="muted">Defina a alocação-alvo em Contas e ajustes para ver o que comprar a cada aporte.</p>}
       </div>
@@ -90,8 +154,45 @@ export function Portfolio({ data }: { data: Dashboard }) {
         </div>
       )}
 
+      {projected.length > 0 && (
+        <div className="card">
+          <h2><Ic icon={Scale} tone="gold" size="sm" />Renda fixa: vender hoje × manter até o vencimento</h2>
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+            <div className="tile">
+              <div className="label">Valor de mercado hoje</div>
+              <div className="value" style={{ fontSize: 22 }}>{brl(fiToday)}</div>
+              <div className="sub">quanto recebe vendendo agora</div>
+            </div>
+            <div className="tile">
+              <div className="label">No vencimento, líquido de IR</div>
+              <div className="value" style={{ fontSize: 22 }}>{brl(fiNet)}</div>
+              <div className="sub">bruto {brl(fiGross)}</div>
+            </div>
+            <div className="tile">
+              <div className="label">A mais mantendo até o fim</div>
+              <div className={`value ${fiNet - fiToday < 0 ? 'neg' : 'pos'}`} style={{ fontSize: 22 }}>{brl(fiNet - fiToday)}</div>
+              <div className="sub">somando todos os vencimentos</div>
+            </div>
+          </div>
+          <p className="muted">
+            {projected.length} títulos projetados com CDI de {pct(data.rates.cdi)} e IPCA de {pct(data.rates.ipca)} ao ano (mude em Contas e ajustes).
+            {missing > 0 && ` ${missing} ${missing === 1 ? 'título ficou' : 'títulos ficaram'} de fora por não ter taxa ou vencimento informados.`}{' '}
+            IR pela tabela regressiva; CRI, CRA, LCI e LCA são isentos. A projeção parte do valor aplicado na compra, pela taxa contratada, e não
+            conta os juros que já caíram na sua conta. Quando o título já pagou juros ou amortizou parte do principal, ela parte do valor de hoje.
+          </p>
+        </div>
+      )}
+
       <div className="card">
         <h2><Ic icon={Briefcase} tone="blue" size="sm" />Aplicações</h2>
+        <div className="chips" style={{ marginBottom: 10 }}>
+          <button className="chip" aria-pressed={!classFilter} onClick={() => setClassFilter('')}>Todas · {data.investments.length}</button>
+          {rows.filter((r) => r.value > 0).map((r, idx) => (
+            <button key={r.assetClass} className="chip" aria-pressed={classFilter === r.assetClass} onClick={() => setClassFilter(classFilter === r.assetClass ? '' : r.assetClass)}>
+              <i className="dotc" style={{ background: classColor(idx), marginRight: 0 }} />{r.assetClass} · {data.investments.filter((i) => i.assetClass === r.assetClass).length}
+            </button>
+          ))}
+        </div>
         <div style={{ overflowX: 'auto' }}>
           <table>
             <thead>
@@ -100,32 +201,66 @@ export function Portfolio({ data }: { data: Dashboard }) {
                 <th>Taxa</th>
                 <th className="hide-sm">Compra · vencimento</th>
                 <th className="num">Aplicado</th>
-                <th className="num">Atual</th>
+                <th className="num">Hoje (mercado)</th>
                 <th className="num">Ganho</th>
+                <th className="num">No vencimento</th>
                 <th className="num hide-sm">% carteira</th>
               </tr>
             </thead>
             <tbody>
-              {data.investments.map((i) => {
+              {data.investments.filter((i) => !classFilter || i.assetClass === classFilter).map((i) => {
                 const g = investmentGain(i, today);
+                const p = proj.get(i.id);
+                const fg = foreignGain(i);
                 return (
                   <tr key={i.id}>
                     <td>
                       {i.code ? <b>{i.code}</b> : i.name}
-                      <div className="muted">{i.code && i.name !== i.code ? `${i.name} · ` : ''}{i.assetClass} · {i.institution}</div>
+                      <div className="muted">
+                        {fg
+                          ? `${i.code ? `${i.quantity?.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} × ${usd(i.price ?? 0)} = ` : ''}${usd(fg.usdValue)} · dólar ${i.fxRate ? brl(i.fxRate, 2) : '—'} · `
+                          : i.code && i.name !== i.code ? `${i.name} · ` : ''}
+                        {i.institution}
+                      </div>
+                      <span className="class-tag" style={{ '--c': classColor(rows.filter((x) => x.value > 0).findIndex((x) => x.assetClass === i.assetClass)) } as React.CSSProperties}>{i.assetClass}</span>
                     </td>
-                    <td>{rateLabel(i) ?? <span className="muted">—</span>}</td>
+                    <td>
+                      {rateLabel(i) ? <span className="rate-pill">{rateLabel(i)}</span> : <span className="muted">—</span>}
+                      {expectedRate(i) !== null && <div className="muted">≈ {pct(expectedRate(i)!)} a.a.</div>}
+                    </td>
                     <td className="hide-sm">
                       {i.purchaseDate ? dateBr(i.purchaseDate) : '—'}
                       {i.dueDate && <div className="muted">vence {dateBr(i.dueDate)}</div>}
                     </td>
                     <td className="num">{i.amountOriginal ? brl(i.amountOriginal) : '—'}</td>
                     <td className="num">{brl(i.balance)}</td>
-                    <td className={`num ${g ? (g.gain < 0 ? 'neg' : 'pos') : ''}`}>
-                      {g ? (
+                    <td className={`num ${g ? (g.gain < 0 ? 'neg' : 'pos') : fg?.usdPct != null ? (fg.usdPct < 0 ? 'neg' : 'pos') : ''}`}>
+                      {fg && (fg.usdPct !== null || fg.fxPct !== null) ? (
+                        <>
+                          {fg.usdPct !== null ? `${pctSigned(fg.usdPct)} em US$` : ''}
+                          <div className="muted">
+                            {fg.usdGain !== null && `${fg.usdGain >= 0 ? '+' : ''}${usd(fg.usdGain, 0)}`}
+                            {fg.fxPct !== null && ` · dólar ${pctSigned(fg.fxPct)}`}
+                            {fg.brlPct !== null && ` · em R$ ${pctSigned(fg.brlPct)}`}
+                          </div>
+                        </>
+                      ) : g ? (
                         <>
                           {pctSigned(g.totalPct)}
                           <div className="muted">{g.annualPct !== null ? `${pctSigned(g.annualPct)} a.a.` : brl(g.gain)}</div>
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="num">
+                      {p ? (
+                        <>
+                          {brl(p.net)}
+                          <div className="muted">
+                            {p.exempt ? 'isento' : `bruto ${brl(p.gross)}`} · {p.gainVsToday >= 0 ? '+' : ''}{brl(p.gainVsToday)} vs hoje
+                            {p.amortized && <div title="O valor de hoje está bem abaixo da curva: juros ou parte do principal já voltaram para a conta.">já pagou juros ou amortização: projetado do valor de hoje</div>}
+                          </div>
                         </>
                       ) : (
                         '—'
@@ -142,6 +277,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
                 <th className="num">{brl(origSum)}</th>
                 <th className="num">{brl(total)}</th>
                 <th className={`num ${balWithOrig - origSum < 0 ? 'neg' : 'pos'}`}>{origSum > 0 ? pctSigned((balWithOrig / origSum - 1) * 100) : '—'}<div className="muted">{brl(balWithOrig - origSum)}</div></th>
+                <th className="num">{projected.length > 0 ? brl(fiNet) : '—'}</th>
                 <th className="hide-sm" />
               </tr>
             </tfoot>
