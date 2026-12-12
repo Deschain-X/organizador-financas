@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SPARKS = ['✨', '💛', '💙', '🪙', '⭐'];
+const SPARKS = ['#cf9c18', '#e8c25a', '#1d4ed8', '#7d9ff0', '#0e2670'];
 
 export function installClickEffects() {
   document.addEventListener('pointerdown', (e) => {
@@ -22,7 +22,7 @@ export function installClickEffects() {
       for (let i = 0; i < 7; i++) {
         const s = document.createElement('span');
         s.className = 'spark';
-        s.textContent = SPARKS[i % SPARKS.length];
+        s.style.background = SPARKS[i % SPARKS.length];
         const a = (Math.PI * 2 * i) / 7 + Math.random() * 0.5;
         const d = 34 + Math.random() * 26;
         s.style.left = `${e.clientX}px`;

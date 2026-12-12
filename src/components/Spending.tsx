@@ -1,6 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { CATEGORIES, NON_SPENDING, type Dashboard } from '../../shared/types';
 import { api, brl, dateBr, monthLabel } from '../api';
+import { PenLine, Receipt, ShoppingCart } from 'lucide-react';
+import { Ic } from './Ic';
 
 export function Spending({ data, reload }: { data: Dashboard; reload: () => Promise<void> }) {
   const rows = data.spending.byCategory;
@@ -32,7 +34,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
   return (
     <div className="stack">
       <div className="card">
-        <h2>🛒 Gastos por categoria em {monthLabel(data.month)}</h2>
+        <h2><Ic icon={ShoppingCart} tone="coral" size="sm" />Gastos por categoria em {monthLabel(data.month)}</h2>
         {rows.length === 0 ? (
           <p className="muted">Sem gastos registrados neste mês.</p>
         ) : (
@@ -67,7 +69,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>✍️ Lançar gasto ou entrada</h2>
+        <h2><Ic icon={PenLine} size="sm" />Lançar gasto ou entrada</h2>
         <form className="inline" onSubmit={add}>
           <label>Data<input type="date" name="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></label>
           <label style={{ flex: 1, minWidth: 160 }}>Descrição<input name="description" required placeholder="Ex.: Padaria" /></label>
@@ -83,7 +85,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>🧾 Movimentações</h2>
+        <h2><Ic icon={Receipt} tone="teal" size="sm" />Movimentações</h2>
         <form className="inline" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 8 }}>
           <input placeholder="Buscar" value={filter} onChange={(e) => setFilter(e.target.value)} />
           <select value={cat} onChange={(e) => setCat(e.target.value)}>

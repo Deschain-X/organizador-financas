@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { Award, ChartArea, CircleCheck, Coins, Gauge, Gem, Lock, Medal, Repeat, Shield, Sparkles, Square, SquareCheck, Sun, Telescope, Trophy, Zap } from 'lucide-react';
+import { Ic, type Tone } from './Ic';
 import type { Dashboard } from '../../shared/types';
 import { brl, pct } from '../api';
 import { ProjectionChart, type ProjectionPoint } from './Charts';
@@ -9,9 +11,9 @@ const SPREAD = 3; // faixa pessimista/otimista: taxa escolhida menos/mais 3 pont
 const MAX_YEARS = 50;
 const THIS_YEAR = new Date().getFullYear();
 const PRESETS = [
-  { label: '🐢 Conservador', rate: 8 },
-  { label: '🚶 Moderado', rate: 11 },
-  { label: '🐆 Arrojado', rate: 14 },
+  { label: 'Conservador', rate: 8, icon: Shield },
+  { label: 'Moderado', rate: 11, icon: Gauge },
+  { label: 'Arrojado', rate: 14, icon: Zap },
 ];
 
 /** Saldo ano a ano, com aporte e juros mensais. */
@@ -70,10 +72,10 @@ export function Projection({ data }: { data: Dashboard }) {
   const monthlyRealRate = Math.pow(1 + realRate(rate, true) / 100, 1 / 12) - 1;
   const freedom = avgExpenses > 0 ? avgExpenses / monthlyRealRate : null;
   const milestones = [
-    { icon: '💯', title: 'Primeiros R$ 100 mil', target: 100_000 },
-    { icon: '🏡', title: 'R$ 500 mil', target: 500_000 },
-    { icon: '💎', title: 'O primeiro milhão', target: 1_000_000 },
-    ...(freedom ? [{ icon: '🌴', title: 'Rendimento paga seus gastos', target: freedom }] : []),
+    { icon: Medal, tone: 'teal' as Tone, title: 'Primeiros R$ 100 mil', target: 100_000, freedom: false },
+    { icon: Award, tone: 'blue' as Tone, title: 'R$ 500 mil', target: 500_000, freedom: false },
+    { icon: Gem, tone: 'gold' as Tone, title: 'O primeiro milhão', target: 1_000_000, freedom: false },
+    ...(freedom ? [{ icon: Sun, tone: 'violet' as Tone, title: 'Rendimento paga seus gastos', target: freedom, freedom: true }] : []),
   ].map((m) => ({ ...m, year: start >= m.target ? 0 : yearOf((p) => p.total >= m.target) }));
   // Ano em que o rendimento do ano passa a ser maior que tudo o que você aporta no ano.
   const crossover = yearOf((p, i) => i > 0 && p.total - full[i - 1].total - monthly * 12 > monthly * 12);
@@ -84,24 +86,24 @@ export function Projection({ data }: { data: Dashboard }) {
     <div className="stack">
       <div className="grid">
         <div className="card tile hero">
-          <div className="label"><span className="emoji" aria-hidden>🚀</span>Em {THIS_YEAR + years} você pode ter</div>
+          <div className="label"><Ic icon={Telescope} />Em {THIS_YEAR + years} você pode ter</div>
           <div className="value"><Money value={end.total} /></div>
           <div className="sub">{real ? 'Em dinheiro de hoje, já descontada a inflação' : 'Em valores da época, sem descontar a inflação'}</div>
         </div>
         <div className="card tile">
-          <div className="label"><span className="emoji" aria-hidden>🪙</span>Você terá colocado</div>
+          <div className="label"><Ic icon={Coins} tone="gold" />Você terá colocado</div>
           <div className="value"><Money value={end.contributed} /></div>
           <div className="sub">Começando de {brl(start)} e somando {brl(monthly)} por mês</div>
         </div>
         <div className="card tile">
-          <div className="label"><span className="emoji" aria-hidden>✨</span>Os juros terão feito</div>
+          <div className="label"><Ic icon={Sparkles} tone="green" />Os juros terão feito</div>
           <div className="value pos"><Money value={end.growth} /></div>
           <div className="sub">Cada real seu vira {multiplier.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} reais</div>
         </div>
       </div>
 
       <div className="card">
-        <h2>🔮 Para onde seu dinheiro vai</h2>
+        <h2><Ic icon={ChartArea} tone="violet" size="sm" />Para onde seu dinheiro vai</h2>
         <div className="proj-controls">
           <label>
             <span>Quanto você guarda por mês <b>{brl(monthly)}</b></span>
@@ -126,7 +128,7 @@ export function Projection({ data }: { data: Dashboard }) {
             />
             <span className="chips">
               {PRESETS.map((p) => (
-                <button type="button" key={p.rate} className="chip" aria-pressed={rate === p.rate} onClick={() => setRate(p.rate)}>{p.label}</button>
+                <button type="button" key={p.rate} className="chip" aria-pressed={rate === p.rate} onClick={() => setRate(p.rate)}><p.icon size={14} strokeWidth={2} />{p.label}</button>
               ))}
             </span>
           </label>
@@ -139,7 +141,7 @@ export function Projection({ data }: { data: Dashboard }) {
             </span>
             <span className="chips">
               <button type="button" className="chip" aria-pressed={real} onClick={() => setReal(!real)}>
-                {real ? '✅' : '⬜'} Em dinheiro de hoje
+                {real ? <SquareCheck size={15} strokeWidth={2} /> : <Square size={15} strokeWidth={2} />} Em dinheiro de hoje
               </button>
             </span>
           </label>
@@ -153,21 +155,22 @@ export function Projection({ data }: { data: Dashboard }) {
         </div>
         {crossover !== null && crossover <= MAX_YEARS && (
           <p className="notice" style={{ marginTop: 14, marginBottom: 0 }}>
-            🔄 Em <b>{THIS_YEAR + crossover}</b>, os rendimentos de um ano passam a ser maiores do que tudo o que você guarda no ano. A partir daí, seu dinheiro
-            trabalha mais do que você.
+            <Ic icon={Repeat} tone="gold" size="sm" />
+            <span>Em <b>{THIS_YEAR + crossover}</b>, os rendimentos de um ano passam a ser maiores do que tudo o que você guarda no ano. A partir daí, seu dinheiro
+            trabalha mais do que você.</span>
           </p>
         )}
       </div>
 
       <div className="card">
-        <h2>🏆 Conquistas pelo caminho</h2>
+        <h2><Ic icon={Trophy} tone="gold" size="sm" />Conquistas pelo caminho</h2>
         <div className="milestones">
           {milestones.map((m) => (
             <div key={m.title} className={`milestone ${m.year === null ? 'locked' : ''}`}>
-              <div className="big" aria-hidden>{m.year === null ? '🔒' : m.icon}</div>
-              <div className="t">{m.title}{m.icon === '🌴' && ` (${brl(m.target)})`}</div>
+              {m.year === null ? <Ic icon={Lock} tone="navy" /> : <Ic icon={m.year === 0 ? CircleCheck : m.icon} tone={m.year === 0 ? 'green' : m.tone} />}
+              <div className="t">{m.title}{m.freedom && ` (${brl(m.target)})`}</div>
               <div className="v">
-                {m.year === 0 ? 'Já conquistado! 🎉' : m.year === null ? `Mais de ${MAX_YEARS} anos` : `Em ${THIS_YEAR + m.year} · ${m.year} ${m.year === 1 ? 'ano' : 'anos'}`}
+                {m.year === 0 ? 'Já conquistado' : m.year === null ? `Mais de ${MAX_YEARS} anos` : `Em ${THIS_YEAR + m.year} · ${m.year} ${m.year === 1 ? 'ano' : 'anos'}`}
               </div>
             </div>
           ))}
@@ -175,7 +178,7 @@ export function Projection({ data }: { data: Dashboard }) {
         <p className="muted" style={{ marginBottom: 0 }}>
           Projeção simples: parte do que você tem hoje em contas e investimentos ({brl(start)}), soma o aporte todo mês e aplica a taxa escolhida com juros
           compostos. {real && `Descontamos ${pct(INFLATION)} de inflação ao ano para os valores ficarem comparáveis com hoje. `}
-          🌴 considera viver de uma retirada igual ao rendimento real, para gastos de {brl(avgExpenses)} por mês. Não é promessa de rentabilidade.
+          A meta do rendimento considera viver de uma retirada igual ao rendimento real, para gastos de {brl(avgExpenses)} por mês. Não é promessa de rentabilidade.
         </p>
       </div>
     </div>

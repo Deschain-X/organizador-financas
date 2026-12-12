@@ -3,6 +3,8 @@ import type { Dashboard } from '../../shared/types';
 import { api, brl, pct } from '../api';
 import { AllocationDonut, CLASS_COLORS } from './Charts';
 import { Money } from './Money';
+import { Briefcase, Building2, ChartPie, Sparkles, Target } from 'lucide-react';
+import { Ic } from './Ic';
 
 export function Portfolio({ data }: { data: Dashboard }) {
   const rows = data.allocation;
@@ -29,7 +31,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
   return (
     <div className="stack">
       <div className="card">
-        <h2>🥧 Alocação da carteira · <Money value={total} /></h2>
+        <h2><Ic icon={ChartPie} tone="gold" size="sm" />Alocação da carteira · <Money value={total} /></h2>
         <div className="donut-wrap">
         <AllocationDonut rows={rows} total={total} />
         <div className="barlist">
@@ -57,10 +59,10 @@ export function Portfolio({ data }: { data: Dashboard }) {
 
       {hasTargets && (
         <div className="card">
-          <h2>🎯 Onde colocar o próximo aporte</h2>
+          <h2><Ic icon={Target} size="sm" />Onde colocar o próximo aporte</h2>
           <form className="inline" onSubmit={simulate}>
             <label>Valor do aporte (R$)<input type="number" name="amount" min="1" step="any" required /></label>
-            <button className="btn primary">✨ Calcular</button>
+            <button className="btn primary"><Sparkles size={15} strokeWidth={2} />Calcular</button>
           </form>
           {error && <p className="error">{error}</p>}
           {split && (
@@ -81,7 +83,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
       )}
 
       <div className="card">
-        <h2>💼 Aplicações</h2>
+        <h2><Ic icon={Briefcase} tone="teal" size="sm" />Aplicações</h2>
         <div style={{ overflowX: 'auto' }}>
           <table>
             <thead>
@@ -106,7 +108,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
 
       {data.liabilities.length > 0 && (
         <div className="card">
-          <h2>🏠 Dívidas</h2>
+          <h2><Ic icon={Building2} tone="coral" size="sm" />Dívidas</h2>
           <table>
             <thead><tr><th>Contrato</th><th className="num">Saldo devedor</th><th className="num hide-sm">Parcela</th><th className="num hide-sm">Parcelas restantes</th><th className="num">Taxa ao ano</th></tr></thead>
             <tbody>

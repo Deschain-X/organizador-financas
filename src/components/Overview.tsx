@@ -3,6 +3,9 @@ import { brl, pct } from '../api';
 import { IncomeExpenseChart, NetWorthChart } from './Charts';
 import { SuggestionList } from './Suggestions';
 import { Money } from './Money';
+import { ChartColumn, ChartLine, Gem, Landmark, Lightbulb, ShoppingBag, Telescope, TrendingUp } from 'lucide-react';
+import { Ic } from './Ic';
+import { Journey } from './Journey';
 
 type GoTo = (tab: 'overview' | 'spending' | 'portfolio' | 'projection' | 'suggestions' | 'settings') => void;
 
@@ -21,23 +24,23 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
       )}
       <div className="grid">
         <div className="card tile hero">
-          <div className="label"><span className="emoji" aria-hidden>💎</span>Patrimônio líquido</div>
+          <div className="label"><Ic icon={Gem} />Patrimônio líquido</div>
           <div className={`value ${nw.netWorth < 0 ? 'neg' : ''}`}><Money value={nw.netWorth} /></div>
           <div className="sub">Bens {brl(nw.assets)} menos dívidas {brl(nw.liabilities)}</div>
         </div>
         <div className="card tile">
-          <div className="label"><span className="emoji" aria-hidden>📈</span>Investido</div>
+          <div className="label"><Ic icon={TrendingUp} tone="gold" />Investido</div>
           <div className="value"><Money value={nw.invested} /></div>
           <div className="sub">{data.investments.length} aplicações</div>
         </div>
         <div className="card tile">
-          <div className="label"><span className="emoji" aria-hidden>🏦</span>Em conta</div>
+          <div className="label"><Ic icon={Landmark} tone="teal" />Em conta</div>
           <div className="value"><Money value={nw.cash} /></div>
           <div className="sub">{data.accounts.filter((a) => a.kind === 'conta' || a.kind === 'poupanca').length} contas
             {nw.property > 0 && ` · bens ${brl(nw.property)}`}</div>
         </div>
         <div className="card tile">
-          <div className="label"><span className="emoji" aria-hidden>🛍️</span>Gastos do mês</div>
+          <div className="label"><Ic icon={ShoppingBag} tone="coral" />Gastos do mês</div>
           <div className="value"><Money value={spending.expenses} /></div>
           <div className="sub">
             Renda {brl(spending.income)}
@@ -46,19 +49,21 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
         </div>
       </div>
 
+      {!empty && <Journey data={data} />}
+
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
         <div className="card">
-          <h2>📈 Evolução do patrimônio líquido</h2>
+          <h2><Ic icon={ChartLine} size="sm" />Evolução do patrimônio líquido</h2>
           <NetWorthChart history={data.history} />
         </div>
         <div className="card">
-          <h2>💸 Renda e gastos por mês</h2>
+          <h2><Ic icon={ChartColumn} tone="gold" size="sm" />Renda e gastos por mês</h2>
           <IncomeExpenseChart monthly={spending.monthly} />
         </div>
       </div>
 
       <div className="card teaser">
-        <span className="big" aria-hidden>🚀</span>
+        <Ic icon={Telescope} tone="violet" size="lg" />
         <div>
           <b>Quanto o seu patrimônio pode virar?</b>
           <div className="muted">Brinque com aportes, rendimento e prazo e veja suas próximas conquistas.</div>
@@ -68,7 +73,7 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
 
       {data.suggestions.length > 0 && (
         <div className="card">
-          <h2>💡 Principais sugestões</h2>
+          <h2><Ic icon={Lightbulb} tone="gold" size="sm" />Principais sugestões</h2>
           <SuggestionList items={data.suggestions.slice(0, 3)} />
           {data.suggestions.length > 3 && (
             <button className="btn link" onClick={() => goTo('suggestions')}>

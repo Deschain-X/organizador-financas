@@ -1,4 +1,5 @@
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ArrowDownRight, ArrowUpRight, CalendarDays, Flag, PiggyBank, Sprout, TriangleAlert } from 'lucide-react';
 import type { Dashboard } from '../../shared/types';
 import { brl, dateBr, monthLabel, pct } from '../api';
 
@@ -8,11 +9,11 @@ export const compact = (v: number) =>
 export const axis = { stroke: 'var(--text-secondary)', fontSize: 12, tickLine: false, axisLine: false } as const;
 
 /** Paleta da carteira: tons de azul e amarelo intercalados, para vizinhos se distinguirem. */
-export const CLASS_COLORS = ['#2d6bff', '#ffc527', '#0b1d5a', '#7fb0ff', '#e8a400', '#12b8a6', '#ffe07a', '#5a3fd6'];
+export const CLASS_COLORS = ['#1d4ed8', '#cf9c18', '#0e2670', '#7d9ff0', '#9c7108', '#0f8a7e', '#e8c25a', '#5b45c4'];
 
 export function NetWorthChart({ history }: { history: Dashboard['history'] }) {
   if (history.length < 2) {
-    return <p className="muted">🌱 O gráfico aparece a partir do segundo dia de uso: o app guarda uma foto do patrimônio por dia.</p>;
+    return <p className="muted"><Sprout size={14} style={{ verticalAlign: -2, marginRight: 6 }} />O gráfico aparece a partir do segundo dia de uso: o app guarda uma foto do patrimônio por dia.</p>;
   }
   const first = history[0].netWorth;
   const last = history[history.length - 1].netWorth;
@@ -30,7 +31,7 @@ export function NetWorthChart({ history }: { history: Dashboard['history'] }) {
               </linearGradient>
               <linearGradient id="nw-stroke" x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor="var(--series-1)" />
-                <stop offset="100%" stopColor="#7fb0ff" />
+                <stop offset="100%" stopColor="var(--series-2)" />
               </linearGradient>
             </defs>
             <CartesianGrid vertical={false} stroke="var(--grid)" strokeDasharray="4 6" />
@@ -41,7 +42,7 @@ export function NetWorthChart({ history }: { history: Dashboard['history'] }) {
               content={({ active, payload }) =>
                 active && payload?.[0] ? (
                   <div className="chart-tip">
-                    <div className="k">📅 {dateBr(String(payload[0].payload.date))}</div>
+                    <div className="k"><CalendarDays size={13} />{dateBr(String(payload[0].payload.date))}</div>
                     <div className="row"><i style={{ background: 'var(--series-1)' }} />Patrimônio <b>{brl(Number(payload[0].value))}</b></div>
                   </div>
                 ) : null
@@ -56,7 +57,7 @@ export function NetWorthChart({ history }: { history: Dashboard['history'] }) {
         </ResponsiveContainer>
       </div>
       <p className="muted" style={{ margin: '8px 0 0' }}>
-        {up ? '🎉' : '🫣'} No período, seu patrimônio {up ? 'cresceu' : 'caiu'} <b className={up ? 'pos' : 'neg'}>{brl(Math.abs(last - first))}</b>.
+        {up ? <ArrowUpRight size={15} className="pos" style={{ verticalAlign: -3 }} /> : <ArrowDownRight size={15} className="neg" style={{ verticalAlign: -3 }} />} No período, seu patrimônio {up ? 'cresceu' : 'caiu'} <b className={up ? 'pos' : 'neg'}>{brl(Math.abs(last - first))}</b>.
       </p>
     </>
   );
@@ -72,11 +73,11 @@ export function IncomeExpenseChart({ monthly }: { monthly: Dashboard['spending']
           <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={4}>
             <defs>
               <linearGradient id="bar-income" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#7fb0ff" />
-                <stop offset="100%" stopColor="var(--series-1)" />
+                <stop offset="0%" stopColor="#4f7be6" />
+                <stop offset="100%" stopColor="var(--blue-700)" />
               </linearGradient>
               <linearGradient id="bar-expense" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#ffe07a" />
+                <stop offset="0%" stopColor="var(--yellow-300)" />
                 <stop offset="100%" stopColor="var(--series-2)" />
               </linearGradient>
             </defs>
@@ -84,17 +85,17 @@ export function IncomeExpenseChart({ monthly }: { monthly: Dashboard['spending']
             <XAxis dataKey="month" tickFormatter={monthLabel} {...axis} />
             <YAxis tickFormatter={compact} {...axis} width={64} />
             <Tooltip
-              cursor={{ fill: 'var(--blue-100)', opacity: 0.6, radius: 10 } as object}
+              cursor={{ fill: 'var(--blue-100)', opacity: 0.6 }}
               content={({ active, payload }) => {
                 if (!active || !payload?.length) return null;
                 const p = payload[0].payload as { month: string; income: number; expenses: number };
                 const left = p.income - p.expenses;
                 return (
                   <div className="chart-tip">
-                    <div className="k">🗓️ {monthLabel(p.month)}</div>
+                    <div className="k"><CalendarDays size={13} />{monthLabel(p.month)}</div>
                     <div className="row"><i style={{ background: 'var(--series-1)' }} />Renda <b>{brl(p.income)}</b></div>
                     <div className="row"><i style={{ background: 'var(--series-2)' }} />Gastos <b>{brl(p.expenses)}</b></div>
-                    <div className="row">{left >= 0 ? '🐷' : '⚠️'} Sobra <b className={left >= 0 ? 'pos' : 'neg'}>{brl(left)}</b></div>
+                    <div className="row">{left >= 0 ? <PiggyBank size={13} className="pos" /> : <TriangleAlert size={13} className="neg" />} Sobra <b className={left >= 0 ? 'pos' : 'neg'}>{brl(left)}</b></div>
                   </div>
                 );
               }}
@@ -160,7 +161,7 @@ export function ProjectionChart({ points, goal }: { points: ProjectionPoint[]; g
               <stop offset="100%" stopColor="var(--series-2)" stopOpacity={0.55} />
             </linearGradient>
             <linearGradient id="pj-growth" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#7fb0ff" stopOpacity={0.95} />
+              <stop offset="0%" stopColor="#4f7be6" stopOpacity={0.95} />
               <stop offset="100%" stopColor="var(--series-1)" stopOpacity={0.75} />
             </linearGradient>
           </defs>
@@ -174,10 +175,10 @@ export function ProjectionChart({ points, goal }: { points: ProjectionPoint[]; g
               const p = payload[0].payload as ProjectionPoint;
               return (
                 <div className="chart-tip">
-                  <div className="k">🗓️ {p.label} {p.year > 0 && `(daqui a ${p.year} ${p.year === 1 ? 'ano' : 'anos'})`}</div>
+                  <div className="k"><CalendarDays size={13} />{p.label} {p.year > 0 && `(daqui a ${p.year} ${p.year === 1 ? 'ano' : 'anos'})`}</div>
                   <div className="row"><i style={{ background: 'var(--series-2)' }} />Você colocou <b>{brl(p.contributed)}</b></div>
                   <div className="row"><i style={{ background: 'var(--series-1)' }} />Rendimentos <b>{brl(p.growth)}</b></div>
-                  <div className="row">🚀 Total <b>{brl(p.total)}</b></div>
+                  <div className="row"><Flag size={13} /> Total <b>{brl(p.total)}</b></div>
                   <div className="row muted">Faixa <b>{compact(p.low)} a {compact(p.high)}</b></div>
                 </div>
               );
@@ -190,7 +191,7 @@ export function ProjectionChart({ points, goal }: { points: ProjectionPoint[]; g
           <Area type="monotone" dataKey="low" stroke="var(--series-1)" strokeDasharray="5 5" strokeWidth={1.5} fill="none" animationDuration={1200} />
           {goal !== null && (
             <ReferenceLine y={goal} stroke="var(--yellow-600)" strokeWidth={2} strokeDasharray="6 4"
-              label={{ value: `🎯 Meta ${compact(goal)}`, position: 'insideTopLeft', fill: 'var(--text-primary)', fontSize: 12, fontWeight: 700 }} />
+              label={{ value: `Meta ${compact(goal)}`, position: 'insideTopLeft', fill: 'var(--text-primary)', fontSize: 12, fontWeight: 700 }} />
           )}
         </AreaChart>
       </ResponsiveContainer>

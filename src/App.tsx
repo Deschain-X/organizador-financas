@@ -7,14 +7,16 @@ import { Portfolio } from './components/Portfolio';
 import { Suggestions } from './components/Suggestions';
 import { Settings } from './components/Settings';
 import { Projection } from './components/Projection';
+import { ChartPie, House, Lightbulb, RefreshCw, Settings2, ShoppingCart, Telescope } from 'lucide-react';
+import { Logo } from './components/Logo';
 
 const TABS = [
-  ['overview', 'Visão geral', '🏠'],
-  ['spending', 'Gastos', '🛒'],
-  ['portfolio', 'Carteira', '📊'],
-  ['projection', 'Projeções', '🚀'],
-  ['suggestions', 'Sugestões', '💡'],
-  ['settings', 'Contas e ajustes', '⚙️'],
+  ['overview', 'Visão geral', House],
+  ['spending', 'Gastos', ShoppingCart],
+  ['portfolio', 'Carteira', ChartPie],
+  ['projection', 'Projeções', Telescope],
+  ['suggestions', 'Sugestões', Lightbulb],
+  ['settings', 'Contas e ajustes', Settings2],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -65,7 +67,7 @@ export function App() {
     <div className="layout">
       <header className="top">
         <div className="brand">
-          <span className="logo" aria-hidden>🪙</span>
+          <span className="logo" aria-hidden><Logo /></span>
           <div>
             <h1>Organizador de finanças</h1>
             <div className="tagline">Seu dinheiro, seus planos, tudo num lugar só</div>
@@ -79,7 +81,8 @@ export function App() {
             </span>
           )}
           <button className="btn" onClick={syncNow} disabled={syncing}>
-            {syncing ? <><span className="spin">🔄</span> Atualizando…</> : '🔄 Atualizar agora'}
+            <RefreshCw size={15} strokeWidth={2} className={syncing ? 'spin' : ''} />
+            {syncing ? 'Atualizando…' : 'Atualizar agora'}
           </button>
         </div>
       </header>
@@ -87,9 +90,9 @@ export function App() {
       {error && <p className="error">{error}</p>}
 
       <nav className="tabs" role="tablist">
-        {TABS.map(([id, label, icon]) => (
+        {TABS.map(([id, label, Icon]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
-            <span className="ico" aria-hidden>{icon}</span>
+            <span className="ico" aria-hidden><Icon size={16} strokeWidth={1.9} /></span>
             {label}
             {id === 'suggestions' && data && data.suggestions.length > 0 && <span className="count">{data.suggestions.length}</span>}
           </button>
@@ -97,7 +100,7 @@ export function App() {
       </nav>
 
       {!data ? (
-        <p className="muted"><span className="spin">🪙</span> Carregando…</p>
+        <p className="muted" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><RefreshCw size={15} className="spin" /> Carregando…</p>
       ) : (
         <>
           {tab === 'overview' && <Overview data={data} goTo={setTab} />}
