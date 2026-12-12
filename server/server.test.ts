@@ -300,3 +300,16 @@ describe('aprender categoria', () => {
     expect(db.transactions().map((t) => t.category)).toEqual(['Contas da casa', 'Contas da casa', 'Contas da casa']);
   });
 });
+
+describe('Pix devolvido', () => {
+  it('Pix errado e a devolução se anulam; o Pix certo continua gasto', () => {
+    const db = openDb(':memory:');
+    const base = { accountId: 'nu', source: 'pluggy' as const };
+    db.upsertTransaction({ ...base, id: 'a', date: '2026-05-07', description: 'Pix para Orci', amount: -7770, category: 'Outros gastos' });
+    db.upsertTransaction({ ...base, id: 'b', date: '2026-05-07', description: 'Crédito em conta', amount: 7770, category: 'Transferências' });
+    db.upsertTransaction({ ...base, id: 'c', date: '2026-05-07', description: 'Pix para Orci', amount: -70, category: 'Outros gastos' });
+    expect(db.pairReversals()).toBe(1);
+    const cat = Object.fromEntries(db.transactions().map((t) => [t.id, t.category]));
+    expect(cat).toEqual({ a: 'Transferências', b: 'Transferências', c: 'Outros gastos' });
+  });
+});
