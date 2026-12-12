@@ -38,13 +38,13 @@ const toNumber = (v: string) => {
 const hashId = (accountId: string, ...parts: (string | number)[]) =>
   'import:' + crypto.createHash('sha1').update([accountId, ...parts].join('|')).digest('hex').slice(0, 16);
 
-const mk = (accountId: string, date: string, description: string, amount: number, extId?: string): Transaction => ({
+const mk = (accountId: string, date: string, description: string, amount: number, extId?: string, isCard = false): Transaction => ({
   id: extId ? `import:${accountId}:${extId}` : hashId(accountId, date, description, amount),
   accountId,
   date,
   description,
   amount,
-  category: categorize(description, amount),
+  category: categorize(description, amount, null, isCard),
   source: 'import',
 });
 
@@ -66,7 +66,7 @@ export function parseStatement(content: string, accountId: string): Transaction[
 
   if (header[0] === 'date' && header.includes('title') && header.includes('amount')) {
     const [di, ti, ai] = ['date', 'title', 'amount'].map((k) => header.indexOf(k));
-    return rows.map((r) => mk(accountId, toIso(r[di]), r[ti], -toNumber(r[ai])));
+    return rows.map((r) => mk(accountId, toIso(r[di]), r[ti], -toNumber(r[ai]), undefined, true));
   }
   if (header[0] === 'data' && header.includes('valor')) {
     const vi = header.indexOf('valor');

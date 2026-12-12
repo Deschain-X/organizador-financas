@@ -74,7 +74,7 @@ export function mapBill(b: CreditCardBills, accountId: string): CardBill {
   return { id: `pluggy:${b.id}`, accountId: `pluggy:${accountId}`, dueDate: isoDate(b.dueDate), total: b.totalAmount, minimum: b.minimumPaymentAmount };
 }
 
-export function mapTransaction(t: PTransaction): Transaction {
+export function mapTransaction(t: PTransaction, isCard = false): Transaction {
   const amount = t.type === 'DEBIT' ? -Math.abs(t.amount) : Math.abs(t.amount);
   const cc = t.creditCardMetadata;
   // Compra parcelada: cada parcela conta no mês em que entra na fatura, não no dia da compra.
@@ -96,7 +96,7 @@ export function mapTransaction(t: PTransaction): Transaction {
     date: futureInstallment ? isoDate(billPost!) : isoDate(installments ? t.date : cc?.purchaseDate ?? t.date),
     description,
     amount,
-    category: categorize(`${description} ${t.description}`, amount, t.category),
+    category: categorize(`${description} ${t.description}`, amount, t.category, isCard),
     source: 'pluggy',
   };
 }
@@ -179,7 +179,7 @@ export async function syncPluggy(db: DB, client: PluggyLike, itemIds: string[], 
       counts.accounts++;
       const txs = await client.fetchAllTransactions(a.id, { dateFrom });
       for (const t of txs) {
-        db.upsertTransaction(mapTransaction(t));
+        db.upsertTransaction(mapTransaction(t, a.type === 'CREDIT'));
         counts.transactions++;
       }
       if (a.type === 'CREDIT' && client.fetchCreditCardBills) {

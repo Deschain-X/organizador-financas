@@ -43,8 +43,12 @@ export function netWorth(accounts: Account[], investments: Investment[], liabili
 
 // ---------- Gastos ----------
 
+/**
+ * Lançamento de consumo. Inclui estornos (valor positivo numa categoria de gasto), que abatem o total:
+ * por isso some sempre `-amount`, nunca o valor absoluto.
+ */
 export function isSpending(t: Transaction): boolean {
-  return t.amount < 0 && !NON_SPENDING.has(t.category);
+  return !NON_SPENDING.has(t.category);
 }
 
 export function monthTotals(transactions: Transaction[], month: string) {
@@ -87,7 +91,7 @@ export function findRecurring(transactions: Transaction[], month: string) {
   const months = [0, 1, 2].map((i) => addMonths(month, -i));
   const groups = new Map<string, { months: Set<string>; amounts: number[]; category: Category; label: string }>();
   for (const t of transactions) {
-    if (!isSpending(t) || !months.includes(monthOf(t.date))) continue;
+    if (t.amount >= 0 || !isSpending(t) || !months.includes(monthOf(t.date))) continue;
     const key = normalize(t.description).replace(/\d+\/\d+|\d{2,}/g, '').replace(/\s+/g, ' ').trim();
     if (!key) continue;
     const g = groups.get(key) ?? { months: new Set(), amounts: [], category: t.category, label: t.description };
@@ -199,7 +203,7 @@ export function suggestions(input: SuggestionInput): Suggestion[] {
   // 3. Tarifas e juros: dinheiro que dá para zerar
   const months3 = [0, 1, 2].map((i) => addMonths(month, -i));
   const fees = transactions
-    .filter((t) => t.category === 'Tarifas e juros' && t.amount < 0 && months3.includes(monthOf(t.date)))
+    .filter((t) => t.category === 'Tarifas e juros' && months3.includes(monthOf(t.date)))
     .reduce((s, t) => s - t.amount, 0);
   if (fees > 0) {
     out.push({

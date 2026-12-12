@@ -58,19 +58,29 @@ const PLUGGY_RULES: [RegExp, Category][] = [
   [/transfer|same person|pix|ted|doc/, 'Transferências'],
 ];
 
-export function categorize(description: string, amount: number, providerCategory?: string | null): Category {
+// Estorno, reembolso ou crédito no cartão: devolve um gasto, então abate a categoria do gasto original.
+const REFUND = /estorno|estornad|reembolso|devolucao|cancelamento|cancelad|chargeback|ajuste a credito|credito de anuidade|anuidade diferenciada|isencao|cashback|credito promocional/;
+
+/**
+ * @param isCard true para lançamentos de cartão de crédito: ali, toda entrada que não é pagamento
+ *   da fatura é estorno/crédito e abate gasto, nunca é renda.
+ */
+export function categorize(description: string, amount: number, providerCategory?: string | null, isCard = false): Category {
   const desc = normalize(description);
-  if (amount > 0 && INVESTMENT_INCOME.test(desc)) return 'Salário e renda';
-  for (const [re, cat] of KEYWORD_RULES) if (re.test(desc)) return fixDirection(cat, amount);
+  if (amount > 0 && INVESTMENT_INCOME.test(desc) && !isCard) return 'Salário e renda';
+  const refund = amount > 0 && (isCard || REFUND.test(desc));
+  for (const [re, cat] of KEYWORD_RULES) if (re.test(desc)) return fixDirection(cat, amount, refund);
   if (providerCategory) {
     const pc = normalize(providerCategory);
-    for (const [re, cat] of PLUGGY_RULES) if (re.test(pc)) return fixDirection(cat, amount);
+    for (const [re, cat] of PLUGGY_RULES) if (re.test(pc)) return fixDirection(cat, amount, refund);
   }
+  if (refund) return 'Outros gastos';
   return amount > 0 ? 'Salário e renda' : 'Outros gastos';
 }
 
-// Uma entrada de dinheiro nunca é "gasto" (ex.: estorno de compra vira renda).
-function fixDirection(cat: Category, amount: number): Category {
+// Entrada de dinheiro: estorno fica na categoria do gasto (com valor positivo, abatendo); o resto é renda.
+function fixDirection(cat: Category, amount: number, refund = false): Category {
+  if (refund) return cat === 'Salário e renda' ? 'Outros gastos' : cat;
   if (amount > 0 && cat !== 'Transferências' && cat !== 'Investimentos' && cat !== 'Pagamento de fatura') {
     return 'Salário e renda';
   }

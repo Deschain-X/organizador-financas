@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocation, findRecurring, netWorth, splitContribution, suggestions, categoryReport, addMonths } from './analysis';
+import { allocation, findRecurring, netWorth, splitContribution, suggestions, categoryReport, addMonths, spendByCategory, monthTotals } from './analysis';
 import { assetClassFromPluggy, assetClassFromTicker, categorize } from './categorize';
 import type { Account, Investment, Liability, Transaction } from './types';
 
@@ -69,8 +69,21 @@ describe('categorize', () => {
     expect(categorize('RESGATE ARX Fuji FIC de FIF RF CP RL', 240000)).toBe('Investimentos');
     expect(categorize('Juros do rotativo', -80)).toBe('Tarifas e juros');
   });
+  it('estorno abate a categoria do gasto original', () => {
+    expect(categorize('Estorno Netflix', 55.9)).toBe('Assinaturas');
+    expect(categorize('Estorno anuidade', 350, null, true)).toBe('Tarifas e juros');
+    expect(categorize('Credito de anuidade', 350)).toBe('Tarifas e juros');
+    expect(categorize('Loja XYZ', 80, null, true)).toBe('Outros gastos');
+    expect(categorize('Pagamento recebido', 1000, null, true)).toBe('Pagamento de fatura');
+    expect(categorize('Rendimento poupança', 10, null, true)).toBe('Outros gastos');
+    // anuidade de 350 estornada: gasto líquido zero
+    const txs = [tx('2026-11-03', 'Anuidade cartão', -350), { ...tx('2026-11-03', 'Estorno anuidade', 350), category: categorize('Estorno anuidade', 350, null, true) }];
+    expect(spendByCategory(txs, '2026-11').get('Tarifas e juros')).toBe(0);
+    expect(monthTotals(txs, '2026-11')).toEqual({ income: 0, expenses: 0 });
+    expect(suggestions({ today: '2026-11-20', accounts: [], investments: [], liabilities: [], transactions: txs, targets: {}, budgets: {}, referenceRate: 14 }).some((s) => /tarifas/.test(s.title))).toBe(false);
+  });
   it('trata entradas como renda e usa a categoria do Pluggy quando não há palavra-chave', () => {
-    expect(categorize('Estorno Netflix', 55.9)).toBe('Salário e renda');
+    expect(categorize('Pix recebido Fulano', 55.9)).toBe('Transferências');
     expect(categorize('Loja XYZ', -80, 'Clothing')).toBe('Compras');
     expect(categorize('Loja XYZ', -80)).toBe('Outros gastos');
   });
