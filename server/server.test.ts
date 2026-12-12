@@ -44,6 +44,13 @@ describe('pluggy', () => {
     expect(parcela).toMatchObject({ date: '2026-12-03', description: 'JIM.COM (parcela 2/3)' });
     const avista = mapTransaction({ ...(base as object), creditCardMetadata: { purchaseDate: new Date('2026-11-28'), totalInstallments: 1 } } as never);
     expect(avista).toMatchObject({ date: '2026-11-28', description: 'JIM.COM' });
+    // Última parcela ainda pendente, sem número de parcela, prevista para a fatura de dezembro.
+    const prevista = mapTransaction({ ...(base as object), date: new Date('2026-10-24'), status: 'PENDING',
+      creditCardMetadata: { purchaseDate: new Date('2026-10-24'), billPostDate: '2026-12-01' } } as never);
+    expect(prevista).toMatchObject({ date: '2026-12-01', description: 'JIM.COM (parcela prevista)' });
+    const pendenteAVista = mapTransaction({ ...(base as object), date: new Date('2026-12-10'), status: 'PENDING',
+      creditCardMetadata: { purchaseDate: new Date('2026-12-10'), billPostDate: '2027-01-01' } } as never);
+    expect(pendenteAVista.date).toBe('2026-12-10');
   });
   it('normaliza taxa do financiamento', () => {
     expect(loanAnnualRate({ interestRates: [{ preFixedRate: 0.0899, taxPeriodicity: 'YEARLY' }], CET: null } as never)).toBeCloseTo(8.99);

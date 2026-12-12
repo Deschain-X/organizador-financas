@@ -42,7 +42,12 @@ export function allItemIds(db: DB): string[] {
 }
 
 const isoDate = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
-const isoOrNull = (d: Date | string | null | undefined) => (d ? isoDate(d) : null);
+const monthDiff = (from: string, to: string) => {
+  const [y1, m1] = from.slice(0, 7).split('-').map(Number);
+  const [y2, m2] = to.slice(0, 7).split('-').map(Number);
+  return (y2 - y1) * 12 + (m2 - m1);
+};
+const isoOrNull =(d: Date | string | null | undefined) => (d ? isoDate(d) : null);
 
 export function mapAccount(a: PAccount, institution: string, now: string): Account {
   const kind = a.type === 'CREDIT' ? 'cartao' : a.subtype === 'SAVINGS_ACCOUNT' ? 'poupanca' : 'conta';
@@ -75,11 +80,20 @@ export function mapTransaction(t: PTransaction): Transaction {
   // Compra parcelada: cada parcela conta no mês em que entra na fatura, não no dia da compra.
   const installments = cc?.totalInstallments && cc.totalInstallments > 1 ? cc : null;
   const base = t.merchant?.name || t.description;
-  const description = installments ? `${base} (parcela ${installments.installmentNumber ?? '?'}/${installments.totalInstallments})` : base;
+  // Parcela futura ainda pendente: o banco não manda o número da parcela, só a fatura em que ela vai entrar.
+  // Se essa fatura é 2+ meses depois da compra, é parcela: conta no mês da fatura.
+  const billPost = (cc as { billPostDate?: string } | null)?.billPostDate;
+  const monthsAhead = billPost ? monthDiff(isoDate(cc?.purchaseDate ?? t.date), billPost) : 0;
+  const futureInstallment = !installments && t.status === 'PENDING' && billPost && monthsAhead >= 2;
+  const description = installments
+    ? `${base} (parcela ${installments.installmentNumber ?? '?'}/${installments.totalInstallments})`
+    : futureInstallment
+      ? `${base} (parcela prevista)`
+      : base;
   return {
     id: `pluggy:${t.id}`,
     accountId: `pluggy:${t.accountId}`,
-    date: isoDate(installments ? t.date : cc?.purchaseDate ?? t.date),
+    date: futureInstallment ? isoDate(billPost!) : isoDate(installments ? t.date : cc?.purchaseDate ?? t.date),
     description,
     amount,
     category: categorize(`${description} ${t.description}`, amount, t.category),
