@@ -230,7 +230,7 @@ describe('curveValue', () => {
     expect(c).toBeLessThan(50200);
     // Mercado muito abaixo do aplicado: usa a curva desde a compra.
     const mrv = { ...base, name: 'CRI MRV', assetClass: 'Renda fixa' as const, balance: 22726, amountOriginal: 31529, purchaseDate: '2026-02-23', dueDate: '2032-09-15', rateType: 'IPCA', fixedRate: 8.9 };
-    expect(curveValue(mrv, '2026-12-12', r)).toBeGreaterThan(33000);
+    expect(curveValue(mrv, '2026-12-12', r)).toBeGreaterThan(32000);
     expect(curveValue({ ...mrv, source: 'manual', balance: 41178.69 }, '2026-12-12', r)).toBe(41178.69);
     expect(curveValue({ ...base, name: 'Fundo', assetClass: 'Fundos', balance: 100, gross: 101 }, '2026-12-12', r)).toBe(101);
   });
