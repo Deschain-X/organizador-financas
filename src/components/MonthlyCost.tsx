@@ -35,7 +35,8 @@ export function MonthlyCost({ data, reload }: { data: Dashboard; reload: () => P
   const avg = total / n;
   const fixedTotal = data.fixedExpenses.reduce((s, f) => s + f.amount, 0);
   const sorted = [...byMonth].filter((r) => covered.includes(r.month)).sort((a, b) => a.total - b.total);
-  const median = sorted.length ? sorted[Math.floor(sorted.length / 2)].total : 0;
+  const mid = Math.floor(sorted.length / 2);
+  const median = !sorted.length ? 0 : sorted.length % 2 ? sorted[mid].total : (sorted[mid - 1].total + sorted[mid].total) / 2;
 
   const byCat = useMemo(() => {
     const map = new Map<Category, number>();

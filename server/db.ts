@@ -156,13 +156,29 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
         `SELECT id, account_id AS accountId, date, description, amount, category, category_locked AS locked
          FROM transactions WHERE source = 'pluggy' ORDER BY date`,
       ).all() as (Transaction & { locked: number })[];
+      // Primeiro nome da outra parte ("Pix para Fulana", "Transferência enviada|Fulana"); sem nome = null.
+      const who = (d: string) => {
+        const m = normalize(d).match(/(?:pix (?:para|de)|transferencia (?:enviada|recebida)\s*\|?)\s*([a-z]+)/);
+        return m ? m[1] : null;
+      };
       const used = new Set<string>();
       const upd = db.prepare("UPDATE transactions SET category = 'Transferências' WHERE id = ? AND NOT category_locked");
       let n = 0;
       for (const out of rows) {
-        if (out.amount >= 0 || out.locked || !/\bpix\b/i.test(out.description)) continue;
-        const back = rows.find((r) => !used.has(r.id) && r.accountId === out.accountId && r.amount === -out.amount &&
-          Math.abs(Date.parse(r.date) - Date.parse(out.date)) <= 86_400_000 && ['Transferências', 'Salário e renda'].includes(r.category));
+        if (out.amount >= 0 || out.locked) continue;
+        const desc = normalize(out.description);
+        // Crédito provisório de contestação (Nubank) que foi revertido: os dois se anulam.
+        const trust = /reversao do credito de confianca/.test(desc);
+        if (!trust && !/\bpix\b|transferencia enviada/.test(desc)) continue;
+        const name = who(out.description);
+        const back = rows.find((r) => {
+          if (used.has(r.id) || r.accountId !== out.accountId || r.amount !== -out.amount) return false;
+          if (trust) return /credito de confianca/.test(normalize(r.description)) && !/reversao/.test(normalize(r.description));
+          if (Math.abs(Date.parse(r.date) - Date.parse(out.date)) > 86_400_000) return false;
+          if (!['Transferências', 'Salário e renda'].includes(r.category)) return false;
+          const other = who(r.description);
+          return !name || !other || name === other;
+        });
         if (!back) continue;
         used.add(back.id);
         upd.run(out.id);

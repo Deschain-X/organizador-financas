@@ -350,3 +350,25 @@ describe('ficha dos fundos', () => {
     expect(p.rate).toBe(13);
   });
 });
+
+describe('Pix devolvido: mesma pessoa', () => {
+  const base = { accountId: 'nu', source: 'pluggy' as const };
+  it('só pareia quando volta da mesma pessoa (ou sem nome)', () => {
+    const db = openDb(':memory:');
+    db.upsertTransaction({ ...base, id: 'v1', date: '2026-03-02', description: 'Pix para Verônica Lima', amount: -200, category: 'Outros gastos' });
+    db.upsertTransaction({ ...base, id: 'v2', date: '2026-03-02', description: 'Pix de VERONICA LIMA', amount: 200, category: 'Transferências' });
+    db.upsertTransaction({ ...base, id: 'j1', date: '2026-04-02', description: 'Pix para Joyce', amount: -200, category: 'Outros gastos' });
+    db.upsertTransaction({ ...base, id: 'j2', date: '2026-04-02', description: 'Pix de Carla', amount: 200, category: 'Transferências' });
+    expect(db.pairReversals()).toBe(1);
+    const cat = Object.fromEntries(db.transactions().map((t) => [t.id, t.category]));
+    expect(cat.v1).toBe('Transferências');
+    expect(cat.j1).toBe('Outros gastos');
+  });
+  it('crédito de confiança revertido não mexe nos gastos', () => {
+    const db = openDb(':memory:');
+    db.upsertTransaction({ ...base, id: 'c1', date: '2026-06-22', description: 'Crédito de confiança de Adaptaorg', amount: 1188, category: 'Assinaturas' });
+    db.upsertTransaction({ ...base, id: 'c2', date: '2026-07-05', description: 'Reversão do Crédito de confiança', amount: -1188, category: 'Assinaturas' });
+    expect(db.pairReversals()).toBe(1);
+    expect(db.transactions().every((t) => t.category === 'Transferências')).toBe(true);
+  });
+});
