@@ -4,6 +4,7 @@ import { Award, Briefcase, ChartArea, CircleCheck, Coins, Gauge, Gem, Lock, Meda
 import { Ic, type Tone } from './Ic';
 import type { Dashboard } from '../../shared/types';
 import { projectedAnnualRate } from '../../shared/history';
+import { fundProfile } from '../../shared/funds';
 import { brl, pct } from '../api';
 import { ProjectionChart, type ProjectionPoint } from './Charts';
 import { Money } from './Money';
@@ -49,7 +50,8 @@ export function Projection({ data }: { data: Dashboard }) {
   const known = data.investments
     .map((i) => {
       const p = projectedAnnualRate(i, data.rates);
-      return { b: i.balance, r: p !== null ? rateAtValue(i, p, data) : i.twelveMonthRate ?? null };
+      // Mesma conta da aba Carteira: taxa contratada (ou a mercado até o vencimento), senão a ficha do fundo, senão 12 meses.
+      return { b: i.balance, r: p !== null ? rateAtValue(i, p, data) : fundProfile(i)?.expectedRate ?? i.twelveMonthRate ?? null };
     })
     .filter((x) => x.r !== null);
   const knownSum = known.reduce((s, x) => s + x.b, 0);
