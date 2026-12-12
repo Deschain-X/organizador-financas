@@ -596,3 +596,6 @@ input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border-radius
 
 .fund-desc { display: block; margin-top: 4px; max-width: 560px; color: var(--text-secondary); line-height: 1.4; white-space: normal; }
 .small { font-size: 12px; }
+.bank-meter { height: 4px; background: var(--grid); margin-top: 6px; max-width: 220px; overflow: hidden; }
+.bank-meter i { display: block; height: 100%; background: var(--series-1); transform-origin: left; animation: grow 0.9s var(--spring) both; }
+.bank-meter i.neg { background: var(--series-2); }

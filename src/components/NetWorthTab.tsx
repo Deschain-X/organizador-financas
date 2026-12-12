@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { CalendarDays, ChartColumn, ChartLine, Gem, Layers, TrendingDown, TrendingUp } from 'lucide-react';
+import { Building2, CalendarDays, ChartColumn, ChartLine, Gem, Layers, TrendingDown, TrendingUp } from 'lucide-react';
 import type { Dashboard } from '../../shared/types';
 import { INCOME } from '../../shared/types';
-import { isSpending, monthOf } from '../../shared/analysis';
+import { isSpending, monthOf, netWorthByBank } from '../../shared/analysis';
 import { INVESTMENT_INCOME, normalize } from '../../shared/categorize';
 import { brl, monthLabel, pct } from '../api';
 import { NetWorthMonthlyChart, axis, compact } from './Charts';
@@ -24,6 +24,10 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
       return { ...r, label: monthLabel(r.month), change, work, spend, surplus, other: change === null ? null : change - surplus };
     });
   }, [data.netWorthMonthly, data.recentTransactions]);
+
+  const banks = useMemo(() => netWorthByBank(data.accounts, data.investments, data.liabilities), [data.accounts, data.investments, data.liabilities]);
+  const bankTotal = banks.reduce((s, b) => s + b.net, 0);
+  const bankMax = Math.max(1, ...banks.map((b) => Math.abs(b.net)));
 
   if (rows.length < 2) return <div className="notice">O histórico do patrimônio aparece aqui depois da primeira sincronização com os bancos.</div>;
 
@@ -60,6 +64,50 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
           <div className="value" style={{ fontSize: 22 }}>{best.label} +{compact(best.change)}</div>
           <div className="sub">Pior: {worst.label} {worst.change >= 0 ? '+' : '−'}{compact(Math.abs(worst.change))}</div>
         </div>
+      </div>
+
+      <div className="card">
+        <h2><Ic icon={Building2} tone="blue" size="sm" />Onde está o patrimônio</h2>
+        <div style={{ overflowX: 'auto' }}>
+          <table className="bank-table">
+            <thead>
+              <tr>
+                <th>Banco ou corretora</th>
+                <th className="num hide-sm">Em conta</th>
+                <th className="num">Investido</th>
+                <th className="num hide-sm">Fatura e dívidas</th>
+                <th className="num">Total</th>
+                <th className="num hide-sm">Fatia</th>
+              </tr>
+            </thead>
+            <tbody>
+              {banks.map((b) => (
+                <tr key={b.bank}>
+                  <td>
+                    <b>{b.bank}</b>
+                    <div className="bank-meter"><i className={b.net < 0 ? 'neg' : ''} style={{ width: `${(Math.abs(b.net) / bankMax) * 100}%` }} /></div>
+                  </td>
+                  <td className="num hide-sm">{b.cash || b.property ? brl(b.cash + b.property) : '—'}</td>
+                  <td className="num">{b.invested ? brl(b.invested) : '—'}</td>
+                  <td className="num hide-sm">{b.cards + b.loans ? `−${brl(b.cards + b.loans)}` : '—'}</td>
+                  <td className={`num ${b.net < 0 ? 'neg' : ''}`}><b>{brl(b.net)}</b></td>
+                  <td className="num hide-sm">{b.net > 0 && bankTotal > 0 ? pct((b.net / bankTotal) * 100) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th>Total</th>
+                <th className="num hide-sm">{brl(banks.reduce((s, b) => s + b.cash + b.property, 0))}</th>
+                <th className="num">{brl(banks.reduce((s, b) => s + b.invested, 0))}</th>
+                <th className="num hide-sm">−{brl(banks.reduce((s, b) => s + b.cards + b.loans, 0))}</th>
+                <th className="num">{brl(bankTotal)}</th>
+                <th className="hide-sm" />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <p className="muted">Saldos de hoje. Cada aplicação entra no banco ou corretora onde está guardada, não no emissor do título; a fatura aberta do cartão e o financiamento descontam do banco de origem.</p>
       </div>
 
       <div className="card">

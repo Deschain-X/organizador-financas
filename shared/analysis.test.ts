@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocation, findRecurring, netWorth, splitContribution, suggestions, categoryReport, addMonths, spendByCategory, monthTotals } from './analysis';
+import { allocation, findRecurring, netWorth, netWorthByBank, bankLabel, splitContribution, suggestions, categoryReport, addMonths, spendByCategory, monthTotals } from './analysis';
 import { assetClassFromPluggy, assetClassFromTicker, categorize } from './categorize';
 import type { Account, Investment, Liability, Transaction } from './types';
 
@@ -110,6 +110,18 @@ describe('netWorth', () => {
     expect(r).toEqual({ assets: 55000, liabilities: 201200, netWorth: -146200, cash: 5000, invested: 50000, property: 0 });
     const withHouse = netWorth([acc('conta', 5000), acc('bem', 400000)], [], [loan]);
     expect(withHouse).toMatchObject({ assets: 405000, cash: 5000, property: 400000, netWorth: 205000 });
+  });
+});
+
+describe('netWorthByBank', () => {
+  it('agrupa por onde o dinheiro está, usando a custódia e não o emissor', () => {
+    const loan: Liability = { id: 'l', source: 'manual', institution: 'Caixa Econômica Federal', name: 'Financiamento', outstanding: 200000, installment: 2500, remainingInstallments: 300, annualRate: 9 };
+    const cdb = { ...inv('CDB Banco Inter', 'Renda fixa', 50000), institution: 'Banco Inter', custody: 'XP' };
+    const nuCaixinha = { ...inv('Caixinha', 'Renda fixa', 3000), institution: 'Nu Pagamentos S.A.' };
+    const rows = netWorthByBank([acc('conta', 5000), acc('cartao', 1200)], [cdb, nuCaixinha, inv('PETR4', 'Ações', 10000)], [loan]);
+    expect(rows.map((r) => [r.bank, r.net])).toEqual([['XP', 60000], ['Nubank', 6800], ['Caixa', -200000]]);
+    expect(bankLabel('XP Global')).toBe('XP Global');
+    expect(bankLabel('Banco do Brasil S.A.')).toBe('Banco do Brasil');
   });
 });
 

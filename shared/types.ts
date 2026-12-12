@@ -146,6 +146,8 @@ export interface Investment {
   fxRate?: number | null;
   /** Dólar na data da compra (para separar a variação cambial). */
   purchaseFx?: number | null;
+  /** Instituição onde a aplicação está guardada (a conexão do banco/corretora), quando difere do emissor. */
+  custody?: string | null;
 }
 
 export interface Liability {
