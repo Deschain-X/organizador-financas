@@ -6,6 +6,7 @@ import { INCOME } from '../../shared/types';
 import { isSpending, monthOf, netWorthByBank } from '../../shared/analysis';
 import { INVESTMENT_INCOME, normalize } from '../../shared/categorize';
 import { curveValue } from '../../shared/history';
+import { curveDelta, useValuation, ValuationToggle } from './Valuation';
 import { brl, monthLabel, pct } from '../api';
 import { NetWorthMonthlyChart, axis, compact } from './Charts';
 import { Ic } from './Ic';
@@ -26,8 +27,8 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
     });
   }, [data.netWorthMonthly, data.recentTransactions]);
 
-  const [curve, setCurve] = useState(() => localStorage.getItem('valuation') === 'curva');
-  const setValuation = (c: boolean) => { setCurve(c); localStorage.setItem('valuation', c ? 'curva' : 'mercado'); };
+  const [curve, setValuation] = useValuation();
+  const delta = useMemo(() => curveDelta(data), [data]);
   const banks = useMemo(() => {
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
     return netWorthByBank(data.accounts, data.investments, data.liabilities, curve ? (i) => curveValue(i, today, data.rates) : undefined);
@@ -51,9 +52,10 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
     <>
       <div className="grid">
         <div className="card tile hero">
-          <div className="label"><Ic icon={Gem} />Patrimônio hoje</div>
-          <div className="value"><Money value={last.netWorth} /></div>
-          <div className="sub">Em conta {brl(last.cash)} · investido {brl(last.invested)}{last.liabilities > 0 ? ` · dívidas ${brl(last.liabilities)}` : ''}</div>
+          <div className="hero-head"><div className="label"><Ic icon={Gem} />Patrimônio hoje</div><ValuationToggle curve={curve} onChange={setValuation} light /></div>
+          <div className="value"><Money value={last.netWorth + (curve ? delta : 0)} /></div>
+          <div className="sub">{curve ? `na curva; a mercado ${brl(last.netWorth)}` : `a mercado; na curva ${brl(last.netWorth + delta)}`}</div>
+          <div className="sub">Em conta {brl(last.cash)} · investido {brl(last.invested + (curve ? delta : 0))}{last.liabilities > 0 ? ` · dívidas ${brl(last.liabilities)}` : ''}</div>
         </div>
         <div className="card tile">
           <div className="label"><Ic icon={TrendingUp} tone="gold" />Cresceu em 12 meses</div>
@@ -75,10 +77,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
       <div className="card">
         <div className="card-head">
           <h2><Ic icon={Building2} tone="blue" size="sm" />Onde está o patrimônio</h2>
-          <div className="period-toggle" role="group" aria-label="Como avaliar a renda fixa">
-            <button aria-pressed={!curve} onClick={() => setValuation(false)}>A mercado</button>
-            <button aria-pressed={curve} onClick={() => setValuation(true)}>Na curva</button>
-          </div>
+          <ValuationToggle curve={curve} onChange={setValuation} />
         </div>
         <div style={{ overflowX: 'auto' }}>
           <table className="bank-table">

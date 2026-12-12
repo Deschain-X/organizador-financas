@@ -618,3 +618,9 @@ input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .report-news { margin: 0; padding-left: 16px; font-size: 13px; line-height: 1.45; display: flex; flex-direction: column; gap: 6px; }
 .report-news small { display: block; }
 .report-foot { grid-column: 1 / -1; font-size: 12px; }
+.hero-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.period-toggle.on-hero { background: rgb(255 255 255 / 0.12); border-color: rgb(255 255 255 / 0.25); }
+.period-toggle.on-hero button { color: rgb(255 255 255 / 0.85); }
+.period-toggle.on-hero button[aria-pressed="true"] { background: #fff; color: var(--blue-900); }
+.period-toggle.on-hero { box-shadow: none; padding: 3px; border-radius: 0; }
+.period-toggle.on-hero button { font-size: 12px; padding: 6px 10px; border-radius: 0; box-shadow: none; }

@@ -7,12 +7,16 @@ import { Money } from './Money';
 import { CalendarRange, ChartColumn, ChartLine, Gem, Landmark, Lightbulb, ShoppingBag, Telescope, TrendingUp } from 'lucide-react';
 import { Ic } from './Ic';
 import { Journey } from './Journey';
+import { curveDelta, useValuation, ValuationToggle } from './Valuation';
 
 type GoTo = (tab: 'overview' | 'spending' | 'portfolio' | 'projection' | 'suggestions' | 'settings') => void;
 
 export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
   const { netWorth: nw, spending } = data;
   const monthlyYield = assetProjection(data.investments, data.rates, 0).reduce((t, a) => t + a.monthlyYield, 0);
+  const [curve, setValuation] = useValuation();
+  const delta = curveDelta(data);
+  const adj = curve ? delta : 0;
   const empty = data.accounts.length === 0 && data.investments.length === 0 && data.recentTransactions.length === 0;
 
   return (
@@ -26,13 +30,14 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
       )}
       <div className="grid">
         <div className="card tile hero">
-          <div className="label"><Ic icon={Gem} />Patrimônio líquido</div>
-          <div className={`value ${nw.netWorth < 0 ? 'neg' : ''}`}><Money value={nw.netWorth} /></div>
-          <div className="sub">Bens {brl(nw.assets)} menos dívidas {brl(nw.liabilities)}</div>
+          <div className="hero-head"><div className="label"><Ic icon={Gem} />Patrimônio líquido</div>{Math.abs(delta) > 10 && <ValuationToggle curve={curve} onChange={setValuation} light />}</div>
+          <div className={`value ${nw.netWorth + adj < 0 ? 'neg' : ''}`}><Money value={nw.netWorth + adj} /></div>
+          {Math.abs(delta) > 10 && <div className="sub">{curve ? `na curva; a mercado ${brl(nw.netWorth)}` : `a mercado; na curva ${brl(nw.netWorth + delta)}`}</div>}
+          <div className="sub">Bens {brl(nw.assets + adj)} menos dívidas {brl(nw.liabilities)}</div>
         </div>
         <div className="card tile">
           <div className="label"><Ic icon={TrendingUp} tone="gold" />Investido</div>
-          <div className="value"><Money value={nw.invested} /></div>
+          <div className="value"><Money value={nw.invested + adj} /></div>
           <div className="sub">{data.investments.length} aplicações</div>
         </div>
         <div className="card tile">
