@@ -5,6 +5,12 @@ import type { Account, CardBill, CardSummary, Investment, Liability, NetWorthMon
 
 const fmt = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 const DAY = 86_400_000;
+const addMonthsIso = (date: string, n: number) => {
+  const [y, m, d] = date.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
+};
 const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY;
 
 /** Último dia do mês (YYYY-MM-DD). */
@@ -97,6 +103,31 @@ export function maturityProjection(i: Investment, today: string, r: RateAssumpti
   const invested = fromPurchase ? base : amortized ? i.balance / (1 + rate / 100) ** (days(i.purchaseDate!, today) / 365) : i.amountOriginal ?? base;
   const net = gross - Math.max(0, gross - invested) * (taxRate / 100);
   return { annualRate: rate, gross, net, taxRate, exempt, foreign, fromPurchase, amortized, gainVsToday: net - i.balance };
+}
+
+/**
+ * Valor "na curva" (bruto, pela taxa contratada desde a compra), como a XP mostra em "saldo na taxa de compra".
+ * Só renda fixa e Tesouro. Quando a conexão traz o bruto acima do líquido (CDBs), ele já é o valor na curva.
+ * Sem taxa ou data de compra, ou com amortização já paga, cai no bruto/valor de hoje.
+ * IPCA e CDI usam a projeção atual, então o valor é aproximado.
+ */
+export function curveValue(i: Investment, today: string, r: RateAssumptions): number {
+  const market = Math.max(i.balance, i.gross ?? 0);
+  if (i.assetClass !== 'Renda fixa' && i.assetClass !== 'Tesouro Direto') return market;
+  if (i.gross && i.gross - i.balance > 1) return i.gross;
+  const rate = projectedAnnualRate(i, r);
+  if (rate === null || !i.amountOriginal || !(i.amountOriginal > 0) || !i.purchaseDate || i.purchaseDate > today) return market;
+  let curve = i.amountOriginal * (1 + rate / 100) ** (days(i.purchaseDate, today) / 365);
+  // Bem acima do valor de hoje: o título paga juros periódicos (CRI, CRA e debêntures costumam pagar a cada 6 meses,
+  // no mês do vencimento). A curva recomeça no último pagamento, então conta só os juros desde ele.
+  if (curve > market * 1.15 && i.dueDate) {
+    let last = i.dueDate;
+    while (last > today) last = addMonthsIso(last, -6);
+    if (last < i.purchaseDate) last = i.purchaseDate;
+    curve = i.amountOriginal * (1 + rate / 100) ** (days(last, today) / 365);
+  }
+  // Ainda muito longe do mercado: houve amortização do principal; fica com o valor de hoje.
+  return curve > market * 1.15 || curve < market * 0.85 ? market : curve;
 }
 
 /** Ativo em dólar: ganho do ativo em US$, variação do dólar desde a compra e o total em reais. */

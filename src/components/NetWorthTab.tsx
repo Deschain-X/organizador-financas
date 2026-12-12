@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Building2, CalendarDays, ChartColumn, ChartLine, Gem, Layers, TrendingDown, TrendingUp } from 'lucide-react';
 import type { Dashboard } from '../../shared/types';
 import { INCOME } from '../../shared/types';
 import { isSpending, monthOf, netWorthByBank } from '../../shared/analysis';
 import { INVESTMENT_INCOME, normalize } from '../../shared/categorize';
+import { curveValue } from '../../shared/history';
 import { brl, monthLabel, pct } from '../api';
 import { NetWorthMonthlyChart, axis, compact } from './Charts';
 import { Ic } from './Ic';
@@ -25,7 +26,12 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
     });
   }, [data.netWorthMonthly, data.recentTransactions]);
 
-  const banks = useMemo(() => netWorthByBank(data.accounts, data.investments, data.liabilities), [data.accounts, data.investments, data.liabilities]);
+  const [curve, setCurve] = useState(() => localStorage.getItem('valuation') === 'curva');
+  const setValuation = (c: boolean) => { setCurve(c); localStorage.setItem('valuation', c ? 'curva' : 'mercado'); };
+  const banks = useMemo(() => {
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+    return netWorthByBank(data.accounts, data.investments, data.liabilities, curve ? (i) => curveValue(i, today, data.rates) : undefined);
+  }, [data.accounts, data.investments, data.liabilities, data.rates, curve]);
   const bankTotal = banks.reduce((s, b) => s + b.net, 0);
   const bankMax = Math.max(1, ...banks.map((b) => Math.abs(b.net)));
 
@@ -67,7 +73,13 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
       </div>
 
       <div className="card">
-        <h2><Ic icon={Building2} tone="blue" size="sm" />Onde está o patrimônio</h2>
+        <div className="card-head">
+          <h2><Ic icon={Building2} tone="blue" size="sm" />Onde está o patrimônio</h2>
+          <div className="period-toggle" role="group" aria-label="Como avaliar a renda fixa">
+            <button aria-pressed={!curve} onClick={() => setValuation(false)}>A mercado</button>
+            <button aria-pressed={curve} onClick={() => setValuation(true)}>Na curva</button>
+          </div>
+        </div>
         <div style={{ overflowX: 'auto' }}>
           <table className="bank-table">
             <thead>
@@ -90,7 +102,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
                   <td className="num hide-sm">{b.cash || b.property ? brl(b.cash + b.property) : '—'}</td>
                   <td className="num">
                     {b.invested ? brl(b.invested) : '—'}
-                    {b.grossInvested - b.invested > 1 && <div className="muted small">bruto {brl(b.grossInvested)}</div>}
+                    {!curve && b.grossInvested - b.invested > 1 && <div className="muted small">bruto {brl(b.grossInvested)}</div>}
                   </td>
                   <td className="num hide-sm">{b.cards + b.loans ? `−${brl(b.cards + b.loans)}` : '—'}</td>
                   <td className={`num ${b.net < 0 ? 'neg' : ''}`}><b>{brl(b.net)}</b></td>
@@ -110,7 +122,11 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
             </tfoot>
           </table>
         </div>
-        <p className="muted">Saldos de hoje, líquidos do IR estimado; "bruto" é antes do IR, como o banco costuma mostrar. Na renda fixa isenta (CRI, CRA, debêntures incentivadas) a conexão traz o valor de mercado, que difere do "saldo na taxa de compra" (curva) da XP. Cada aplicação entra no banco ou corretora onde está guardada, não no emissor do título; a fatura aberta do cartão e o financiamento descontam do banco de origem.</p>
+        <p className="muted">
+          {curve
+            ? 'Na curva: renda fixa pela taxa contratada desde a compra, bruta de IR, como o "saldo na taxa de compra" da XP. É o que o título rende se levado até o vencimento. Títulos com IPCA ou CDI usam a projeção atual desses índices, então o valor é aproximado. '
+            : 'A mercado: quanto as aplicações valem se vendidas hoje, líquidas do IR estimado ("bruto" é antes do IR). '}
+          Cada aplicação entra no banco ou corretora onde está guardada, não no emissor do título; a fatura aberta do cartão e o financiamento descontam do banco de origem.</p>
       </div>
 
       <div className="card">

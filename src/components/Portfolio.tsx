@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Dashboard } from '../../shared/types';
 import { fundProfile } from '../../shared/funds';
-import { foreignGain, investmentGain, maturityProjection, projectedAnnualRate, rateLabel } from '../../shared/history';
+import { curveValue, foreignGain, investmentGain, maturityProjection, projectedAnnualRate, rateLabel } from '../../shared/history';
 import { api, brl, dateBr, pct, usd } from '../api';
 import { AllocationStrip, classColor } from './Charts';
 import { Money } from './Money';
@@ -123,6 +123,10 @@ export function Portfolio({ data }: { data: Dashboard }) {
                             <small className={g ? (g.gain < 0 ? 'neg' : 'pos') : ''}>
                               {g ? `${pctSigned(g.totalPct)} desde a compra` : `${pct((i.balance / Math.max(1, r.value)) * 100)} da classe`}
                             </small>
+                            {(() => {
+                              const c = curveValue(i, today, data.rates);
+                              return Math.abs(c - i.balance) > 10 ? <small className="muted">na curva {brl(c)}</small> : null;
+                            })()}
                           </span>
                         </div>
                       );

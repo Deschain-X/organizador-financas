@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  curveValue,
   cardSummaries,
   foreignGain,
   incomeTaxRate,
@@ -214,5 +215,19 @@ describe('projeção por aplicação', () => {
     expect(fundo.basis).toBe('12 meses');
     expect(acao.basis).toBe('CDI');
     expect(acao.monthlyYield).toBeCloseTo(1000 * (1.1 ** (1 / 12) - 1));
+  });
+});
+
+describe('curveValue', () => {
+  const base = { id: 'x', source: 'pluggy', institution: 'XP', code: null, quantity: null, price: null, updatedAt: '' } as const;
+  const r = { cdi: 14, ipca: 4.5 };
+  it('usa o bruto da conexão nos CDBs e a taxa contratada nas isentas', () => {
+    expect(curveValue({ ...base, name: 'CDB C6', assetClass: 'Renda fixa', balance: 253993.74, gross: 265100.73 }, '2026-12-12', r)).toBe(265100.73);
+    const cra = { ...base, name: 'CRA Minerva', assetClass: 'Renda fixa' as const, balance: 43555.75, gross: 43555.75, amountOriginal: 48191.95, purchaseDate: '2024-07-19', rateType: null, fixedRate: 12.3, dueDate: '2029-03-15' };
+    const c = curveValue(cra, '2026-12-12', r);
+    // XP mostra R$ 49.907,10: juros semestrais, último pagamento em 15/09/2026.
+    expect(c).toBeGreaterThan(49000);
+    expect(c).toBeLessThan(50200);
+    expect(curveValue({ ...base, name: 'Fundo', assetClass: 'Fundos', balance: 100, gross: 101 }, '2026-12-12', r)).toBe(101);
   });
 });

@@ -354,7 +354,7 @@ export function bankLabel(name: string | null | undefined): string {
 export interface BankRow { bank: string; cash: number; invested: number; property: number; cards: number; loans: number; net: number; /** Investido bruto, antes do IR estimado. */ grossInvested: number }
 
 /** Patrimônio líquido de cada banco/corretora: saldo em conta + investido + bens − fatura aberta − financiamentos. */
-export function netWorthByBank(accounts: Account[], investments: Investment[], liabilities: Liability[]): BankRow[] {
+export function netWorthByBank(accounts: Account[], investments: Investment[], liabilities: Liability[], value: (i: Investment) => number = (i) => i.balance): BankRow[] {
   const rows = new Map<string, BankRow>();
   const row = (name: string | null | undefined) => {
     const bank = bankLabel(name);
@@ -371,8 +371,9 @@ export function netWorthByBank(accounts: Account[], investments: Investment[], l
   // Posições em dólar (inclusive o caixa em US$) ficam na conta internacional.
   for (const i of investments) {
     const r = row(i.currency === 'USD' ? 'XP Global' : i.custody || i.institution);
-    r.invested += i.balance;
-    r.grossInvested += Math.max(i.balance, i.gross ?? 0);
+    const v = value(i);
+    r.invested += v;
+    r.grossInvested += Math.max(v, i.gross ?? 0);
   }
   for (const l of liabilities) row(l.institution).loans += l.outstanding;
   for (const r of rows.values()) r.net = r.cash + r.invested + r.property - r.cards - r.loans;
