@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Account, Budgets, CardBill, Investment, Liability, Snapshot, Targets, Transaction } from '../shared/types';
+import type { FixedExpense, Account, Budgets, CardBill, Investment, Liability, Snapshot, Targets, Transaction } from '../shared/types';
 import { normalize } from '../shared/categorize';
 
 export type DB = ReturnType<typeof openDb>;
@@ -123,6 +123,29 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     },
     setCategory(id: string, category: string) {
       db.prepare('UPDATE transactions SET category = ?, category_locked = 1 WHERE id = ?').run(category, id);
+    },
+    fixedExpenses: () => getSetting<FixedExpense[]>('fixedExpenses', []),
+    /** Grava os gastos fixos e cria/atualiza um lançamento por mês, do início até o mês atual (no máximo 24 meses). */
+    saveFixedExpenses(list: FixedExpense[], today: string) {
+      setSetting('fixedExpenses', list);
+      db.prepare("DELETE FROM transactions WHERE id LIKE 'fixed:%'").run();
+      this.materializeFixed(today);
+    },
+    materializeFixed(today: string) {
+      const cur = today.slice(0, 7);
+      const step = (m: string, n: number) => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+      const ins = db.prepare(
+        `INSERT INTO transactions (id, account_id, date, description, amount, category, source, category_locked)
+         VALUES (?, 'manual', ?, ?, ?, ?, 'manual', 1)
+         ON CONFLICT(id) DO UPDATE SET date=excluded.date, description=excluded.description, amount=excluded.amount, category=excluded.category`,
+      );
+      for (const f of getSetting<FixedExpense[]>('fixedExpenses', [])) {
+        let m = f.since > step(cur, -23) ? f.since : step(cur, -23);
+        for (; m <= cur; m = step(m, 1)) {
+          const day = String(Math.min(Math.max(1, f.day || 1), 28)).padStart(2, '0');
+          ins.run(`fixed:${f.id}:${m}`, `${m}-${day}`, f.description, -Math.abs(f.amount), f.category);
+        }
+      }
     },
     /**
      * Pix devolvido: saída e entrada de mesmo valor na mesma conta em até 1 dia (ex.: Pix errado que a pessoa

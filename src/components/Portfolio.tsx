@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { Dashboard } from '../../shared/types';
+import { fundProfile } from '../../shared/funds';
 import { foreignGain, investmentGain, maturityProjection, projectedAnnualRate, rateLabel } from '../../shared/history';
 import { api, brl, dateBr, pct, usd } from '../api';
 import { AllocationStrip, classColor } from './Charts';
@@ -32,7 +33,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
   const hasTargets = rows.some((r) => r.targetPct !== null);
   const [openClass, setOpenClass] = useState<string | null>(null);
   const [classFilter, setClassFilter] = useState<string>('');
-  const expectedRate = (i: (typeof data.investments)[number]) => projectedAnnualRate(i, data.rates) ?? i.twelveMonthRate ?? null;
+  const expectedRate = (i: (typeof data.investments)[number]) => projectedAnnualRate(i, data.rates) ?? fundProfile(i)?.expectedRate ?? i.twelveMonthRate ?? null;
   const weighted = (list: typeof data.investments) => {
     const known = list.filter((i) => expectedRate(i) !== null);
     const sum = known.reduce((s, i) => s + i.balance, 0);
@@ -111,9 +112,10 @@ export function Portfolio({ data }: { data: Dashboard }) {
                           <span className="asset-name">
                             <b>{i.code ?? i.name}</b>
                             <small>{i.code && i.name !== i.code ? `${i.name} · ` : ''}{i.institution}{i.dueDate ? ` · vence ${dateBr(i.dueDate)}` : ''}</small>
+                            {fundProfile(i) && <small className="fund-desc">{fundProfile(i)!.description} Risco {fundProfile(i)!.risk}; {fundProfile(i)!.liquidity}.</small>}
                           </span>
                           <span className="asset-rate">
-                            {rateLabel(i) ? <span className="rate-pill">{rateLabel(i)}</span> : <span className="rate-pill none">{i.code ? 'renda variável' : 'taxa não informada'}</span>}
+                            {rateLabel(i) ? <span className="rate-pill">{rateLabel(i)}</span> : fundProfile(i) ? <span className="rate-pill none" title={fundProfile(i)!.basis}>estimada: {fundProfile(i)!.basis}</span> : <span className="rate-pill none">{i.code ? 'renda variável' : 'taxa não informada'}</span>}
                             {er !== null && <small>≈ {pct(er)} ao ano</small>}
                           </span>
                           <span className="asset-num">

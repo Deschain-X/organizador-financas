@@ -593,3 +593,6 @@ input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .mini-stat b { font: 600 20px/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
 .mini-stat .muted { font-size: 12.5px; }
 .sub-h { display: flex; align-items: center; gap: 8px; font-size: 14.5px; margin: 0 0 8px; }
+
+.fund-desc { display: block; margin-top: 4px; max-width: 560px; color: var(--text-secondary); line-height: 1.4; white-space: normal; }
+.small { font-size: 12px; }

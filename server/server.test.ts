@@ -321,3 +321,32 @@ describe('estorno que chega como débito', () => {
     expect(t.category).toBe('Tarifas e juros');
   });
 });
+
+describe('gasto fixo (financiamento)', () => {
+  it('vira um lançamento por mês e entra nos gastos', async () => {
+    const { db, app } = setup();
+    const r = await request(app).put('/api/fixed-expenses').send([{ description: 'Financiamento imobiliário (Caixa)', amount: 2500, category: 'Moradia', day: 5, since: '2026-01' }]);
+    expect(r.status).toBe(200);
+    const fixed = db.transactions().filter((t) => t.id.startsWith('fixed:'));
+    expect(fixed).toHaveLength(12);
+    expect(fixed.every((t) => t.amount === -2500 && t.category === 'Moradia')).toBe(true);
+    const d = await request(app).get('/api/dashboard');
+    expect(d.body.fixedExpenses).toHaveLength(1);
+    expect(d.body.spending.expenses).toBe(2500);
+    await request(app).put('/api/fixed-expenses').send([]);
+    expect(db.transactions().filter((t) => t.id.startsWith('fixed:'))).toHaveLength(0);
+  });
+});
+
+describe('ficha dos fundos', () => {
+  it('usa a rentabilidade estimada do fundo na projeção', async () => {
+    const { assetProjection } = await import('../shared/history');
+    const { fundProfile } = await import('../shared/funds');
+    expect(fundProfile({ name: 'ARX Fuji FIC de FIF RF CP RL' })?.expectedRate).toBe(14.5);
+    expect(fundProfile({ name: 'Recovery GPA/CBD II FIM CP RL – Subclasse A' })?.expectedRate).toBe(0);
+    const inv = { id: 'x', name: 'Kapitalo K10 Advisory FIF em Cotas de FIM', institution: 'XP', assetClass: 'Multimercado', balance: 1000, status: 'active', twelveMonthRate: 12.09 } as never;
+    const [p] = assetProjection([inv], { cdi: 14, ipca: 4.5 } as never, 1);
+    expect(p.basis).toBe('estimada');
+    expect(p.rate).toBe(13);
+  });
+});

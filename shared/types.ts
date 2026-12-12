@@ -200,6 +200,19 @@ export interface AllocationRow {
   diff: number | null;
 }
 
+/** Gasto fixo que não vem de banco conectado (ex.: parcela do financiamento): vira um lançamento por mês. */
+export interface FixedExpense {
+  id: string;
+  description: string;
+  /** Valor mensal, positivo. */
+  amount: number;
+  category: Category;
+  /** Dia do mês em que cai. */
+  day: number;
+  /** Primeiro mês (AAAA-MM). */
+  since: string;
+}
+
 export interface Dashboard {
   month: string;
   netWorth: { assets: number; liabilities: number; netWorth: number; cash: number; invested: number; property: number };
@@ -224,5 +237,6 @@ export interface Dashboard {
   investments: Investment[];
   liabilities: Liability[];
   recentTransactions: Transaction[];
+  fixedExpenses: FixedExpense[];
   lastSync: { pluggy: string | null; quotes: string | null; error: string | null };
 }

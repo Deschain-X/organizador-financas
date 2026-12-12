@@ -126,9 +126,11 @@ export function PortfolioGrowth({ data, years, inflation }: { data: Dashboard; y
                   <td>
                     <div>{a.name}</div>
                     <span className="class-tag" style={{ '--c': colorOf(a.assetClass) } as React.CSSProperties}>{a.assetClass}</span>{' '}
-                    <span className={`rate-pill ${a.basis === 'contratada' ? '' : 'none'}`} title={a.basis === 'CDI' ? 'Sem taxa informada: usamos o CDI' : a.basis === '12 meses' ? 'Pela rentabilidade dos últimos 12 meses' : 'Taxa contratada'}>
+                    <span className={`rate-pill ${a.basis === 'contratada' ? '' : 'none'}`} title={a.basis === 'estimada' ? a.basisNote : a.basis === 'CDI' ? 'Sem taxa informada: usamos o CDI' : a.basis === '12 meses' ? 'Pela rentabilidade dos últimos 12 meses' : 'Taxa contratada'}>
                       ≈ {pct(a.rate)} a.a.{a.basis !== 'contratada' && ` · ${a.basis}`}
                     </span>
+                    {a.description && <div className="muted small" style={{ marginTop: 4, maxWidth: 520 }}>{a.description}</div>}
+                    {a.basisNote && <div className="muted small">{a.basisNote}</div>}
                   </td>
                   <td className="num">{brl(a.balance)}</td>
                   <td className="num pos">+{brl(a.monthlyYield)}</td>

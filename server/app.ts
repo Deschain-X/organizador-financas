@@ -5,7 +5,7 @@ import path from 'node:path';
 import { allocation, categoryReport, monthTotals, netWorth, suggestions, addMonths, splitContribution } from '../shared/analysis';
 import { assetClassFromTicker, categorize } from '../shared/categorize';
 import { cardSummaries, netWorthByDay, netWorthByMonth } from '../shared/history';
-import { ASSET_CLASSES, CATEGORIES, type Dashboard, type Investment, type Liability, type Account } from '../shared/types';
+import { ASSET_CLASSES, CATEGORIES, type Category, type Dashboard, type FixedExpense, type Investment, type Liability, type Account } from '../shared/types';
 import type { DB } from './db';
 import { parseStatement } from './importers';
 import { allItemIds, type PluggyLike } from './pluggy';
@@ -76,6 +76,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     investments,
     liabilities,
     recentTransactions: transactions.slice(0, 3000),
+    fixedExpenses: db.fixedExpenses(),
     lastSync: status,
   };
 }
@@ -100,6 +101,7 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
 
   const api = express.Router();
   api.get('/dashboard', (_req, res) => {
+    db.materializeFixed(today?.() ?? todayBr());
     res.json(buildDashboard(db, status, today?.()));
   });
   api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, assetClasses: ASSET_CLASSES }));
@@ -153,6 +155,21 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
   api.get('/settings', (_req, res) =>
     res.json({ targets: db.targets(), budgets: db.budgets(), referenceRate: db.referenceRate(), ipcaProjection: db.ipcaProjection() }),
   );
+  api.put('/fixed-expenses', (req, res) => {
+    const list = Array.isArray(req.body) ? req.body : [];
+    const clean = list
+      .filter((f: Partial<FixedExpense>) => f && f.description && Number(f.amount) > 0 && CATEGORIES.includes(f.category as Category))
+      .map((f: FixedExpense, i: number) => ({
+        id: String(f.id || `f${Date.now()}${i}`).replace(/[^\w-]/g, ''),
+        description: String(f.description).slice(0, 80),
+        amount: Math.abs(Number(f.amount)),
+        category: f.category,
+        day: Math.min(28, Math.max(1, Number(f.day) || 5)),
+        since: /^\d{4}-\d{2}$/.test(f.since) ? f.since : (today?.() ?? todayBr()).slice(0, 7),
+      }));
+    db.saveFixedExpenses(clean, today?.() ?? todayBr());
+    res.json(clean);
+  });
   api.put('/settings', (req, res) => {
     const { targets, budgets, referenceRate, ipcaProjection } = req.body ?? {};
     if (ipcaProjection !== undefined) db.setSetting('ipcaProjection', Number(ipcaProjection));

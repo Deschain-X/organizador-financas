@@ -31,6 +31,7 @@ export const api = {
   }) =>
     call('POST', '/foreign-positions', p),
   saveSettings: (s: object) => call('PUT', '/settings', s),
+  saveFixedExpenses: (list: object[]) => call('PUT', '/fixed-expenses', list),
   contribution: (amount: number) => call<Record<string, number>>('POST', '/contribution', { amount }),
   addTransaction: (t: object) => call('POST', '/transactions', t),
   setCategory: (id: string, category: string) => call('PATCH', `/transactions/${encodeURIComponent(id)}`, { category }),

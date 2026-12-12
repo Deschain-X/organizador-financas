@@ -1,3 +1,4 @@
+import { fundProfile } from './funds';
 import { addMonths, isSpending, monthOf } from './analysis';
 import { normalize } from './categorize';
 import type { Account, CardBill, CardSummary, Investment, Liability, NetWorthMonth, Transaction } from './types';
@@ -299,7 +300,10 @@ export interface AssetProjection {
   /** Taxa anual usada na projeção (%). */
   rate: number;
   /** De onde veio a taxa: contratada, rentabilidade de 12 meses ou CDI (quando não há nenhuma). */
-  basis: 'contratada' | '12 meses' | 'CDI';
+  basis: 'contratada' | 'estimada' | '12 meses' | 'CDI';
+  /** Ficha do fundo, quando conhecido. */
+  description?: string;
+  basisNote?: string;
   /** Quanto deve render no próximo mês. */
   monthlyYield: number;
   /** Valor no fim de cada ano: values[0] = hoje. */
@@ -317,11 +321,13 @@ export function assetProjection(investments: Investment[], r: RateAssumptions, y
     .map((i) => {
       const contracted = projectedAnnualRate(i, r);
       const twelve = i.twelveMonthRate;
+      const profile = fundProfile(i);
       const [rate, basis]: [number, AssetProjection['basis']] =
-        contracted !== null ? [contracted, 'contratada'] : twelve !== null && twelve !== undefined ? [Math.min(25, Math.max(-5, twelve)), '12 meses'] : [r.cdi, 'CDI'];
+        contracted !== null ? [contracted, 'contratada'] : profile ? [profile.expectedRate, 'estimada'] : twelve !== null && twelve !== undefined ? [Math.min(25, Math.max(-5, twelve)), '12 meses'] : [r.cdi, 'CDI'];
       const values = Array.from({ length: years + 1 }, (_, y) => i.balance * (1 + rate / 100) ** y);
       return {
         id: i.id, name: i.name, institution: i.institution, assetClass: i.assetClass, balance: i.balance, rate, basis,
+        description: profile?.description, basisNote: profile ? `${profile.basis} · risco ${profile.risk} · ${profile.liquidity}` : undefined,
         monthlyYield: i.balance * ((1 + rate / 100) ** (1 / 12) - 1), values,
       };
     })
