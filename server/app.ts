@@ -77,6 +77,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     liabilities,
     recentTransactions: transactions.slice(0, 3000),
     fixedExpenses: db.fixedExpenses(),
+    cancelledSubs: db.getSetting<Record<string, string>>('cancelledSubs', {}),
     lastSync: status,
   };
 }
@@ -155,6 +156,15 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
   api.get('/settings', (_req, res) =>
     res.json({ targets: db.targets(), budgets: db.budgets(), referenceRate: db.referenceRate(), ipcaProjection: db.ipcaProjection() }),
   );
+  api.put('/subscriptions/cancelled', (req, res) => {
+    const key = String(req.body?.key ?? '').slice(0, 80);
+    if (!key) return void res.status(400).json({ error: 'Assinatura não informada.' });
+    const map = { ...db.getSetting<Record<string, string>>('cancelledSubs', {}) };
+    if (req.body?.cancelled) map[key] = today?.() ?? todayBr();
+    else delete map[key];
+    db.setSetting('cancelledSubs', map);
+    res.json(map);
+  });
   api.put('/fixed-expenses', (req, res) => {
     const list = Array.isArray(req.body) ? req.body : [];
     const clean = list

@@ -246,5 +246,7 @@ export interface Dashboard {
   liabilities: Liability[];
   recentTransactions: Transaction[];
   fixedExpenses: FixedExpense[];
+  /** Assinaturas marcadas como canceladas: chave do comerciante → data em que marcou. */
+  cancelledSubs: Record<string, string>;
   lastSync: { pluggy: string | null; quotes: string | null; error: string | null };
 }

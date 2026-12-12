@@ -9,18 +9,20 @@ import { Suggestions } from './components/Suggestions';
 import { Settings } from './components/Settings';
 import { Projection } from './components/Projection';
 import { MonthlyCost } from './components/MonthlyCost';
-import { ChartPie, CreditCard, House, Lightbulb, Receipt, RefreshCw, Settings2, ShoppingCart, Telescope } from 'lucide-react';
+import { Subscriptions } from './components/Subscriptions';
+import { ChartPie, CreditCard, House, Lightbulb, Receipt, RefreshCw, Repeat, Settings2, ShoppingCart, Telescope } from 'lucide-react';
 import { Logo } from './components/Logo';
 
 const TABS = [
   ['overview', 'Visão geral', House],
   ['spending', 'Gastos', ShoppingCart],
   ['cost', 'Custo mensal', Receipt],
+  ['subs', 'Assinaturas', Repeat],
   ['cards', 'Cartões', CreditCard],
   ['portfolio', 'Carteira', ChartPie],
   ['projection', 'Projeções', Telescope],
   ['suggestions', 'Sugestões', Lightbulb],
-  ['settings', 'Contas e ajustes', Settings2],
+  ['settings', 'Ajustes', Settings2],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -133,6 +135,7 @@ export function App() {
           {tab === 'overview' && <Overview data={data} goTo={setTab} />}
           {tab === 'spending' && <Spending data={data} reload={reload} />}
           {tab === 'cost' && <MonthlyCost data={data} reload={reload} />}
+          {tab === 'subs' && <Subscriptions data={data} reload={reload} />}
           {tab === 'cards' && <Cards data={data} />}
           {tab === 'portfolio' && <Portfolio data={data} />}
           {tab === 'projection' && <Projection data={data} />}

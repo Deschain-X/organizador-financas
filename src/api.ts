@@ -31,6 +31,7 @@ export const api = {
   }) =>
     call('POST', '/foreign-positions', p),
   saveSettings: (s: object) => call('PUT', '/settings', s),
+  setSubscriptionCancelled: (key: string, cancelled: boolean) => call('PUT', '/subscriptions/cancelled', { key, cancelled }),
   saveFixedExpenses: (list: object[]) => call('PUT', '/fixed-expenses', list),
   contribution: (amount: number) => call<Record<string, number>>('POST', '/contribution', { amount }),
   addTransaction: (t: object) => call('POST', '/transactions', t),
