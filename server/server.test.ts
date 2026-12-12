@@ -313,3 +313,11 @@ describe('Pix devolvido', () => {
     expect(cat).toEqual({ a: 'Transferências', b: 'Transferências', c: 'Outros gastos' });
   });
 });
+
+describe('estorno que chega como débito', () => {
+  it('EST ANUIDADE no cartão vira crédito e abate a anuidade', () => {
+    const t = mapTransaction({ id: 'e', accountId: 'xp', date: new Date('2026-11-25T12:00:00Z'), description: 'EST ANUIDADE CARTAO', amount: 350, type: 'DEBIT' } as never, true);
+    expect(t.amount).toBe(350);
+    expect(t.category).toBe('Tarifas e juros');
+  });
+});
