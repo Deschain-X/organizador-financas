@@ -1,0 +1,72 @@
+import type { Dashboard } from '../../shared/types';
+import { brl, pct } from '../api';
+import { IncomeExpenseChart, NetWorthChart } from './Charts';
+import { SuggestionList } from './Suggestions';
+
+type GoTo = (tab: 'overview' | 'spending' | 'portfolio' | 'suggestions' | 'settings') => void;
+
+export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
+  const { netWorth: nw, spending } = data;
+  const empty = data.accounts.length === 0 && data.investments.length === 0 && data.recentTransactions.length === 0;
+
+  return (
+    <div className="stack">
+      {empty && (
+        <div className="notice">
+          Ainda não há dados. Configure a conexão automática com seus bancos (MeuPluggy) no arquivo <code>.env</code>, ou cadastre contas,
+          investimentos e o financiamento à mão em{' '}
+          <button className="btn link" onClick={() => goTo('settings')}>Contas e ajustes</button>.
+        </div>
+      )}
+      <div className="grid">
+        <div className="card tile hero">
+          <div className="label">Patrimônio líquido</div>
+          <div className={`value ${nw.netWorth < 0 ? 'neg' : ''}`}>{brl(nw.netWorth)}</div>
+          <div className="sub">Bens {brl(nw.assets)} menos dívidas {brl(nw.liabilities)}</div>
+        </div>
+        <div className="card tile">
+          <div className="label">Investido</div>
+          <div className="value">{brl(nw.invested)}</div>
+          <div className="sub">{data.investments.length} aplicações</div>
+        </div>
+        <div className="card tile">
+          <div className="label">Em conta</div>
+          <div className="value">{brl(nw.cash)}</div>
+          <div className="sub">{data.accounts.filter((a) => a.kind === 'conta' || a.kind === 'poupanca').length} contas
+            {nw.property > 0 && ` · bens ${brl(nw.property)}`}</div>
+        </div>
+        <div className="card tile">
+          <div className="label">Gastos do mês</div>
+          <div className="value">{brl(spending.expenses)}</div>
+          <div className="sub">
+            Renda {brl(spending.income)}
+            {spending.savingsRate !== null && ` · poupou ${pct(spending.savingsRate * 100)}`}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
+        <div className="card">
+          <h2>Evolução do patrimônio líquido</h2>
+          <NetWorthChart history={data.history} />
+        </div>
+        <div className="card">
+          <h2>Renda e gastos por mês</h2>
+          <IncomeExpenseChart monthly={spending.monthly} />
+        </div>
+      </div>
+
+      {data.suggestions.length > 0 && (
+        <div className="card">
+          <h2>Principais sugestões</h2>
+          <SuggestionList items={data.suggestions.slice(0, 3)} />
+          {data.suggestions.length > 3 && (
+            <button className="btn link" onClick={() => goTo('suggestions')}>
+              Ver todas as {data.suggestions.length} sugestões
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,36 @@
+import type { Dashboard } from '../shared/types';
+
+async function call<T>(method: string, url: string, body?: unknown, contentType = 'application/json'): Promise<T> {
+  const res = await fetch(`/api${url}`, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': contentType } : undefined,
+    body: body === undefined ? undefined : contentType === 'application/json' ? JSON.stringify(body) : (body as string),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? `Erro ${res.status}`);
+  return data as T;
+}
+
+export const api = {
+  dashboard: () => call<Dashboard>('GET', '/dashboard'),
+  sync: () => call<{ ok: boolean }>('POST', '/sync'),
+  settings: () => call<{ targets: Record<string, number>; budgets: Record<string, number>; referenceRate: number }>('GET', '/settings'),
+  saveSettings: (s: object) => call('PUT', '/settings', s),
+  contribution: (amount: number) => call<Record<string, number>>('POST', '/contribution', { amount }),
+  addTransaction: (t: object) => call('POST', '/transactions', t),
+  setCategory: (id: string, category: string) => call('PATCH', `/transactions/${encodeURIComponent(id)}`, { category }),
+  addAccount: (a: object) => call('POST', '/accounts', a),
+  addInvestment: (i: object) => call('POST', '/investments', i),
+  addLiability: (l: object) => call('POST', '/liabilities', l),
+  remove: (kind: 'transactions' | 'accounts' | 'investments' | 'liabilities', id: string) => call('DELETE', `/${kind}/${encodeURIComponent(id)}`),
+  importStatement: (account: string, content: string) => call<{ imported: number }>('POST', `/import?account=${encodeURIComponent(account)}`, content, 'text/plain'),
+};
+
+export const brl = (v: number, digits = 0) =>
+  v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const pct = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+export const monthLabel = (m: string) => {
+  const [y, mo] = m.split('-').map(Number);
+  return new Date(y, mo - 1, 1).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }).replace('. de ', '/').replace(' de ', '/');
+};
+export const dateBr = (d: string) => d.split('-').reverse().join('/');
