@@ -174,10 +174,12 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
         const back = rows.find((r) => {
           if (used.has(r.id) || r.accountId !== out.accountId || r.amount !== -out.amount) return false;
           if (trust) return /credito de confianca/.test(normalize(r.description)) && !/reversao/.test(normalize(r.description));
-          if (Math.abs(Date.parse(r.date) - Date.parse(out.date)) > 86_400_000) return false;
           if (!['Transferências', 'Salário e renda'].includes(r.category)) return false;
+          const days = Math.abs(Date.parse(r.date) - Date.parse(out.date)) / 86_400_000;
           const other = who(r.description);
-          return !name || !other || name === other;
+          // Mesma pessoa e mesmo valor em até 30 dias (ida e volta, em qualquer ordem); sem nome, só no mesmo dia.
+          if (name && other) return name === other && days <= 30;
+          return days <= 1;
         });
         if (!back) continue;
         used.add(back.id);
