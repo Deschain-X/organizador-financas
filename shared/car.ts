@@ -10,7 +10,7 @@ const RULES: [RegExp, CarGroup][] = [
   [/franquia|bradesco|seguro|porto seguro|azul seguros|tokio marine|allianz|mapfre|hdi/, 'Seguro'],
   [/ipva|licenciamento|detran|multa|dpvat|secretaria da fazenda|sefaz/, 'Impostos e taxas'],
   [/\bmello\b|\bwagner\b|\bturbo\b|oficina|mecanic|pneu|auto ?center|autopecas|pecas|revisao|concessionaria|lava ?(jato|car)|lavagem|funilaria|alinhamento|bateria/, 'Manutenção'],
-  [/estacion|\bestac\b|sigapay|via ?costeira|via ?sul|\bccr\b|autopista|concepa|parking|\bpark\b|sem parar|veloe|conectcar|pedagio|zona azul|indigo|estapar/, 'Estacionamento e pedágio'],
+  [/shop moinhos|estacion|\bestac\b|sigapay|via ?costeira|via ?sul|\bccr\b|autopista|concepa|parking|\bpark\b|sem parar|veloe|conectcar|pedagio|zona azul|indigo|estapar/, 'Estacionamento e pedágio'],
   [/uber|\b99\b|99app|99 pop|cabify|taxi/, 'Aplicativos e táxi'],
 ];
 
