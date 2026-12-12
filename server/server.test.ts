@@ -355,12 +355,15 @@ describe('Pix devolvido: mesma pessoa', () => {
   const base = { accountId: 'nu', source: 'pluggy' as const };
   it('só pareia quando volta da mesma pessoa (ou sem nome)', () => {
     const db = openDb(':memory:');
+    db.upsertTransaction({ ...base, id: 'k1', date: '2026-07-21', description: 'Transferência enviada pelo Pix|CARLOS SOUZA', amount: -270, category: 'Outros gastos' });
+    db.upsertTransaction({ ...base, id: 'k2', date: '2026-07-21', description: 'Transferência Recebida|Carlos Souza', amount: 270, category: 'Transferências' });
     db.upsertTransaction({ ...base, id: 'v1', date: '2026-03-02', description: 'Pix para Verônica Lima', amount: -200, category: 'Outros gastos' });
     db.upsertTransaction({ ...base, id: 'v2', date: '2026-03-02', description: 'Pix de VERONICA LIMA', amount: 200, category: 'Transferências' });
     db.upsertTransaction({ ...base, id: 'j1', date: '2026-04-02', description: 'Pix para Joyce', amount: -200, category: 'Outros gastos' });
     db.upsertTransaction({ ...base, id: 'j2', date: '2026-04-02', description: 'Pix de Carla', amount: 200, category: 'Transferências' });
-    expect(db.pairReversals()).toBe(1);
+    expect(db.pairReversals()).toBe(2);
     const cat = Object.fromEntries(db.transactions().map((t) => [t.id, t.category]));
+    expect(cat.k1).toBe('Transferências');
     expect(cat.v1).toBe('Transferências');
     expect(cat.j1).toBe('Outros gastos');
   });

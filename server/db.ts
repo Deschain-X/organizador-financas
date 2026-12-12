@@ -158,7 +158,7 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
       ).all() as (Transaction & { locked: number })[];
       // Primeiro nome da outra parte ("Pix para Fulana", "Transferência enviada|Fulana"); sem nome = null.
       const who = (d: string) => {
-        const m = normalize(d).match(/(?:pix (?:para|de)|transferencia (?:enviada|recebida)\s*\|?)\s*([a-z]+)/);
+        const m = normalize(d).match(/(?:pix (?:para|de)|transferencia (?:enviada|recebida)(?: pelo pix)?\s*\|?)\s*([a-z]+)/);
         return m ? m[1] : null;
       };
       const used = new Set<string>();
