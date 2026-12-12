@@ -601,3 +601,4 @@ input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .bank-meter i.neg { background: var(--series-2); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
 .card-head h2 { margin-bottom: 0; }
+.money-input { width: 120px; font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; padding: 2px 6px; border: 1px solid var(--grid); background: var(--surface-1); color: inherit; border-radius: 4px; }

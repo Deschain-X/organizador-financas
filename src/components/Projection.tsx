@@ -53,7 +53,7 @@ export function Projection({ data }: { data: Dashboard }) {
   const [rate, setRate] = useState(carteiraRate ?? 11);
   const [years, setYears] = useState(20);
   const [real, setReal] = useState(true);
-  const maxMonthly = Math.max(10_000, Math.ceil((suggestedMonthly * 2) / 1000) * 1000);
+  const maxMonthly = Math.max(100_000, Math.ceil((suggestedMonthly * 3) / 10_000) * 10_000, Math.ceil(monthly / 10_000) * 10_000);
 
   const { points, full } = useMemo(() => {
     const rr = realRate(rate, real);
@@ -114,9 +114,15 @@ export function Projection({ data }: { data: Dashboard }) {
         <h2><Ic icon={ChartArea} tone="navy" size="sm" />Para onde seu dinheiro vai</h2>
         <div className="proj-controls">
           <label>
-            <span>Quanto você guarda por mês <b>{brl(monthly)}</b></span>
+            <span>
+              Quanto você guarda por mês{' '}
+              <input
+                className="money-input" type="number" min={0} step={500} value={monthly} aria-label="Valor guardado por mês"
+                onChange={(e) => setMonthly(Math.max(0, Number(e.target.value) || 0))}
+              />
+            </span>
             <input
-              type="range" min={0} max={maxMonthly} step={100} value={monthly}
+              type="range" min={0} max={maxMonthly} step={500} value={monthly}
               style={{ '--p': `${(monthly / maxMonthly) * 100}%` } as React.CSSProperties}
               onChange={(e) => setMonthly(Number(e.target.value))}
             />
