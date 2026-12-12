@@ -65,12 +65,15 @@ const title = (s: string) => s.replace(/\(parcela[^)]*\)/g, '').replace(/\s+/g, 
 export function detectSubscriptions(transactions: Transaction[], today: string, cancelled: Record<string, string> = {}): Subscription[] {
   const groups = new Map<string, Transaction[]>();
   for (const t of transactions) {
-    if (t.amount >= 0 || !isSpending(t) || NEVER.has(t.category) || t.id.startsWith('fixed:') || t.date > today) continue;
+    if (t.amount >= 0 || t.id.startsWith('fixed:') || t.date > today) continue;
     const desc = normalize(t.description);
+    // Serviço mensal conhecido (ex.: Contabilizei) entra mesmo se a categoria for de consultório ou transferência.
+    const known = MONTHLY_KNOWN.test(desc) && !['Ignorado', 'Restaurantes e delivery', 'Mercado'].includes(t.category);
+    if (!known && (!isSpending(t) || NEVER.has(t.category))) continue;
     if (/\(parcela|\biof\b|parking|estacionamento/.test(desc)) continue;
     // Pix e transferências só entram se forem para um serviço conhecido (ex.: assessoria de corrida).
     if (/^pix |^transferencia|^ted |^doc /.test(desc) && !MONTHLY_KNOWN.test(desc)) continue;
-    const key = /040 ?assess/.test(desc) ? '040 assessoria' : merchantKey(t.description);
+    const key = /040 ?assess/.test(desc) ? '040 assessoria' : /contabilizei/.test(desc) ? 'contabilizei' : merchantKey(t.description);
     if (key.length < 3) continue;
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(t);
   }
