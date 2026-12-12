@@ -9,14 +9,17 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
   const [targets, setTargets] = useState<Record<string, number>>({});
   const [budgets, setBudgets] = useState<Record<string, number>>({});
   const [rate, setRate] = useState(14);
+  const [ipca, setIpca] = useState(4.5);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const foreign = data.investments.find((i) => i.id === 'manual:conta-internacional');
 
   useEffect(() => {
     void api.settings().then((s) => {
       setTargets(s.targets);
       setBudgets(s.budgets);
       setRate(s.referenceRate);
+      setIpca(s.ipcaProjection);
     });
   }, []);
 
@@ -89,11 +92,35 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>Taxa de referência (CDI ao ano)</h2>
-        <p className="muted">Usada para dizer se vale mais amortizar uma dívida ou investir. Atualize quando o CDI mudar.</p>
-        <form className="inline" onSubmit={(e) => { e.preventDefault(); void run(() => api.saveSettings({ referenceRate: rate }), 'Taxa salva.'); }}>
+        <h2>Projeções de CDI e IPCA</h2>
+        <p className="muted">
+          Usadas para calcular quanto cada título vale no vencimento e para dizer se vale mais amortizar uma dívida ou investir. Use a média que você
+          espera até os vencimentos e atualize de vez em quando.
+        </p>
+        <form className="inline" onSubmit={(e) => { e.preventDefault(); void run(() => api.saveSettings({ referenceRate: rate, ipcaProjection: ipca }), 'Projeções salvas.'); }}>
           <label>CDI (% a.a.)<input type="number" step="0.01" value={rate} onChange={(e) => setRate(Number(e.target.value))} /></label>
+          <label>IPCA (% a.a.)<input type="number" step="0.01" value={ipca} onChange={(e) => setIpca(Number(e.target.value))} /></label>
           <button className="btn primary">Salvar</button>
+        </form>
+      </div>
+
+      <div className="card">
+        <h2>Conta internacional (US$)</h2>
+        <p className="muted">
+          Para a conta em dólar que não vem pelo Open Finance. Informe o saldo em dólares: o app converte pela cotação do dia e atualiza sozinho.
+          {foreign && ` Hoje: US$ ${foreign.quantity?.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} = ${brl(foreign.balance)}.`}
+        </p>
+        <form
+          className="inline"
+          onSubmit={(e) => {
+            const o = formObj(e);
+            void run(() => api.saveForeignAccount({ usd: Number(o.usd), institution: String(o.institution || ''), name: String(o.name || '') }), 'Conta internacional salva.');
+          }}
+        >
+          <label>Instituição<input name="institution" defaultValue={foreign?.institution ?? 'XP Internacional'} style={{ width: 140 }} /></label>
+          <label>Nome<input name="name" defaultValue={foreign?.name ?? 'Conta internacional (US$)'} /></label>
+          <label>Saldo (US$)<input type="number" name="usd" step="0.01" min="0" required defaultValue={foreign?.quantity ?? ''} /></label>
+          <button className="btn primary">{foreign ? 'Atualizar' : 'Adicionar'}</button>
         </form>
       </div>
 

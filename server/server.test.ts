@@ -188,6 +188,28 @@ describe('API', () => {
     await request(app).delete(`/api/pluggy/items/${id}`).expect(200);
     expect((await request(app).get('/api/pluggy')).body.items).toEqual([]);
   });
+  it('cadastra a conta internacional em dólar e converte pela cotação', async () => {
+    const db = openDb(':memory:');
+    const app = createApp({ db, status: { pluggy: null, quotes: null, error: null }, runSync: async () => 0, quote: async () => 5.4, today: () => '2026-12-12' });
+    await request(app).put('/api/foreign-account').send({ usd: 'abc' }).expect(400);
+    await request(app).put('/api/foreign-account').send({ usd: 50000 }).expect(200);
+    await request(app).put('/api/foreign-account').send({ usd: 51000, institution: 'XP Internacional' }).expect(200);
+    const d = (await request(app).get('/api/dashboard')).body;
+    expect(d.investments).toHaveLength(1);
+    expect(d.investments[0]).toMatchObject({ code: 'USDBRL=X', assetClass: 'Exterior', quantity: 51000, price: 5.4, balance: 275400 });
+    expect(d.rates).toEqual({ cdi: 14, ipca: 4.5 });
+  });
+  it('busca câmbio no Yahoo sem o sufixo da B3', async () => {
+    let url = '';
+    const f = (async (u: string) => {
+      url = u;
+      return new Response(JSON.stringify({ chart: { result: [{ meta: { regularMarketPrice: 5.4 } }] } }));
+    }) as never;
+    expect(await fetchQuote('USDBRL=X', f, 'token-brapi')).toBe(5.4);
+    expect(url).toContain('USDBRL%3DX?');
+    await fetchQuote('PETR4', f, '');
+    expect(url).toContain('PETR4.SA?');
+  });
   it('sem chaves do Pluggy, explica o que falta', async () => {
     const { app } = setup();
     expect((await request(app).post('/api/pluggy/connect-token').expect(400)).body.error).toMatch(/PLUGGY_CLIENT_ID/);

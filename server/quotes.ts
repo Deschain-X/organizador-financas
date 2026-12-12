@@ -7,8 +7,11 @@ export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
  * - Com BRAPI_TOKEN: usa a brapi.dev (oficial; plano grátis = 1 ativo por requisição, 1.000 por mês).
  * - Sem token: usa o endpoint público de gráficos do Yahoo Finance (não oficial, mas sem limite fixo).
  */
+/** Símbolo no Yahoo: ações da B3 levam ".SA"; câmbio (ex.: USDBRL=X) vai como está. */
+export const yahooSymbol = (code: string) => (code.includes('=') ? code : `${code}.SA`);
+
 export async function fetchQuote(code: string, fetcher: Fetcher = fetch, brapiToken = process.env.BRAPI_TOKEN): Promise<number | null> {
-  if (brapiToken) {
+  if (brapiToken && !code.includes('=')) {
     const res = await fetcher(`https://brapi.dev/api/v2/stocks/quote?symbols=${encodeURIComponent(code)}`, {
       headers: { Authorization: `Bearer ${brapiToken}` },
     });
@@ -16,7 +19,7 @@ export async function fetchQuote(code: string, fetcher: Fetcher = fetch, brapiTo
     const body = (await res.json()) as { results?: { data?: { regularMarketPrice?: number } }[] };
     return body.results?.[0]?.data?.regularMarketPrice ?? null;
   }
-  const res = await fetcher(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(code)}.SA?interval=1d&range=1d`, {
+  const res = await fetcher(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol(code))}?interval=1d&range=1d`, {
     headers: { 'User-Agent': 'Mozilla/5.0 organizador-financas' },
   });
   if (!res.ok) throw new Error(`yahoo ${res.status}`);
@@ -68,7 +71,7 @@ export async function refreshQuotes(db: DB, fetcher: Fetcher = fetch) {
 
 /** Fechamento de cada mês do último ano (Yahoo Finance), por mês YYYY-MM. */
 export async function fetchMonthlyCloses(code: string, fetcher: Fetcher = fetch): Promise<Record<string, number>> {
-  const res = await fetcher(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(code)}.SA?interval=1mo&range=1y`, {
+  const res = await fetcher(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol(code))}?interval=1mo&range=1y`, {
     headers: { 'User-Agent': 'Mozilla/5.0 organizador-financas' },
   });
   if (!res.ok) throw new Error(`yahoo ${res.status}`);

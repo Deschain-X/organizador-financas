@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { Dashboard } from '../../shared/types';
-import { investmentGain, rateLabel } from '../../shared/history';
+import { investmentGain, maturityProjection, rateLabel } from '../../shared/history';
 import { api, brl, dateBr, pct } from '../api';
 
 const pctSigned = (v: number) => `${v > 0 ? '+' : ''}${pct(v)}`;
@@ -12,6 +12,13 @@ export function Portfolio({ data }: { data: Dashboard }) {
   const withOrig = data.investments.filter((i) => i.amountOriginal && i.amountOriginal > 0);
   const origSum = withOrig.reduce((s, i) => s + i.amountOriginal!, 0);
   const balWithOrig = withOrig.reduce((s, i) => s + i.balance, 0);
+  const proj = new Map(data.investments.map((i) => [i.id, maturityProjection(i, today, data.rates)]));
+  const fixedIncome = data.investments.filter((i) => i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto');
+  const projected = fixedIncome.filter((i) => proj.get(i.id));
+  const fiToday = projected.reduce((s, i) => s + i.balance, 0);
+  const fiGross = projected.reduce((s, i) => s + proj.get(i.id)!.gross, 0);
+  const fiNet = projected.reduce((s, i) => s + proj.get(i.id)!.net, 0);
+  const missing = fixedIncome.length - projected.length;
   const max = Math.max(1, ...rows.flatMap((r) => [r.pct, r.targetPct ?? 0]));
   const hasTargets = rows.some((r) => r.targetPct !== null);
   const [split, setSplit] = useState<Record<string, number> | null>(null);
@@ -82,6 +89,35 @@ export function Portfolio({ data }: { data: Dashboard }) {
         </div>
       )}
 
+      {projected.length > 0 && (
+        <div className="card">
+          <h2>Renda fixa: vender hoje × manter até o vencimento</h2>
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+            <div className="tile">
+              <div className="label">Valor de mercado hoje</div>
+              <div className="value" style={{ fontSize: 22 }}>{brl(fiToday)}</div>
+              <div className="sub">quanto recebe vendendo agora</div>
+            </div>
+            <div className="tile">
+              <div className="label">No vencimento, líquido de IR</div>
+              <div className="value" style={{ fontSize: 22 }}>{brl(fiNet)}</div>
+              <div className="sub">bruto {brl(fiGross)}</div>
+            </div>
+            <div className="tile">
+              <div className="label">A mais mantendo até o fim</div>
+              <div className={`value ${fiNet - fiToday < 0 ? 'neg' : 'pos'}`} style={{ fontSize: 22 }}>{brl(fiNet - fiToday)}</div>
+              <div className="sub">somando todos os vencimentos</div>
+            </div>
+          </div>
+          <p className="muted">
+            {projected.length} títulos projetados com CDI de {pct(data.rates.cdi)} e IPCA de {pct(data.rates.ipca)} ao ano (mude em Contas e ajustes).
+            {missing > 0 && ` ${missing} ${missing === 1 ? 'título ficou' : 'títulos ficaram'} de fora por não ter taxa ou vencimento informados.`}{' '}
+            IR pela tabela regressiva; CRI, CRA, LCI e LCA são isentos. A projeção parte do valor aplicado na compra, pela taxa contratada, e não
+            conta os juros que já caíram na sua conta. Quando o título já pagou juros ou amortizou parte do principal, ela parte do valor de hoje.
+          </p>
+        </div>
+      )}
+
       <div className="card">
         <h2>Aplicações</h2>
         <div style={{ overflowX: 'auto' }}>
@@ -92,19 +128,27 @@ export function Portfolio({ data }: { data: Dashboard }) {
                 <th>Taxa</th>
                 <th className="hide-sm">Compra · vencimento</th>
                 <th className="num">Aplicado</th>
-                <th className="num">Atual</th>
+                <th className="num">Hoje (mercado)</th>
                 <th className="num">Ganho</th>
+                <th className="num">No vencimento</th>
                 <th className="num hide-sm">% carteira</th>
               </tr>
             </thead>
             <tbody>
               {data.investments.map((i) => {
                 const g = investmentGain(i, today);
+                const p = proj.get(i.id);
+                const fx = i.code?.includes('=');
                 return (
                   <tr key={i.id}>
                     <td>
-                      {i.code ? <b>{i.code}</b> : i.name}
-                      <div className="muted">{i.code && i.name !== i.code ? `${i.name} · ` : ''}{i.assetClass} · {i.institution}</div>
+                      {i.code && !fx ? <b>{i.code}</b> : i.name}
+                      <div className="muted">
+                        {fx && i.quantity !== null
+                          ? `US$ ${i.quantity.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} × ${i.price ? brl(i.price, 2) : 'sem cotação'} · `
+                          : i.code && i.name !== i.code ? `${i.name} · ` : ''}
+                        {i.assetClass} · {i.institution}
+                      </div>
                     </td>
                     <td>{rateLabel(i) ?? <span className="muted">—</span>}</td>
                     <td className="hide-sm">
@@ -123,6 +167,19 @@ export function Portfolio({ data }: { data: Dashboard }) {
                         '—'
                       )}
                     </td>
+                    <td className="num">
+                      {p ? (
+                        <>
+                          {brl(p.net)}
+                          <div className="muted">
+                            {p.exempt ? 'isento' : `bruto ${brl(p.gross)}`} · {p.gainVsToday >= 0 ? '+' : ''}{brl(p.gainVsToday)} vs hoje
+                            {p.amortized && <div title="O valor de hoje está bem abaixo da curva: juros ou parte do principal já voltaram para a conta.">já pagou juros ou amortização: projetado do valor de hoje</div>}
+                          </div>
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                     <td className="num hide-sm">{total > 0 ? pct((i.balance / total) * 100) : '—'}</td>
                   </tr>
                 );
@@ -134,6 +191,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
                 <th className="num">{brl(origSum)}</th>
                 <th className="num">{brl(total)}</th>
                 <th className={`num ${balWithOrig - origSum < 0 ? 'neg' : 'pos'}`}>{origSum > 0 ? pctSigned((balWithOrig / origSum - 1) * 100) : '—'}<div className="muted">{brl(balWithOrig - origSum)}</div></th>
+                <th className="num">{projected.length > 0 ? brl(fiNet) : '—'}</th>
                 <th className="hide-sm" />
               </tr>
             </tfoot>

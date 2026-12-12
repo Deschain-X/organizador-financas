@@ -63,6 +63,7 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     targets: () => getSetting<Targets>('targets', {}),
     budgets: () => getSetting<Budgets>('budgets', {}),
     referenceRate: () => getSetting<number>('referenceRate', 14),
+    ipcaProjection: () => getSetting<number>('ipcaProjection', 4.5),
 
     accounts: (): Account[] =>
       db

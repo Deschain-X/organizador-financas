@@ -33,6 +33,69 @@ export function rateLabel(i: Pick<Investment, 'rateType' | 'rate' | 'fixedRate' 
   return null;
 }
 
+export interface RateAssumptions {
+  /** CDI projetado, % ao ano. */
+  cdi: number;
+  /** IPCA projetado, % ao ano. */
+  ipca: number;
+}
+
+/** Taxa anual efetiva (%) contratada, com CDI e IPCA projetados. null se o título não tem taxa conhecida. */
+export function projectedAnnualRate(i: Pick<Investment, 'rateType' | 'rate' | 'fixedRate'>, r: RateAssumptions): number | null {
+  const type = i.rateType?.toUpperCase() ?? null;
+  const fixed = i.fixedRate ?? null;
+  if (type === 'CDI' || type === 'SELIC') {
+    if (fixed && (i.rate === null || i.rate === undefined || i.rate === 100)) return ((1 + r.cdi / 100) * (1 + fixed / 100) - 1) * 100;
+    // % do CDI: aplica o percentual sobre a taxa diária (252 dias úteis), como os bancos calculam.
+    const daily = (1 + r.cdi / 100) ** (1 / 252) - 1;
+    return ((1 + (daily * (i.rate ?? 100)) / 100) ** 252 - 1) * 100;
+  }
+  if (type) {
+    // IPCA, IGP-M etc.: usa a projeção do IPCA mais a taxa fixa.
+    return fixed !== null ? ((1 + r.ipca / 100) * (1 + fixed / 100) - 1) * 100 : null;
+  }
+  return fixed;
+}
+
+/** CRI, CRA, LCI, LCA e LIG são isentos de IR para pessoa física. */
+export function isTaxExempt(i: Pick<Investment, 'name'>): boolean {
+  return /^(cri|cra|lci|lca|lig)\b/i.test(i.name.trim()) || /incentivad/i.test(i.name);
+}
+
+/** IR regressivo da renda fixa pelo prazo total da aplicação. */
+export function incomeTaxRate(daysHeld: number): number {
+  if (daysHeld <= 180) return 22.5;
+  if (daysHeld <= 360) return 20;
+  if (daysHeld <= 720) return 17.5;
+  return 15;
+}
+
+/**
+ * Quanto o título vale no vencimento se mantido até o fim, pela taxa contratada.
+ * Parte do valor aplicado na data da compra (ou do valor de hoje, se não houver).
+ * Juros e amortizações já pagos não entram: a projeção supõe tudo reinvestido no próprio título.
+ */
+export function maturityProjection(i: Investment, today: string, r: RateAssumptions) {
+  if (!i.dueDate || i.dueDate <= today) return null;
+  const rate = projectedAnnualRate(i, r);
+  if (rate === null) return null;
+  let fromPurchase = Boolean(i.amountOriginal && i.amountOriginal > 0 && i.purchaseDate && i.purchaseDate <= today);
+  // Se o valor de hoje está bem abaixo do que o título valeria na curva, parte do principal já foi amortizada:
+  // projeta a partir do valor de hoje, para não contar de novo o que já voltou para a conta.
+  const amortized = fromPurchase && i.balance < 0.85 * i.amountOriginal! * (1 + rate / 100) ** (days(i.purchaseDate!, today) / 365);
+  if (amortized) fromPurchase = false;
+  const base = fromPurchase ? i.amountOriginal! : i.balance;
+  const start = fromPurchase ? i.purchaseDate! : today;
+  if (!(base > 0)) return null;
+  const gross = base * (1 + rate / 100) ** (days(start, i.dueDate) / 365);
+  const exempt = isTaxExempt(i);
+  const taxRate = exempt ? 0 : incomeTaxRate(days(i.purchaseDate ?? today, i.dueDate));
+  // IR incide sobre o ganho em relação ao que foi aplicado (proporcional, se já houve amortização).
+  const invested = fromPurchase ? base : amortized ? i.balance / (1 + rate / 100) ** (days(i.purchaseDate!, today) / 365) : i.amountOriginal ?? base;
+  const net = gross - Math.max(0, gross - invested) * (taxRate / 100);
+  return { annualRate: rate, gross, net, taxRate, exempt, fromPurchase, amortized, gainVsToday: net - i.balance };
+}
+
 /** Ganho desde a compra: em reais, em % e anualizado (quando há data). */
 export function investmentGain(i: Investment, today: string) {
   const orig = i.amountOriginal;
@@ -135,9 +198,12 @@ export function netWorthByMonth(input: HistoryInput): NetWorthMonth[] {
  */
 export function fundFlows(transactions: Transaction[], investments: Investment[]): Transaction[] {
   const named = investments.map((i) => ({ name: normalize(i.name), estimated: Boolean(i.amountOriginal && i.purchaseDate), active: i.status !== 'withdrawn' }));
+  const hasForeign = investments.some((i) => i.code?.includes('=') && i.status !== 'withdrawn');
   return transactions.filter((t) => {
-    if (t.category !== 'Investimentos') return false;
     const d = normalize(t.description);
+    // Envio de câmbio para a conta internacional: antes dele, o dinheiro ainda não estava lá.
+    if (hasForeign && /cambio|remessa internacional|conta internacional|global account/.test(d)) return true;
+    if (t.category !== 'Investimentos') return false;
     const m = /^(resgate|aplicacao)\s+(.*)$/.exec(d);
     if (!m || /cashback/.test(d)) return false;
     const words = m[2].split(/[^a-z0-9]+/).filter((w) => w.length >= 3).slice(0, 2);

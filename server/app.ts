@@ -9,6 +9,7 @@ import { ASSET_CLASSES, CATEGORIES, type Dashboard, type Investment, type Liabil
 import type { DB } from './db';
 import { parseStatement } from './importers';
 import { allItemIds, type PluggyLike } from './pluggy';
+import { fetchQuote } from './quotes';
 
 export interface SyncStatus {
   pluggy: string | null;
@@ -23,7 +24,12 @@ export interface AppDeps {
   pluggy?: PluggyLike | null;
   password?: string;
   today?: () => string;
+  /** Cotação (injetável nos testes). */
+  quote?: (code: string) => Promise<number | null>;
 }
+
+/** Dólar em reais no Yahoo Finance. */
+export const FX_CODE = 'USDBRL=X';
 
 const todayBr = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
@@ -57,6 +63,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
       closes: db.getSetting<Record<string, Record<string, number>>>('monthlyCloses', {}),
     }),
     cards: cardSummaries(accounts, db.cardBills(), transactions, today),
+    rates: { cdi: db.referenceRate(), ipca: db.ipcaProjection() },
     spending: {
       income,
       expenses,
@@ -76,7 +83,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
 
 const num = (v: unknown) => (v === '' || v === null || v === undefined ? null : Number(v));
 
-export function createApp({ db, status, runSync, password, today, pluggy }: AppDeps) {
+export function createApp({ db, status, runSync, password, today, pluggy, quote = (c) => fetchQuote(c) }: AppDeps) {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
   app.use(express.text({ limit: '5mb', type: ['text/*', 'application/x-ofx'] }));
@@ -144,9 +151,12 @@ export function createApp({ db, status, runSync, password, today, pluggy }: AppD
   });
 
   // Configurações: metas de alocação, orçamentos e taxa de referência
-  api.get('/settings', (_req, res) => res.json({ targets: db.targets(), budgets: db.budgets(), referenceRate: db.referenceRate() }));
+  api.get('/settings', (_req, res) =>
+    res.json({ targets: db.targets(), budgets: db.budgets(), referenceRate: db.referenceRate(), ipcaProjection: db.ipcaProjection() }),
+  );
   api.put('/settings', (req, res) => {
-    const { targets, budgets, referenceRate } = req.body ?? {};
+    const { targets, budgets, referenceRate, ipcaProjection } = req.body ?? {};
+    if (ipcaProjection !== undefined) db.setSetting('ipcaProjection', Number(ipcaProjection));
     if (targets) {
       const sum = Object.values(targets as Record<string, number>).reduce((s, v) => s + Number(v || 0), 0);
       if (sum > 0 && Math.abs(sum - 100) > 0.5) return void res.status(400).json({ error: `As metas somam ${sum}%, precisam somar 100%.` });
@@ -234,6 +244,35 @@ export function createApp({ db, status, runSync, password, today, pluggy }: AppD
     db.upsertInvestment(i);
     recordSnapshot(db);
     res.status(201).json(i);
+  });
+  // Conta internacional (fora do Open Finance): saldo em dólar, convertido pela cotação do dia.
+  api.put('/foreign-account', async (req, res) => {
+    const b = req.body ?? {};
+    const usd = Number(b.usd);
+    if (!(usd >= 0)) return void res.status(400).json({ error: 'Informe o saldo em dólares.' });
+    const id = 'manual:conta-internacional';
+    const prev = db.investments().find((i) => i.id === id);
+    let price = prev?.price ?? null;
+    try {
+      price = (await quote(FX_CODE)) ?? price;
+    } catch {
+      /* sem internet: mantém a última cotação */
+    }
+    const i: Investment = {
+      id,
+      source: 'manual',
+      institution: b.institution || 'XP Internacional',
+      name: b.name || 'Conta internacional (US$)',
+      code: FX_CODE,
+      assetClass: 'Exterior',
+      quantity: usd,
+      price,
+      balance: price ? usd * price : 0,
+      updatedAt: new Date().toISOString(),
+    };
+    db.upsertInvestment(i);
+    recordSnapshot(db);
+    res.json(i);
   });
   api.delete('/investments/:id', (req, res) => {
     db.remove('investments', req.params.id);

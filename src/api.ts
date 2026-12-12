@@ -14,7 +14,9 @@ async function call<T>(method: string, url: string, body?: unknown, contentType 
 export const api = {
   dashboard: () => call<Dashboard>('GET', '/dashboard'),
   sync: () => call<{ ok: boolean }>('POST', '/sync'),
-  settings: () => call<{ targets: Record<string, number>; budgets: Record<string, number>; referenceRate: number }>('GET', '/settings'),
+  settings: () =>
+    call<{ targets: Record<string, number>; budgets: Record<string, number>; referenceRate: number; ipcaProjection: number }>('GET', '/settings'),
+  saveForeignAccount: (a: { usd: number; institution?: string; name?: string }) => call('PUT', '/foreign-account', a),
   saveSettings: (s: object) => call('PUT', '/settings', s),
   contribution: (amount: number) => call<Record<string, number>>('POST', '/contribution', { amount }),
   addTransaction: (t: object) => call('POST', '/transactions', t),
