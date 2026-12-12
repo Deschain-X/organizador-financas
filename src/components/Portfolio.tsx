@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react';
+import { brandOf } from '../../shared/brands';
+import { BrandMark } from './BrandLogo';
 import type { Dashboard } from '../../shared/types';
 import { fundProfile } from '../../shared/funds';
 import { curveValue, foreignGain, investmentGain, maturityProjection, projectedAnnualRate, rateLabel } from '../../shared/history';
@@ -265,7 +267,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
                 return (
                   <tr key={i.id}>
                     <td>
-                      {i.code ? <b>{i.code}</b> : i.name}
+                      <span className="acct-tag big">{brandOf(i.name) && <BrandMark brand={brandOf(i.name)!} size={24} />}{i.code ? <b>{i.code}</b> : i.name}</span>
                       <div className="muted">
                         {fg
                           ? `${i.code ? `${i.quantity?.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} × ${usd(i.price ?? 0)} = ` : ''}${usd(fg.usdValue)} · dólar ${i.fxRate ? brl(i.fxRate, 2) : '—'} · `

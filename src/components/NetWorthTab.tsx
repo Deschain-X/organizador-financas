@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { brandOf } from '../../shared/brands';
+import { BrandMark } from './BrandLogo';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Building2, CalendarDays, ChartColumn, ChartLine, Gem, Layers, TrendingDown, TrendingUp } from 'lucide-react';
 import type { Dashboard } from '../../shared/types';
@@ -50,7 +52,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
   const real = rows.filter((r) => r.source === 'registrado').length;
 
   return (
-    <>
+    <div className="stack">
       <div className="kpis">
         <div className="card tile hero">
           <div className="hero-head"><div className="label"><Ic icon={Gem} />Patrimônio hoje</div><ValuationToggle curve={curve} onChange={setValuation} light /></div>
@@ -96,7 +98,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
               {banks.map((b) => (
                 <tr key={b.bank}>
                   <td>
-                    <b>{b.bank}</b>
+                    <span className="acct-tag big">{brandOf(b.bank) && <BrandMark brand={brandOf(b.bank)!} size={28} />}<b>{brandOf(b.bank)?.name ?? b.bank}</b></span>
                     <div className="bank-meter"><i className={b.net < 0 ? 'neg' : ''} style={{ width: `${(Math.abs(b.net) / bankMax) * 100}%` }} /></div>
                   </td>
                   <td className="num hide-sm">{b.cash || b.property ? brl(b.cash + b.property) : '—'}</td>
@@ -219,6 +221,6 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
           Os meses anteriores são estimados a partir dos saldos de hoje. "Rendimentos e ajustes" é a variação que não veio da sobra do trabalho: juros, valorização, câmbio e também erros da estimativa nos meses estimados (por isso alguns meses podem sair negativos sem ter havido perda). O rendimento real da carteira está em Custo e ganhos.
         </p>
       </div>
-    </>
+    </div>
   );
 }

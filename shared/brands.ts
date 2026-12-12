@@ -1,0 +1,143 @@
+// Catálogo de marcas: reconhece a empresa pela descrição do lançamento e aponta o logo.
+// Gerado a partir de conjuntos públicos de ícones (simple-icons, react-bancos, @edusites/icons, @iconify-json/logos).
+// Logos são marcas das respectivas empresas, usados só para identificar o lançamento.
+import { normalize } from './categorize';
+
+export interface Brand {
+  id: string;
+  name: string;
+  /** Tem arquivo em /logos/<id>.svg (vai junto com o app). */
+  logo: boolean;
+  /** Sem arquivo: o servidor busca o ícone no site oficial e guarda em data/logos. */
+  domain?: string;
+  /** Cor da marca, usada no monograma quando não há imagem. */
+  color: string;
+}
+
+const BRANDS: (Brand & { match: RegExp })[] = [
+  { id: 'googleone', name: "Google One", match: /google ?\*? ?one|\bone\b.*google|google.*\bone\b/, logo: true, color: '#ffffff' },
+  { id: 'youtube', name: "YouTube", match: /youtube/, logo: true, color: '#FF0000' },
+  { id: 'googleplay', name: "Google Play", match: /google ?play/, logo: true, color: '#ffffff' },
+  { id: 'audible', name: "Audible", match: /audible/, logo: true, color: '#F8991C' },
+  { id: 'spotify', name: "Spotify", match: /spotify/, logo: true, color: '#1ED760' },
+  { id: 'netflix', name: "Netflix", match: /netflix/, logo: true, color: '#E50914' },
+  { id: 'paramount', name: "Paramount+", match: /paramount/, logo: true, color: '#0064FF' },
+  { id: 'disney', name: "Disney+", match: /disney/, logo: true, color: '#0b1e6b' },
+  { id: 'max', name: "Max", match: /\bhbo\b|hbomax|\bmax\b(?! ?(atacad|pneu))/, logo: true, color: '#000000' },
+  { id: 'globoplay', name: "Globoplay", match: /globoplay|globo ?com/, logo: false, domain: 'globoplay.globo.com', color: '#fb0234' },
+  { id: 'primevideo', name: "Prime Video", match: /prime ?video|amazon ?prime|amazonprime/, logo: true, color: '#0779ff' },
+  { id: 'kindle', name: "Kindle", match: /kindle/, logo: true, color: '#ffffff' },
+  { id: 'amazon', name: "Amazon", match: /amazon|\bamzn\b/, logo: true, color: '#ffffff' },
+  { id: 'icloud', name: "iCloud", match: /icloud/, logo: true, color: '#3693F3' },
+  { id: 'apple', name: "Apple", match: /apple ?com|\bapple\b/, logo: true, color: '#000000' },
+  { id: 'deezer', name: "Deezer", match: /deezer/, logo: true, color: '#A238FF' },
+  { id: 'claude', name: "Claude", match: /claude|anthropic/, logo: true, color: '#D97757' },
+  { id: 'chatgpt', name: "ChatGPT", match: /openai|chatgpt/, logo: true, color: '#ffffff' },
+  { id: 'xbox', name: "Xbox", match: /xbox/, logo: true, color: '#107c10' },
+  { id: 'microsoft', name: "Microsoft", match: /microsoft|\bmsft\b/, logo: true, color: '#ffffff' },
+  { id: 'adobe', name: "Adobe", match: /adobe/, logo: true, color: '#ffffff' },
+  { id: 'canva', name: "Canva", match: /canva/, logo: true, color: '#7d2ae8' },
+  { id: 'notion', name: "Notion", match: /notion/, logo: true, color: '#000000' },
+  { id: 'dropbox', name: "Dropbox", match: /dropbox/, logo: true, color: '#0061FF' },
+  { id: 'duolingo', name: "Duolingo", match: /duolingo/, logo: true, color: '#58CC02' },
+  { id: 'crunchyroll', name: "Crunchyroll", match: /crunchyroll/, logo: true, color: '#FF5E00' },
+  { id: 'headspace', name: "Headspace", match: /headspace/, logo: true, color: '#F47D31' },
+  { id: 'linkedin', name: "LinkedIn", match: /linkedin/, logo: true, color: '#ffffff' },
+  { id: 'patreon', name: "Patreon", match: /patreon/, logo: true, color: '#000000' },
+  { id: 'tinder', name: "Tinder", match: /tinder/, logo: true, color: '#FF6B6B' },
+  { id: 'bumble', name: "Bumble", match: /bumble/, logo: false, domain: 'bumble.com', color: '#ffc629' },
+  { id: 'coursera', name: "Coursera", match: /coursera/, logo: true, color: '#0056D2' },
+  { id: 'steam', name: "Steam", match: /steam ?(games|purchase)|\bsteam\b/, logo: true, color: '#000000' },
+  { id: 'playstation', name: "PlayStation", match: /playstation|sony ?network/, logo: true, color: '#0070D1' },
+  { id: 'nintendo', name: "Nintendo", match: /nintendo/, logo: true, color: '#e60012' },
+  { id: 'battlenet', name: "Battle.net", match: /battle ?net|blizzard/, logo: true, color: '#4381C3' },
+  { id: 'twitch', name: "Twitch", match: /twitch/, logo: true, color: '#9146FF' },
+  { id: 'epicgames', name: "Epic Games", match: /epic ?games/, logo: true, color: '#313131' },
+  { id: 'vivo', name: "Vivo", match: /\bvivo\b|telefonica/, logo: false, domain: 'vivo.com.br', color: '#660099' },
+  { id: 'claro', name: "Claro", match: /\bclaro\b/, logo: false, domain: 'claro.com.br', color: '#da291c' },
+  { id: 'tim', name: "TIM", match: /\btim\b(?! ?(hortons))/, logo: false, domain: 'tim.com.br', color: '#004691' },
+  { id: 'starlink', name: "Starlink", match: /starlink/, logo: false, domain: 'starlink.com', color: '#000000' },
+  { id: 'smartfit', name: "Smart Fit", match: /smart ?fit/, logo: false, domain: 'smartfit.com.br', color: '#ffb612' },
+  { id: 'bluefit', name: "Bluefit", match: /bluefit/, logo: false, domain: 'bluefit.com.br', color: '#0a5bd7' },
+  { id: 'wellhub', name: "Wellhub", match: /wellhub|gympass/, logo: false, domain: 'wellhub.com', color: '#d74b3b' },
+  { id: 'gnu', name: "Grêmio Náutico União", match: /gremio nautico|\bgnu\b/, logo: false, domain: 'gnu.com.br', color: '#0c3c8c' },
+  { id: 'contabilizei', name: "Contabilizei", match: /contabilizei/, logo: false, domain: 'contabilizei.com.br', color: '#1b6cf2' },
+  { id: 'uber', name: "Uber", match: /\buber\b/, logo: true, color: '#000000' },
+  { id: '99', name: "99", match: /\b99 ?(app|pop|taxi|tecnologia|pay)|\b99\*/, logo: true, color: '#fedf00' },
+  { id: 'ifood', name: "iFood", match: /ifood/, logo: true, color: '#ea1d2c' },
+  { id: 'rappi', name: "Rappi", match: /rappi/, logo: true, color: '#ff441f' },
+  { id: 'mcdonalds', name: "McDonald's", match: /mc ?donald|arcos dourados/, logo: true, color: '#FBC817' },
+  { id: 'burgerking', name: "Burger King", match: /burger ?king|\bbk brasil/, logo: true, color: '#D62300' },
+  { id: 'starbucks', name: "Starbucks", match: /starbucks/, logo: true, color: '#006241' },
+  { id: 'subway', name: "Subway", match: /\bsubway\b/, logo: true, color: '#008c15' },
+  { id: 'outback', name: "Outback", match: /outback/, logo: false, domain: 'outback.com.br', color: '#8a1c1c' },
+  { id: 'shell', name: "Shell", match: /\bshell\b/, logo: true, color: '#FFD500' },
+  { id: 'ipiranga', name: "Ipiranga", match: /ipiranga/, logo: false, domain: 'ipiranga.com.br', color: '#ffd100' },
+  { id: 'semparar', name: "Sem Parar", match: /sem ?parar/, logo: false, domain: 'semparar.com.br', color: '#e30613' },
+  { id: 'localiza', name: "Localiza", match: /localiza/, logo: false, domain: 'localiza.com', color: '#00a650' },
+  { id: 'latam', name: "LATAM", match: /\blatam\b|\btam linhas/, logo: true, color: '#ffffff' },
+  { id: 'azul', name: "Azul", match: /azul linhas|\bazul\b(?! ?seguro)/, logo: true, color: '#ffffff' },
+  { id: 'gol', name: "GOL", match: /gol linhas|voegol|\bgol\b ?(transp|aer)/, logo: false, domain: 'voegol.com.br', color: '#ff5a00' },
+  { id: 'decolar', name: "Decolar", match: /decolar/, logo: true, color: '#ffffff' },
+  { id: 'airbnb', name: "Airbnb", match: /airbnb/, logo: true, color: '#FF5A5F' },
+  { id: 'booking', name: "Booking.com", match: /booking/, logo: true, color: '#003A9A' },
+  { id: 'mercadolivre', name: "Mercado Livre", match: /mercado ?livre|mercadolivre|\bmeli\b/, logo: true, color: '#ffe600' },
+  { id: 'mercadopago', name: "Mercado Pago", match: /mercado ?pago|mercadopago/, logo: true, color: '#00bcff' },
+  { id: 'magalu', name: "Magalu", match: /magalu|magazine luiza/, logo: true, color: '#ffffff' },
+  { id: 'americanas', name: "Americanas", match: /americanas/, logo: true, color: '#f80032' },
+  { id: 'casasbahia', name: "Casas Bahia", match: /casas bahia/, logo: true, color: '#ffffff' },
+  { id: 'carrefour', name: "Carrefour", match: /carrefour/, logo: true, color: '#ffffff' },
+  { id: 'atacadao', name: "Atacadão", match: /atacadao/, logo: true, color: '#ffffff' },
+  { id: 'kabum', name: "KaBuM!", match: /kabum/, logo: true, color: '#000000' },
+  { id: 'renner', name: "Renner", match: /renner/, logo: true, color: '#d72027' },
+  { id: 'riachuelo', name: "Riachuelo", match: /riachuelo/, logo: true, color: '#0c2e2d' },
+  { id: 'cea', name: "C&A", match: /\bc ?& ?a\b|cea modas/, logo: true, color: '#000000' },
+  { id: 'havan', name: "Havan", match: /havan/, logo: true, color: '#00275e' },
+  { id: 'shopee', name: "Shopee", match: /shopee/, logo: true, color: '#EE4D2D' },
+  { id: 'shein', name: "Shein", match: /shein/, logo: false, domain: 'br.shein.com', color: '#000000' },
+  { id: 'aliexpress', name: "AliExpress", match: /aliexpress/, logo: true, color: '#FF4747' },
+  { id: 'decathlon', name: "Decathlon", match: /decathlon/, logo: false, domain: 'decathlon.com.br', color: '#3643ba' },
+  { id: 'zaffari', name: "Zaffari", match: /zaffari|bourbon/, logo: false, domain: 'zaffari.com.br', color: '#00693c' },
+  { id: 'panvel', name: "Panvel", match: /panvel/, logo: false, domain: 'panvel.com', color: '#005aa9' },
+  { id: 'drogaraia', name: "Droga Raia", match: /droga ?raia|drogasil/, logo: false, domain: 'drogaraia.com.br', color: '#00704a' },
+  { id: 'samsung', name: "Samsung", match: /samsung/, logo: true, color: '#000000' },
+  { id: 'nike', name: "Nike", match: /\bnike\b/, logo: true, color: '#111111' },
+  { id: 'adidas', name: "Adidas", match: /adidas/, logo: true, color: '#000000' },
+  { id: 'zara', name: "Zara", match: /\bzara\b/, logo: true, color: '#000000' },
+  { id: 'leroy', name: "Leroy Merlin", match: /leroy/, logo: true, color: '#78BE20' },
+  { id: 'growth', name: "Growth", match: /growth/, logo: false, domain: 'gsuplementos.com.br', color: '#111111' },
+  { id: 'sympla', name: "Sympla", match: /sympla/, logo: false, domain: 'sympla.com.br', color: '#0097ff' },
+  { id: 'unimed', name: "Unimed", match: /unimed/, logo: false, domain: 'unimed.coop.br', color: '#00995d' },
+  { id: 'ceee', name: "CEEE Equatorial", match: /ceee|equatorial/, logo: false, domain: 'equatorialenergia.com.br', color: '#0b3b8f' },
+  { id: 'porto', name: "Porto Seguro", match: /porto seguro/, logo: true, color: '#00a1fc' },
+  { id: 'nubank', name: "Nubank", match: /nubank|\bnu pagamentos|^nu\b/, logo: true, color: '#820ad1' },
+  { id: 'xp', name: "XP", match: /\bxp\b|meupluggy/, logo: true, color: '#000000' },
+  { id: 'bb', name: "Banco do Brasil", match: /banco do brasil|\bbb\b/, logo: true, color: '#001E61' },
+  { id: 'caixa', name: "Caixa", match: /\bcaixa\b|\bcef\b/, logo: true, color: '#001E61' },
+  { id: 'master', name: "Banco Master", match: /banco master|\bmaster\b ?(s ?a|bank)/, logo: true, color: '#0d2a5c' },
+  { id: 'c6', name: "C6 Bank", match: /\bc6\b/, logo: true, color: '#001e61' },
+  { id: 'bradesco', name: "Bradesco", match: /bradesco|brades\b/, logo: true, color: '#ffffff' },
+  { id: 'itau', name: "Itaú", match: /\bitau\b/, logo: true, color: '#fe6100' },
+  { id: 'santander', name: "Santander", match: /santander/, logo: true, color: '#ffffff' },
+  { id: 'inter', name: "Inter", match: /banco inter|\binter\b/, logo: true, color: '#fe3e6d' },
+  { id: 'btg', name: "BTG Pactual", match: /\bbtg\b/, logo: true, color: '#001e61' },
+  { id: 'picpay', name: "PicPay", match: /picpay/, logo: true, color: '#11c76f' },
+  { id: 'digimais', name: "Digimais", match: /digimais/, logo: true, color: '#171b3d' },
+  { id: 'sicredi', name: "Sicredi", match: /sicredi/, logo: true, color: '#3fa110' },
+  { id: 'banrisul', name: "Banrisul", match: /banrisul/, logo: true, color: '#010050' },
+  { id: 'wise', name: "Wise", match: /\bwise\b/, logo: true, color: '#9fe870' },
+  { id: 'nomad', name: "Nomad", match: /\bnomad\b/, logo: true, color: '#ffce04' },
+  { id: 'avenue', name: "Avenue", match: /\bavenue\b/, logo: true, color: '#002820' },
+  { id: 'binance', name: "Binance", match: /binance/, logo: true, color: '#ffffff' },
+  { id: 'inco', name: "Inco", match: /\binco\b/, logo: false, domain: 'inco.vc', color: '#00c389' },
+  { id: 'google', name: "Google", match: /google/, logo: true, color: '#ffffff' },
+];
+
+/** Marca reconhecida num texto (descrição do lançamento ou nome do banco). A primeira regra que casar vence. */
+export function brandOf(text: string | null | undefined): Brand | null {
+  if (!text) return null;
+  const t = normalize(text).replace(/[*|_/.-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return BRANDS.find((b) => b.match.test(t)) ?? null;
+}
+
+export const brandById = (id: string): Brand | null => BRANDS.find((b) => b.id === id) ?? null;

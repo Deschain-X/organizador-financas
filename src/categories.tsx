@@ -1,27 +1,27 @@
 // Ícone e cor de cada categoria, usados na tela de Gastos e nas movimentações.
-import { ArrowLeftRight, Briefcase, Building2, Bus, Car, CircleDollarSign, Dumbbell, EyeOff, Film, GraduationCap, HeartPulse, House, Landmark, Plane, Receipt, Repeat, ShoppingBag, ShoppingBasket, SprayCan, Stethoscope, Tag, TrendingUp, Utensils, Wallet, Zap, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, BadgePercent, Banknote, BookOpen, BriefcaseMedical, Building2, CarFront, EyeOff, Gift, House, Landmark, Luggage, MonitorPlay, Pill, Pizza, PlugZap, Popcorn, Scale, Shapes, ShoppingCart, Sparkles, Stethoscope, TramFront, TrendingUp, Volleyball, Wallet, type LucideIcon } from 'lucide-react';
 import type { Category } from '../shared/types';
 
 export const CATEGORY_META: Record<Category, { icon: LucideIcon; color: string }> = {
   Moradia: { icon: House, color: '#2b4fc7' },
-  'Contas da casa': { icon: Zap, color: '#0f7c8c' },
-  Faxina: { icon: SprayCan, color: '#5b8def' },
-  Mercado: { icon: ShoppingBasket, color: '#3f8f5a' },
-  'Restaurantes e delivery': { icon: Utensils, color: '#d0702c' },
-  Carro: { icon: Car, color: '#1d3a8a' },
-  Transporte: { icon: Bus, color: '#6a5fd0' },
-  Saúde: { icon: HeartPulse, color: '#c94a5e' },
-  Educação: { icon: GraduationCap, color: '#7b52b8' },
-  Lazer: { icon: Film, color: '#c0558f' },
-  Esporte: { icon: Dumbbell, color: '#2f9a86' },
-  Assinaturas: { icon: Repeat, color: '#9a5ac2' },
-  Compras: { icon: ShoppingBag, color: '#c99a1c' },
-  Viagem: { icon: Plane, color: '#2a8fc4' },
-  'Tarifas e juros': { icon: Receipt, color: '#b0413e' },
-  Impostos: { icon: Landmark, color: '#6b6157' },
-  Consultório: { icon: Briefcase, color: '#8a6d1e' },
-  'Outros gastos': { icon: Tag, color: '#7a8499' },
-  'Salário e renda': { icon: CircleDollarSign, color: '#15803d' },
+  'Contas da casa': { icon: PlugZap, color: '#0f7c8c' },
+  Faxina: { icon: Sparkles, color: '#5b8def' },
+  Mercado: { icon: ShoppingCart, color: '#3f8f5a' },
+  'Restaurantes e delivery': { icon: Pizza, color: '#d0702c' },
+  Carro: { icon: CarFront, color: '#1d3a8a' },
+  Transporte: { icon: TramFront, color: '#6a5fd0' },
+  Saúde: { icon: Pill, color: '#c94a5e' },
+  Educação: { icon: BookOpen, color: '#7b52b8' },
+  Lazer: { icon: Popcorn, color: '#c0558f' },
+  Esporte: { icon: Volleyball, color: '#2f9a86' },
+  Assinaturas: { icon: MonitorPlay, color: '#9a5ac2' },
+  Compras: { icon: Gift, color: '#c99a1c' },
+  Viagem: { icon: Luggage, color: '#2a8fc4' },
+  'Tarifas e juros': { icon: BadgePercent, color: '#b0413e' },
+  Impostos: { icon: Scale, color: '#6b6157' },
+  Consultório: { icon: BriefcaseMedical, color: '#8a6d1e' },
+  'Outros gastos': { icon: Shapes, color: '#7a8499' },
+  'Salário e renda': { icon: Banknote, color: '#15803d' },
   Atendimentos: { icon: Stethoscope, color: '#a27712' },
   Transferências: { icon: ArrowLeftRight, color: '#64748b' },
   Investimentos: { icon: TrendingUp, color: '#a27712' },
@@ -40,13 +40,13 @@ export const groupOf = (c: Category) => CATEGORY_GROUPS.find((g) => g.categories
 
 export const ACCOUNT_ICON = { conta: Landmark, poupanca: Landmark, cartao: Building2, bem: House } as const;
 
-/** Círculo colorido com o ícone da categoria. */
+/** Selo da categoria: quadrado arredondado em degradê na cor dela, com borda, brilho e o ícone em branco. */
 export function CatIcon({ category, size = 32 }: { category: Category; size?: number }) {
   const m = CATEGORY_META[category] ?? CATEGORY_META['Outros gastos'];
   const I = m.icon;
   return (
-    <span className="cat-ic" style={{ width: size, height: size, color: m.color, background: `color-mix(in srgb, ${m.color} 14%, transparent)` }} aria-hidden>
-      <I size={Math.round(size * 0.5)} strokeWidth={2} />
+    <span className="cat-ic" style={{ width: size, height: size, '--c': m.color } as React.CSSProperties} aria-hidden>
+      <I size={Math.round(size * 0.54)} strokeWidth={2} />
     </span>
   );
 }

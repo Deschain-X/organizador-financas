@@ -79,7 +79,7 @@ export function MonthlyCost({ data, reload }: { data: Dashboard; reload: () => P
   };
 
   return (
-    <>
+    <div className="stack">
       <div className="kpis">
         <div className="card tile hero">
           <div className="label"><Ic icon={Receipt} />Custo mensal médio</div>
@@ -200,6 +200,6 @@ export function MonthlyCost({ data, reload }: { data: Dashboard; reload: () => P
           </form>
         </div>
       </div>
-    </>
+    </div>
   );
 }

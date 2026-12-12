@@ -3,22 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function installClickEffects() {
-  document.addEventListener('pointerdown', (e) => {
-    if (reduced()) return;
-    const el = (e.target as HTMLElement).closest<HTMLElement>('.btn, nav.tabs button, .chip');
-    if (!el || (el as HTMLButtonElement).disabled) return;
-
-    const r = el.getBoundingClientRect();
-    const size = Math.max(r.width, r.height) * 2.2;
-    const wave = document.createElement('span');
-    wave.className = 'ripple';
-    Object.assign(wave.style, { width: `${size}px`, height: `${size}px`, left: `${e.clientX - r.left - size / 2}px`, top: `${e.clientY - r.top - size / 2}px` });
-    el.appendChild(wave);
-    wave.addEventListener('animationend', () => wave.remove());
-
-  });
-}
+/** Mantido por compatibilidade: o efeito de onda no clique foi retirado (o André achou o brilho forte demais). */
+export function installClickEffects() {}
 
 /** Anima um número do valor anterior até o novo (começa do zero na primeira vez). */
 export function useCountUp(target: number, ms = 900) {

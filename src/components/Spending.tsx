@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ArrowDownRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CreditCard, Landmark, Layers, PenLine, Plus, Search, X } from 'lucide-react';
+import { BriefcaseBusiness, CarFront, Shapes, ShieldCheck, Sparkles, ArrowDownRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CreditCard, Landmark, Layers, PenLine, Plus, Search, X } from 'lucide-react';
 import { CATEGORIES, NON_SPENDING, type Category, type Dashboard } from '../../shared/types';
 import { isSpending, monthOf } from '../../shared/analysis';
 import { api, brl, dateBr, monthLabel, pct } from '../api';
@@ -8,8 +8,19 @@ import { CATEGORY_GROUPS, CATEGORY_META, CatIcon, groupOf } from '../categories'
 import { axis, compact } from './Charts';
 import { Ic } from './Ic';
 import { Money } from './Money';
+import { brandOf } from '../../shared/brands';
+import { AccountTag, BrandLogo, BrandMark, displayName } from './BrandLogo';
 import { PeriodToggle, type PeriodMode } from './PeriodToggle';
 
+/** Cada grupo tem uma face própria (azuis e dourados, como os cartões). */
+const GROUP_FACE: Record<string, string> = {
+  Essenciais: 'linear-gradient(135deg, #071337 0%, #0e2670 55%, #2453d6 100%)',
+  'Estilo de vida': 'linear-gradient(135deg, #3a2a05 0%, #9c7108 50%, #e8c25a 100%)',
+  'Carro e transporte': 'linear-gradient(135deg, #1e2a55 0%, #3a5aa8 55%, #6b8ff0 100%)',
+  'Trabalho e impostos': 'linear-gradient(135deg, #2b2208 0%, #6e5310 55%, #b88a10 100%)',
+  Outros: 'linear-gradient(135deg, #1b2236 0%, #3d4a6b 55%, #7a88ad 100%)',
+};
+const GROUP_ICON: Record<string, typeof Layers> = { Essenciais: ShieldCheck, 'Estilo de vida': Sparkles, 'Carro e transporte': CarFront, 'Trabalho e impostos': BriefcaseBusiness };
 const weekday = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 const monthName = (m: string) => { const t = new Date(`${m}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
 const daysIn = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo, 0).getDate(); };
@@ -37,7 +48,6 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(80);
   const accounts = data.accounts.filter((a) => a.kind !== 'bem' && all.some((t) => t.accountId === a.id));
-  const accountName = useMemo(() => new Map(data.accounts.map((a) => [a.id, `${a.institution} ${a.name}`.trim()])), [data.accounts]);
   const budgets = new Map(data.spending.byCategory.map((c) => [c.category, c.budget]));
 
   const scoped = all.filter((t) => !account || t.accountId === account);
@@ -148,8 +158,8 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
           <button className="chip" aria-pressed={!account} onClick={() => setAccount('')}><Layers size={14} />Todas as contas</button>
           {accounts.map((a) => (
             <button key={a.id} className="chip" aria-pressed={account === a.id} onClick={() => setAccount(account === a.id ? '' : a.id)}>
-              {a.kind === 'cartao' ? <CreditCard size={14} /> : <Landmark size={14} />}
-              {a.institution} {a.kind === 'cartao' ? 'cartão' : a.name.toLowerCase().includes('conta') ? 'conta' : a.name}
+              {brandOf(a.institution) ? <BrandMark brand={brandOf(a.institution)!} size={18} /> : a.kind === 'cartao' ? <CreditCard size={14} /> : <Landmark size={14} />}
+              {brandOf(a.institution)?.name ?? a.institution} {a.kind === 'cartao' ? 'cartão' : 'conta'}
             </button>
           ))}
         </div>
@@ -187,21 +197,34 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
         ) : (
           <>
             <div className={`comp ${cat || grp ? 'filtered' : ''}`} role="list">
-              {cats.map(([c, v]) => (
-                <button key={c} role="listitem" title={`${c}: ${brl(v)} (${pct((v / Math.max(1, total)) * 100)})`}
-                  className={cat === c || (!cat && grp === groupOf(c)) ? 'on' : ''}
-                  style={{ '--c': CATEGORY_META[c]?.color, flexGrow: v } as React.CSSProperties}
-                  onClick={() => { setCat(cat === c ? '' : c); setGrp(''); }} />
-              ))}
+              {cats.map(([c, v]) => {
+                const share = (v / Math.max(1, total)) * 100;
+                const I = CATEGORY_META[c]?.icon;
+                return (
+                  <button key={c} role="listitem" title={`${c}: ${brl(v)} (${pct(share)})`}
+                    className={cat === c || (!cat && grp === groupOf(c)) ? 'on' : ''}
+                    style={{ '--c': CATEGORY_META[c]?.color, flexGrow: v } as React.CSSProperties}
+                    onClick={() => { setCat(cat === c ? '' : c); setGrp(''); }}>
+                    {share >= 5.5 && I && <I size={16} strokeWidth={2.2} aria-hidden />}
+                    {share >= 9 && <span>{pct(share)}</span>}
+                  </button>
+                );
+              })}
             </div>
             <div className="groups-sum">
-              {groupTotals.map((g) => (
-                <button key={g.label} className="group-pill" aria-pressed={grp === g.label} onClick={() => { setGrp(grp === g.label ? '' : g.label); setCat(''); }}>
-                  <small>{g.label}</small>
-                  <b>{brl(g.total)}</b>
-                  <em>{pct((g.total / Math.max(1, total)) * 100)} do {unit}</em>
-                </button>
-              ))}
+              {groupTotals.map((g) => {
+                const share = (g.total / Math.max(1, total)) * 100;
+                const G = GROUP_ICON[g.label] ?? Shapes;
+                return (
+                  <button key={g.label} className="group-pill" aria-pressed={grp === g.label} style={{ '--face': GROUP_FACE[g.label] ?? GROUP_FACE.Outros } as React.CSSProperties}
+                    onClick={() => { setGrp(grp === g.label ? '' : g.label); setCat(''); }}>
+                    <span className="gp-top"><small>{g.label}</small><span className="gp-ic"><G size={15} strokeWidth={2.1} aria-hidden /></span></span>
+                    <b>{brl(g.total)}</b>
+                    <span className="gp-meter"><i style={{ width: `${share}%` }} /></span>
+                    <em>{pct(share)} do {unit} · {g.items.length} {g.items.length === 1 ? 'categoria' : 'categorias'}</em>
+                  </button>
+                );
+              })}
             </div>
             <div className="cat-list">
               {groupTotals.filter((g) => !grp || g.label === grp).map((g) => (
@@ -343,9 +366,9 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
             </div>
             {list.map((t) => (
               <div key={t.id} className={`tx ${NON_SPENDING.has(t.category) ? 'dim' : ''}`}>
-                <CatIcon category={t.category} size={36} />
+                <BrandLogo text={t.description} category={t.category} size={38} />
                 <div className="tx-main">
-                  <div className="tx-desc">{t.description}</div>
+                  <div className="tx-desc" title={t.description}>{displayName(t.description)}{displayName(t.description).toLowerCase() !== t.description.toLowerCase() && <small className="raw">{t.description}</small>}</div>
                   <div className="tx-sub">
                     <select
                       value={t.category}
@@ -354,7 +377,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
                     >
                       {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
                     </select>
-                    <span className="muted">· {accountName.get(t.accountId) ?? (t.source === 'manual' ? 'Manual' : 'Importado')}</span>
+                    <span className="muted">·</span><AccountTag accounts={data.accounts} id={t.accountId} size={16} />
                   </div>
                 </div>
                 <div className={`tx-amt ${t.amount > 0 ? 'pos' : ''}`}>{t.amount > 0 ? '+' : ''}{brl(t.amount, 2)}</div>

@@ -4,12 +4,15 @@ import { IncomeExpenseChart, NetWorthDailyChart, NetWorthMonthlyChart } from './
 import { assetProjection } from '../../shared/history';
 import { SuggestionList } from './Suggestions';
 import { Money } from './Money';
-import { CalendarRange, ChartColumn, ChartLine, Gem, Landmark, Lightbulb, ShoppingBag, Telescope, TrendingUp } from 'lucide-react';
+import { CalendarClock, CalendarRange, ChartColumn, ChartLine, Gem, Landmark, Lightbulb, ShoppingBag, Telescope, TrendingUp } from 'lucide-react';
 import { Ic } from './Ic';
+import { useMemo } from 'react';
+import { detectSubscriptions } from '../../shared/subscriptions';
+import { BrandLogo, displayName } from './BrandLogo';
 import { Journey } from './Journey';
 import { useValuation, ValuationToggle } from './Valuation';
 
-type GoTo = (tab: 'overview' | 'spending' | 'portfolio' | 'projection' | 'suggestions' | 'settings') => void;
+type GoTo = (tab: 'overview' | 'subs' | 'spending' | 'portfolio' | 'projection' | 'suggestions' | 'settings') => void;
 
 export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
   const { netWorth: nw, spending } = data;
@@ -17,6 +20,14 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
   const [curve, setValuation] = useValuation();
   const delta = data.valuation?.delta ?? 0;
   const other = curve ? nw.netWorth - delta : nw.netWorth + delta;
+  const todayIso = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  const upcoming = useMemo(() => {
+    const limit = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    return detectSubscriptions(data.recentTransactions, todayIso, data.cancelledSubs ?? {})
+      .filter((s) => !s.cancelled && s.nextCharge <= limit)
+      .sort((a, b) => (a.nextCharge < b.nextCharge ? -1 : 1))
+      .slice(0, 8);
+  }, [data.recentTransactions, data.cancelledSubs, todayIso]);
   const empty = data.accounts.length === 0 && data.investments.length === 0 && data.recentTransactions.length === 0;
 
   return (
@@ -83,6 +94,31 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
         </div>
         <button className="btn primary" onClick={() => goTo('projection')}>Ver projeções</button>
       </div>
+
+      {upcoming.length > 0 && (
+        <div className="card">
+          <div className="card-head">
+            <h2><Ic icon={CalendarClock} tone="gold" size="sm" />Próximas cobranças</h2>
+            <button className="btn link" onClick={() => goTo('subs')}>Ver assinaturas</button>
+          </div>
+          <div className="upcoming">
+            {upcoming.map((s) => {
+              const d = Math.round((Date.parse(s.nextCharge) - Date.parse(todayIso)) / 86_400_000);
+              return (
+                <div key={s.key} className="up-item">
+                  <BrandLogo text={s.name} category={s.category} size={40} />
+                  <div>
+                    <b>{displayName(s.name)}</b>
+                    <small>{d <= 0 ? 'hoje' : d === 1 ? 'amanhã' : `em ${d} dias`} · {new Date(`${s.nextCharge}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}</small>
+                  </div>
+                  <span className="up-amt">{brl(s.amount, 2)}</span>
+                </div>
+              );
+            })}
+          </div>
+          <p className="muted" style={{ margin: '12px 0 0' }}>{brl(upcoming.reduce((t, s) => t + s.amount, 0))} previstos nos próximos 30 dias, pelas assinaturas detectadas.</p>
+        </div>
+      )}
 
       {data.suggestions.length > 0 && (
         <div className="card">

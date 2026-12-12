@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { allocation, categoryReport, monthTotals, netWorth, suggestions, addMonths, splitContribution } from '../shared/analysis';
 import { assetClassFromTicker, categorize } from '../shared/categorize';
+import { brandLogo } from './logos';
 import { cardSummaries, curveValue, netWorthByDay, netWorthByMonth, portfolioEarnings } from '../shared/history';
 import { ASSET_CLASSES, CATEGORIES, type Category, type Dashboard, type FixedExpense, type Investment, type Liability, type Account } from '../shared/types';
 import type { DB } from './db';
@@ -386,6 +387,14 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
   api.delete('/liabilities/:id', (req, res) => {
     db.remove('liabilities', req.params.id);
     res.json({ ok: true });
+  });
+
+  // Logo de uma marca do catálogo: buscado no site dela na primeira vez e guardado em data/logos.
+  api.get('/logo/:id', async (req, res) => {
+    const logo = await brandLogo(String(req.params.id)).catch(() => null);
+    if (!logo) return void res.status(404).end();
+    res.set({ 'Content-Type': logo.type, 'Cache-Control': 'public, max-age=604800', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'X-Content-Type-Options': 'nosniff' });
+    res.sendFile(logo.file);
   });
 
   app.use('/api', api);

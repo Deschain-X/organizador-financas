@@ -8,6 +8,8 @@ import { CATEGORY_META, CatIcon } from '../categories';
 import { axis, compact } from './Charts';
 import { Ic } from './Ic';
 import { Money } from './Money';
+import { brandOf } from '../../shared/brands';
+import { BrandLogo, BrandMark, displayName } from './BrandLogo';
 import { PeriodToggle, type PeriodMode } from './PeriodToggle';
 
 /** Cada cartão ganha uma cor fixa (azul e dourado), usada no plástico e nos gráficos. */
@@ -73,7 +75,7 @@ export function Cards({ data }: { data: Dashboard }) {
   const canNext = yearly ? yi < years.length - 1 : mi < months.length - 1;
   const step = (d: number) => (yearly ? setYear(years[yi + d]) : setMonth(months[mi + d]));
   const switchMode = (m: PeriodMode) => { setMode(m); if (m === 'ano') setYear(month.slice(0, 4)); };
-  const cardName = (id: string) => { const c = cards.find((x) => x.id === id); return c ? `${c.institution}` : ''; };
+  const cardName = (id: string) => { const c = cards.find((x) => x.id === id); return c ? brandOf(c.institution)?.name ?? c.institution : ''; };
 
   if (cards.length === 0) {
     return <div className="notice">Nenhum cartão ainda. Eles chegam pela conexão com os bancos, ou podem ser cadastrados em Contas e ajustes.</div>;
@@ -94,7 +96,7 @@ export function Cards({ data }: { data: Dashboard }) {
           return (
             <button key={c.id} className={`plastic ${sel === c.id ? 'on' : ''}`} style={{ background: style(c.id).face }} onClick={() => setSel(sel === c.id ? '' : c.id)}>
               <span className="pl-top">
-                <b>{c.institution}</b>
+                <b className="pl-brand">{brandOf(c.institution) && <BrandMark brand={brandOf(c.institution)!} size={26} />}{brandOf(c.institution)?.name ?? c.institution}</b>
                 <span className="chip-ic" aria-hidden><Wifi size={16} style={{ transform: 'rotate(90deg)' }} /></span>
               </span>
               <span className="pl-amt"><small>Fatura atual</small>{brl(c.openBill, 2)}</span>
@@ -131,7 +133,7 @@ export function Cards({ data }: { data: Dashboard }) {
                     <div className="chart-tip">
                       <div className="k"><CalendarDays size={13} />{monthLabel(String(r.month))}</div>
                       {shown.map((c) => (
-                        <div key={c.id} className="row"><i style={{ background: style(c.id).color }} />{c.institution} <b>{brl(Number(r[c.id]))}</b></div>
+                        <div key={c.id} className="row"><i style={{ background: style(c.id).color }} />{cardName(c.id)} <b>{brl(Number(r[c.id]))}</b></div>
                       ))}
                     </div>
                   );
@@ -145,7 +147,7 @@ export function Cards({ data }: { data: Dashboard }) {
         </div>
         {shown.length > 1 && (
           <div className="legend">
-            {shown.map((c) => <span key={c.id}><i style={{ background: style(c.id).color }} />{c.institution}</span>)}
+            {shown.map((c) => <span key={c.id}><i style={{ background: style(c.id).color }} />{cardName(c.id)}</span>)}
           </div>
         )}
       </div>
@@ -200,9 +202,9 @@ export function Cards({ data }: { data: Dashboard }) {
           {list.length === 0 && <p className="muted">Nenhuma compra com esse filtro.</p>}
           {list.slice(0, limit).map((t) => (
             <div key={t.id} className="tx">
-              <CatIcon category={t.category} size={34} />
+              <BrandLogo text={t.description} category={t.category} size={36} />
               <div className="tx-main">
-                <div className="tx-desc">{t.description}</div>
+                <div className="tx-desc" title={t.description}>{displayName(t.description)}{displayName(t.description).toLowerCase() !== t.description.toLowerCase() && <small className="raw">{t.description}</small>}</div>
                 <div className="tx-sub muted">
                   {weekday(t.date)} · {t.category}
                   {!sel && cards.length > 1 && <span className="card-tag" style={{ background: style(t.accountId).color }}>{cardName(t.accountId)}</span>}
@@ -221,7 +223,7 @@ export function Cards({ data }: { data: Dashboard }) {
           <h2><Ic icon={Receipt} tone="gold" size="sm" />Faturas fechadas</h2>
           {shown.filter((c) => c.bills.length > 0).map((c) => (
             <div key={c.id} className="bills">
-              <div className="muted" style={{ fontWeight: 600 }}>{c.institution} · média {brl(c.bills.reduce((s, b) => s + b.total, 0) / c.bills.length)}</div>
+              <div className="muted" style={{ fontWeight: 600 }}>{cardName(c.id)} · média {brl(c.bills.reduce((s, b) => s + b.total, 0) / c.bills.length)}</div>
               <div className="bill-strip">
                 {c.bills.map((b) => (
                   <div key={b.dueDate} className="bill" title={`Vencimento ${dateBr(b.dueDate)}`}>
