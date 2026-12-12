@@ -1,6 +1,6 @@
 // Ícone e cor de cada categoria, usados na tela de Gastos e nas movimentações.
 import {
-  Briefcase, Building2, EyeOff, Car, CircleDollarSign, Dumbbell, Film, GraduationCap, HeartPulse, House, Landmark, Plane, Receipt,
+  Briefcase, Building2, EyeOff, SprayCan, Car, CircleDollarSign, Dumbbell, Film, GraduationCap, HeartPulse, House, Landmark, Plane, Receipt,
   Repeat, ShoppingBag, ShoppingBasket, Tag, TrendingUp, Utensils, Wallet, Zap, ArrowLeftRight, type LucideIcon,
 } from 'lucide-react';
 import type { Category } from '../shared/types';
@@ -8,6 +8,7 @@ import type { Category } from '../shared/types';
 export const CATEGORY_META: Record<Category, { icon: LucideIcon; color: string }> = {
   Moradia: { icon: House, color: '#2453d6' },
   'Contas da casa': { icon: Zap, color: '#0e7490' },
+  Faxina: { icon: SprayCan, color: '#2453d6' },
   Mercado: { icon: ShoppingBasket, color: '#15803d' },
   'Restaurantes e delivery': { icon: Utensils, color: '#ea580c' },
   Transporte: { icon: Car, color: '#4f46e5' },

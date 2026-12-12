@@ -60,6 +60,7 @@ export interface Transaction {
 export const CATEGORIES = [
   'Moradia',
   'Contas da casa',
+  'Faxina',
   'Mercado',
   'Restaurantes e delivery',
   'Transporte',
