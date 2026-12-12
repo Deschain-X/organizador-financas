@@ -1,6 +1,7 @@
 import type { Dashboard } from '../../shared/types';
 import { brl, monthLabel, pct } from '../api';
-import { IncomeExpenseChart, NetWorthMonthlyChart } from './Charts';
+import { IncomeExpenseChart, NetWorthDailyChart, NetWorthMonthlyChart } from './Charts';
+import { assetProjection } from '../../shared/history';
 import { SuggestionList } from './Suggestions';
 import { Money } from './Money';
 import { CalendarRange, ChartColumn, ChartLine, Gem, Landmark, Lightbulb, ShoppingBag, Telescope, TrendingUp } from 'lucide-react';
@@ -11,6 +12,7 @@ type GoTo = (tab: 'overview' | 'spending' | 'portfolio' | 'projection' | 'sugges
 
 export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
   const { netWorth: nw, spending } = data;
+  const monthlyYield = assetProjection(data.investments, data.rates, 0).reduce((t, a) => t + a.monthlyYield, 0);
   const empty = data.accounts.length === 0 && data.investments.length === 0 && data.recentTransactions.length === 0;
 
   return (
@@ -55,6 +57,10 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
         <div className="card">
           <h2><Ic icon={ChartLine} size="sm" />Evolução do patrimônio · 12 meses</h2>
           <NetWorthMonthlyChart rows={data.netWorthMonthly} />
+        </div>
+        <div className="card">
+          <h2><Ic icon={CalendarRange} tone="gold" size="sm" />Este mês, dia a dia</h2>
+          <NetWorthDailyChart rows={data.netWorthDaily ?? []} month={data.month} monthlyYield={monthlyYield} />
         </div>
         <div className="card">
           <h2><Ic icon={ChartColumn} tone="gold" size="sm" />Renda e gastos por mês</h2>

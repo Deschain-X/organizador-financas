@@ -205,6 +205,8 @@ export interface Dashboard {
   history: Snapshot[];
   /** Patrimônio no fim de cada um dos últimos 12 meses (estimativa reconstruída). */
   netWorthMonthly: NetWorthMonth[];
+  /** Patrimônio em cada dia do mês corrente, até hoje (estimativa reconstruída). */
+  netWorthDaily: (Omit<NetWorthMonth, 'month'> & { date: string })[];
   cards: CardSummary[];
   /** Projeções usadas no valor no vencimento (% ao ano). */
   rates: { cdi: number; ipca: number };

@@ -8,6 +8,7 @@ import { CATEGORY_META, CatIcon } from '../categories';
 import { axis, compact } from './Charts';
 import { Ic } from './Ic';
 import { Money } from './Money';
+import { PeriodToggle, type PeriodMode } from './PeriodToggle';
 
 /** Cada cartão ganha uma cor fixa (azul e dourado), usada no plástico e nos gráficos. */
 const CARD_STYLES = [
@@ -25,6 +26,11 @@ export function Cards({ data }: { data: Dashboard }) {
   const [sel, setSel] = useState<string>(''); // '' = todos
   const [month, setMonth] = useState(data.month);
   const [cat, setCat] = useState<Category | ''>('');
+  const [mode, setMode] = useState<PeriodMode>('mes');
+  const [limit, setLimit] = useState(60);
+  const [year, setYear] = useState(data.month.slice(0, 4));
+  const yearly = mode === 'ano';
+  const unit = yearly ? 'ano' : 'mês';
 
   const cardTx = useMemo(() => data.recentTransactions.filter((t) => cards.some((c) => c.id === t.accountId) && isSpending(t)), [data.recentTransactions, cards]);
   // Até 12 meses, começando no primeiro mês com compra (mínimo de 6 para o gráfico não ficar vazio).
@@ -33,26 +39,40 @@ export function Cards({ data }: { data: Dashboard }) {
     const first = all.findIndex((m) => cardTx.some((t) => monthOf(t.date) === m));
     return all.slice(Math.min(first < 0 ? 6 : first, 6));
   }, [data.month, cardTx]);
+  const years = useMemo(() => [...new Set([...cardTx.map((t) => t.date.slice(0, 4)), data.month.slice(0, 4)])].sort(), [cardTx, data.month]);
+  // No modo ano, o gráfico mostra os 12 meses do ano escolhido.
+  const chartMonths = yearly ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).filter((m) => m <= data.month) : months;
+  const period = yearly ? year : month;
+  const prevPeriod = yearly ? String(Number(year) - 1) : addMonths(month, -1);
   const shown = sel ? cards.filter((c) => c.id === sel) : cards;
   const scoped = cardTx.filter((t) => !sel || t.accountId === sel);
 
   // Gasto por mês, uma coluna por cartão.
-  const monthly = months.map((m) => {
+  const monthly = chartMonths.map((m) => {
     const row: Record<string, number | string> = { month: m };
     for (const c of shown) row[c.id] = Math.round(cardTx.filter((t) => t.accountId === c.id && monthOf(t.date) === m).reduce((s, t) => s - t.amount, 0));
     return row;
   });
 
-  const inMonth = scoped.filter((t) => monthOf(t.date) === month);
+  const inMonth = scoped.filter((t) => t.date.startsWith(period));
   const total = inMonth.reduce((s, t) => s - t.amount, 0);
-  const prevTotal = scoped.filter((t) => monthOf(t.date) === addMonths(month, -1)).reduce((s, t) => s - t.amount, 0);
+  // No ano em andamento, compara com o ano anterior até o mesmo dia.
+  const today = new Date().toISOString().slice(0, 10);
+  const sameDay = (d: string) => !yearly || year !== today.slice(0, 4) || d.slice(5) <= today.slice(5);
+  const prevTotal = scoped.filter((t) => t.date.startsWith(prevPeriod) && sameDay(t.date)).reduce((s, t) => s - t.amount, 0);
+  const monthsWithData = new Set(inMonth.map((t) => monthOf(t.date))).size;
   const byCat = new Map<Category, number>();
   for (const t of inMonth) byCat.set(t.category, (byCat.get(t.category) ?? 0) - t.amount);
   const prevByCat = new Map<Category, number>();
-  for (const t of scoped) if (monthOf(t.date) === addMonths(month, -1)) prevByCat.set(t.category, (prevByCat.get(t.category) ?? 0) - t.amount);
+  for (const t of scoped) if (t.date.startsWith(prevPeriod) && sameDay(t.date)) prevByCat.set(t.category, (prevByCat.get(t.category) ?? 0) - t.amount);
   const cats = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
   const list = inMonth.filter((t) => !cat || t.category === cat).sort((a, b) => (a.date < b.date ? 1 : -1));
   const mi = months.indexOf(month);
+  const yi = years.indexOf(year);
+  const canPrev = yearly ? yi > 0 : mi > 0;
+  const canNext = yearly ? yi < years.length - 1 : mi < months.length - 1;
+  const step = (d: number) => (yearly ? setYear(years[yi + d]) : setMonth(months[mi + d]));
+  const switchMode = (m: PeriodMode) => { setMode(m); if (m === 'ano') setYear(month.slice(0, 4)); };
   const cardName = (id: string) => { const c = cards.find((x) => x.id === id); return c ? `${c.institution}` : ''; };
 
   if (cards.length === 0) {
@@ -90,16 +110,16 @@ export function Cards({ data }: { data: Dashboard }) {
       </div>
 
       <div className="card">
-        <h2><Ic icon={ChartColumn} size="sm" />Gasto por mês {sel ? `· ${cardName(sel)}` : '· por cartão'} <span className="muted" style={{ fontWeight: 500 }}>· toque num mês para ver</span></h2>
+        <h2><Ic icon={ChartColumn} size="sm" />Gasto por mês{yearly ? ` em ${year}` : ''} {sel ? `· ${cardName(sel)}` : '· por cartão'} <span className="muted" style={{ fontWeight: 500 }}>· toque num mês para ver</span></h2>
         <div style={{ height: 220 }}>
           <ResponsiveContainer>
             <BarChart data={monthly} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap="24%"
-              onClick={(e) => { const m = (e as { activeLabel?: string } | null)?.activeLabel; if (m) setMonth(String(m)); }}>
+              onClick={(e) => { const m = (e as { activeLabel?: string } | null)?.activeLabel; if (m) { setMonth(String(m)); setMode('mes'); } }}>
               <CartesianGrid vertical={false} stroke="var(--grid)" />
               <XAxis dataKey="month" tickFormatter={monthLabel} {...axis}
                 tick={(p: { x: number | string; y: number | string; payload: { value: string } }) => (
-                  <text x={Number(p.x)} y={Number(p.y) + 12} textAnchor="middle" fontSize={11.5} fontWeight={p.payload.value === month ? 700 : 400}
-                    fill={p.payload.value === month ? 'var(--text-primary)' : 'var(--text-secondary)'}>{monthLabel(p.payload.value)}</text>
+                  <text x={Number(p.x)} y={Number(p.y) + 12} textAnchor="middle" fontSize={11.5} fontWeight={!yearly && p.payload.value === month ? 700 : 400}
+                    fill={!yearly && p.payload.value === month ? 'var(--text-primary)' : 'var(--text-secondary)'}>{monthLabel(p.payload.value)}</text>
                 )} />
               <YAxis tickFormatter={compact} {...axis} width={62} tickCount={4} />
               <Tooltip
@@ -131,15 +151,19 @@ export function Cards({ data }: { data: Dashboard }) {
       </div>
 
       <div className="spend-bar">
-        <div className="month-nav">
-          <button className="icon-btn" aria-label="Mês anterior" disabled={mi <= 0} onClick={() => setMonth(months[mi - 1])}><ChevronLeft size={18} /></button>
-          <span className="month-label"><CalendarDays size={15} />{monthName(month)}</span>
-          <button className="icon-btn" aria-label="Próximo mês" disabled={mi >= months.length - 1} onClick={() => setMonth(months[mi + 1])}><ChevronRight size={18} /></button>
+        <div className="spend-bar" style={{ gap: 8 }}>
+          <PeriodToggle value={mode} onChange={switchMode} />
+          <div className="month-nav">
+            <button className="icon-btn" aria-label={yearly ? 'Ano anterior' : 'Mês anterior'} disabled={!canPrev} onClick={() => step(-1)}><ChevronLeft size={18} /></button>
+            <span className="month-label"><CalendarDays size={15} />{yearly ? year : monthName(month)}</span>
+            <button className="icon-btn" aria-label={yearly ? 'Próximo ano' : 'Próximo mês'} disabled={!canNext} onClick={() => step(1)}><ChevronRight size={18} /></button>
+          </div>
         </div>
         <div className="month-sum">
           <span className="big"><Money value={total} digits={2} /></span>
-          <span className={`muted ${total > prevTotal ? 'neg' : ''}`}>
-            {prevTotal > 0 ? `${total > prevTotal ? '▲' : '▼'} ${pct(Math.abs((total - prevTotal) / prevTotal) * 100)} vs ${monthLabel(addMonths(month, -1))}` : ''}
+          <span className={`muted ${prevTotal > 0 && total > prevTotal ? 'neg' : ''}`}>
+            {prevTotal > 0 ? `${total > prevTotal ? '▲' : '▼'} ${pct(Math.abs((total - prevTotal) / prevTotal) * 100)} vs ${yearly ? prevPeriod : monthLabel(prevPeriod)}` : ''}
+            {yearly && monthsWithData > 0 ? `${prevTotal > 0 ? ' · ' : ''}média de ${brl(total / monthsWithData)} por mês` : ''}
           </span>
         </div>
       </div>
@@ -147,7 +171,7 @@ export function Cards({ data }: { data: Dashboard }) {
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
         <div className="card">
           <h2><Ic icon={Layers} tone="gold" size="sm" />Por tipo de compra</h2>
-          {cats.length === 0 && <p className="muted">Nenhuma compra neste mês.</p>}
+          {cats.length === 0 && <p className="muted">Nenhuma compra neste {unit}.</p>}
           <div className="cat-rows">
             {cats.map(([c, v]) => {
               const p = prevByCat.get(c) ?? 0;
@@ -158,8 +182,8 @@ export function Cards({ data }: { data: Dashboard }) {
                     <span className="cr-top"><b>{c}</b><b className="num">{brl(v)}</b></span>
                     <span className="cr-bar"><i style={{ width: `${(v / cats[0][1]) * 100}%` }} /></span>
                     <span className="cr-sub">
-                      <span>{pct((v / Math.max(1, total)) * 100)} do mês</span>
-                      <span>{p > 0 ? (Math.abs(v - p) < 1 ? 'igual ao mês anterior' : `${v > p ? '▲' : '▼'} ${brl(Math.abs(v - p))}`) : 'novo'}</span>
+                      <span>{pct((v / Math.max(1, total)) * 100)} do {unit}</span>
+                      <span>{p > 0 ? (Math.abs(v - p) < 1 ? `igual ao ${unit} anterior` : `${v > p ? '▲' : '▼'} ${brl(Math.abs(v - p))}`) : yearly && prevTotal === 0 ? `${brl(v / Math.max(1, monthsWithData))}/mês` : 'novo'}</span>
                     </span>
                   </span>
                 </button>
@@ -174,7 +198,7 @@ export function Cards({ data }: { data: Dashboard }) {
             {cat && <button className="chip on-filter" onClick={() => setCat('')}><CatIcon category={cat} size={18} />{cat}<X size={13} /></button>}
           </div>
           {list.length === 0 && <p className="muted">Nenhuma compra com esse filtro.</p>}
-          {list.map((t) => (
+          {list.slice(0, limit).map((t) => (
             <div key={t.id} className="tx">
               <CatIcon category={t.category} size={34} />
               <div className="tx-main">
@@ -188,6 +212,7 @@ export function Cards({ data }: { data: Dashboard }) {
               <span />
             </div>
           ))}
+          {list.length > limit && <button className="btn" onClick={() => setLimit(limit + 100)}>Mostrar mais ({list.length - limit} restantes)</button>}
         </div>
       </div>
 

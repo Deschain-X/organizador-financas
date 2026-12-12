@@ -8,6 +8,8 @@ import {
   isTaxExempt,
   maturityProjection,
   monthEnd,
+  assetProjection,
+  netWorthByDay,
   netWorthByMonth,
   projectedAnnualRate,
   rateLabel,
@@ -182,5 +184,35 @@ describe('cartões', () => {
     const [c] = cardSummaries(accounts, bills, [tx('k', '2026-12-02', -300), tx('k', '2026-11-15', -200), tx('k', '2026-12-04', 900, 'Pagamento de fatura')], '2026-12-12');
     expect(c).toMatchObject({ openBill: 900, availableLimit: 4100, spentThisMonth: 300, spentLastMonth: 200 });
     expect(c.bills.map((b) => b.dueDate)).toEqual(['2026-10-03', '2026-11-03']);
+  });
+});
+
+describe('patrimônio dia a dia', () => {
+  it('desfaz os lançamentos de depois de cada dia', () => {
+    const conta: Account = { id: 'c', source: 'pluggy', institution: 'Nubank', name: 'Conta', kind: 'conta', balance: 1000, updatedAt: '' };
+    const rows = netWorthByDay({
+      today: '2026-12-03', accounts: [conta], investments: [], withdrawn: [], liabilities: [],
+      transactions: [tx('c', '2026-12-02', -200), tx('c', '2026-12-03', 500)],
+    });
+    expect(rows.map((r) => r.date)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
+    expect(rows.map((r) => r.netWorth)).toEqual([700, 500, 1000]);
+  });
+});
+
+describe('projeção por aplicação', () => {
+  it('usa a taxa de cada uma e cai para 12 meses ou CDI', () => {
+    const r = { cdi: 10, ipca: 4 };
+    const [pre, fundo, acao] = assetProjection([
+      inv({ id: 'a', balance: 10000, fixedRate: 12 }),
+      inv({ id: 'b', balance: 5000, twelveMonthRate: 80 }),
+      inv({ id: 'c', balance: 1000, assetClass: 'Ações' }),
+      inv({ id: 'd', balance: 0, fixedRate: 12 }),
+    ], r, 2);
+    expect(pre.basis).toBe('contratada');
+    expect(pre.values[2]).toBeCloseTo(12544);
+    expect(fundo.rate).toBe(25);
+    expect(fundo.basis).toBe('12 meses');
+    expect(acao.basis).toBe('CDI');
+    expect(acao.monthlyYield).toBeCloseTo(1000 * (1.1 ** (1 / 12) - 1));
   });
 });

@@ -86,6 +86,83 @@ export function NetWorthMonthlyChart({ rows }: { rows: Dashboard['netWorthMonthl
   );
 }
 
+/**
+ * Patrimônio dia a dia no mês corrente, e daqui até o fim do mês só com o rendimento esperado das aplicações.
+ * monthlyYield: quanto as aplicações devem render em um mês, pelas taxas de cada uma.
+ */
+export function NetWorthDailyChart({ rows, month, monthlyYield }: { rows: Dashboard['netWorthDaily']; month: string; monthlyYield: number }) {
+  if (rows.length === 0) return <p className="muted">Sem dados ainda.</p>;
+  const [y, m] = month.split('-').map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  const first = rows[0];
+  const today = rows[rows.length - 1];
+  const t = rows.length;
+  const perDay = monthlyYield / lastDay;
+  const data: { day: number; nw: number | null; proj: number | null; invested: number | null }[] = [];
+  for (let d = 1; d <= lastDay; d++) {
+    const r = rows[d - 1];
+    data.push({
+      day: d,
+      nw: r ? Math.round(r.netWorth) : null,
+      invested: r ? Math.round(r.invested) : null,
+      proj: d >= t ? Math.round(today.netWorth + perDay * (d - t)) : null,
+    });
+  }
+  const end = data[data.length - 1].proj ?? today.netWorth;
+  const diff = today.netWorth - first.netWorth;
+  const yieldSoFar = perDay * (t - 1);
+  return (
+    <>
+      <div className="chart-head">
+        <span className={`big ${diff < 0 ? 'neg' : ''}`}>{diff >= 0 ? '+' : '−'}{brl(Math.abs(diff))}</span>
+        <span className="muted">desde o dia 1 · as aplicações devem render cerca de {brl(monthlyYield)} no mês</span>
+      </div>
+      <div style={{ height: 220 }}>
+        <ResponsiveContainer>
+          <AreaChart data={data} margin={{ top: 22, right: 12, bottom: 0, left: 0 }}>
+            <defs>
+              <linearGradient id="nwd-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--series-1)" stopOpacity={0.18} />
+                <stop offset="100%" stopColor="var(--series-1)" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            {grid}
+            <XAxis dataKey="day" {...axis} ticks={[1, 5, 10, 15, 20, 25, lastDay]} />
+            <YAxis tickFormatter={compact} {...axis} width={62} tickCount={4} domain={['auto', 'auto']} />
+            <ReferenceLine x={t} stroke="var(--text-secondary)" strokeDasharray="2 4" label={{ value: 'hoje', position: 'insideTopLeft', fontSize: 11, fill: 'var(--text-secondary)' }} />
+            <Tooltip
+              cursor={{ stroke: 'var(--text-secondary)', strokeWidth: 1 }}
+              content={({ active, payload }) => {
+                if (!active || !payload?.[0]) return null;
+                const r = payload[0].payload as (typeof data)[number];
+                return (
+                  <div className="chart-tip">
+                    <div className="k"><CalendarDays size={13} />Dia {r.day}</div>
+                    {r.nw !== null && <div className="row"><i style={{ background: 'var(--series-1)' }} />Patrimônio <b>{brl(r.nw)}</b></div>}
+                    {r.invested !== null && <div className="row"><i style={{ background: 'var(--series-2)' }} />Investido <b>{brl(r.invested)}</b></div>}
+                    {r.nw === null && r.proj !== null && <div className="row"><i style={{ background: 'var(--series-2)' }} />Projeção <b>{brl(r.proj)}</b></div>}
+                  </div>
+                );
+              }}
+            />
+            <Area type="monotone" dataKey="proj" stroke="var(--series-2)" strokeWidth={2} strokeDasharray="5 4" fill="none" dot={false} connectNulls={false}
+              activeDot={{ r: 5, fill: 'var(--series-2)', stroke: 'var(--surface-1)', strokeWidth: 2 }} animationDuration={1200} />
+            <Area type="monotone" dataKey="nw" stroke="var(--series-1)" strokeWidth={2} fill="url(#nwd-fill)" dot={false}
+              activeDot={{ r: 6, fill: 'var(--series-1)', stroke: 'var(--surface-1)', strokeWidth: 2 }} animationDuration={1200} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="legend">
+        <span><i style={{ background: 'var(--series-1)' }} />Patrimônio até hoje</span>
+        <span><i style={{ background: 'var(--series-2)' }} />Projeção até o dia {lastDay}: {brl(end)} (só rendimentos)</span>
+      </div>
+      <p className="muted" style={{ margin: '6px 0 0', fontSize: 12.5 }}>
+        Rendimento estimado até hoje: cerca de {brl(yieldSoFar)}. O resto da variação vem de entradas, gastos e faturas.
+      </p>
+    </>
+  );
+}
+
 export function IncomeExpenseChart({ monthly }: { monthly: Dashboard['spending']['monthly'] }) {
   const rows = monthly
     .filter((m, i) => m.income > 0 || m.expenses > 0 || i === monthly.length - 1)

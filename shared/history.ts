@@ -170,19 +170,42 @@ export interface HistoryInput {
  * Bens e financiamentos ficam com o valor atual (não há histórico deles).
  */
 export function netWorthByMonth(input: HistoryInput): NetWorthMonth[] {
-  const { today, accounts, liabilities, transactions } = input;
+  const at = netWorthAtFactory(input);
   const n = input.months ?? 12;
-  const current = monthOf(today);
+  const current = monthOf(input.today);
+  const rows: NetWorthMonth[] = [];
+  for (let k = n - 1; k >= 0; k--) {
+    const month = addMonths(current, -k);
+    rows.push({ month, ...at(k === 0 ? input.today : monthEnd(month), month, k === 0) });
+  }
+  return rows;
+}
+
+/**
+ * Patrimônio em cada dia do mês corrente, do dia 1 até hoje, pela mesma reconstrução do mês a mês.
+ * Serve para ver o patrimônio subindo (ou caindo) ao longo do mês.
+ */
+export function netWorthByDay(input: HistoryInput): (Omit<NetWorthMonth, 'month'> & { date: string })[] {
+  const at = netWorthAtFactory(input);
+  const month = monthOf(input.today);
+  const last = Number(input.today.slice(8, 10));
+  const rows = [];
+  for (let d = 1; d <= last; d++) {
+    const date = `${month}-${String(d).padStart(2, '0')}`;
+    rows.push({ date, ...at(date, month, date === input.today) });
+  }
+  return rows;
+}
+
+function netWorthAtFactory(input: HistoryInput) {
+  const { today, accounts, liabilities, transactions } = input;
   const allInv = [...input.investments, ...input.withdrawn];
   const flows = fundFlows(transactions, allInv);
   const property = accounts.filter((a) => a.kind === 'bem').reduce((s, a) => s + a.balance, 0);
   const loans = liabilities.reduce((s, l) => s + l.outstanding, 0);
 
-  const rows: NetWorthMonth[] = [];
-  for (let k = n - 1; k >= 0; k--) {
-    const month = addMonths(current, -k);
-    const end = k === 0 ? today : monthEnd(month);
-    // Lançamentos depois do fim do mês, somados por conta.
+  return (end: string, month: string, isToday: boolean): Omit<NetWorthMonth, 'month'> => {
+    // Lançamentos depois da data, somados por conta.
     const after = new Map<string, number>();
     for (const t of transactions) if (t.date > end) after.set(t.accountId, (after.get(t.accountId) ?? 0) + t.amount);
 
@@ -195,11 +218,12 @@ export function netWorthByMonth(input: HistoryInput): NetWorthMonth[] {
       else if (a.kind === 'cartao') cardDebt += Math.max(0, a.balance + later);
     }
     const fxMonth = input.closes?.['USDBRL=X']?.[month];
+    const sameMonth = month === monthOf(today);
     const invested =
       allInv.reduce((s, i) => {
         if (i.currency === 'USD') {
           // Exterior: preço do mês em dólar (se houver) × dólar do mês; antes de hoje, sem compras/vendas registradas.
-          if (k === 0) return s + i.balance;
+          if (isToday || sameMonth) return s + (i.status === 'withdrawn' ? 0 : i.balance);
           const px = (i.code ? input.closes?.[i.code]?.[month] : i.price) ?? i.price ?? 1;
           const fx = fxMonth ?? i.fxRate ?? 0;
           return s + (i.quantity ?? 0) * px * fx;
@@ -209,9 +233,8 @@ export function netWorthByMonth(input: HistoryInput): NetWorthMonth[] {
       flows.filter((t) => t.date > end).reduce((s, t) => s + t.amount, 0);
     const assets = cash + invested + property;
     const totalLiab = cardDebt + loans;
-    rows.push({ month, cash, invested, property, cardDebt, loans, assets, liabilities: totalLiab, netWorth: assets - totalLiab });
-  }
-  return rows;
+    return { cash, invested, property, cardDebt, loans, assets, liabilities: totalLiab, netWorth: assets - totalLiab };
+  };
 }
 
 /**
@@ -265,4 +288,42 @@ export function cardSummaries(accounts: Account[], bills: CardBill[], transactio
           .map((b) => ({ dueDate: b.dueDate, total: b.total })),
       };
     });
+}
+
+export interface AssetProjection {
+  id: string;
+  name: string;
+  institution: string;
+  assetClass: Investment['assetClass'];
+  balance: number;
+  /** Taxa anual usada na projeção (%). */
+  rate: number;
+  /** De onde veio a taxa: contratada, rentabilidade de 12 meses ou CDI (quando não há nenhuma). */
+  basis: 'contratada' | '12 meses' | 'CDI';
+  /** Quanto deve render no próximo mês. */
+  monthlyYield: number;
+  /** Valor no fim de cada ano: values[0] = hoje. */
+  values: number[];
+}
+
+/**
+ * Projeção de cada aplicação pela própria taxa, ano a ano, sem novos aportes e antes do IR.
+ * Taxa: a contratada (CDI e IPCA projetados); se não houver, a rentabilidade de 12 meses
+ * (limitada entre -5% e 25% para um ano atípico não distorcer décadas); se não houver nenhuma, o CDI.
+ */
+export function assetProjection(investments: Investment[], r: RateAssumptions, years: number): AssetProjection[] {
+  return investments
+    .filter((i) => i.status !== 'withdrawn' && i.balance > 0)
+    .map((i) => {
+      const contracted = projectedAnnualRate(i, r);
+      const twelve = i.twelveMonthRate;
+      const [rate, basis]: [number, AssetProjection['basis']] =
+        contracted !== null ? [contracted, 'contratada'] : twelve !== null && twelve !== undefined ? [Math.min(25, Math.max(-5, twelve)), '12 meses'] : [r.cdi, 'CDI'];
+      const values = Array.from({ length: years + 1 }, (_, y) => i.balance * (1 + rate / 100) ** y);
+      return {
+        id: i.id, name: i.name, institution: i.institution, assetClass: i.assetClass, balance: i.balance, rate, basis,
+        monthlyYield: i.balance * ((1 + rate / 100) ** (1 / 12) - 1), values,
+      };
+    })
+    .sort((a, b) => b.balance - a.balance);
 }

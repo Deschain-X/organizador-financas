@@ -6,6 +6,7 @@ import { projectedAnnualRate } from '../../shared/history';
 import { brl, pct } from '../api';
 import { ProjectionChart, type ProjectionPoint } from './Charts';
 import { Money } from './Money';
+import { PortfolioGrowth } from './PortfolioGrowth';
 
 const INFLATION = 4.5; // % ao ano, usada só no modo "em dinheiro de hoje"
 const SPREAD = 3; // faixa pessimista/otimista: taxa escolhida menos/mais 3 pontos
@@ -171,6 +172,8 @@ export function Projection({ data }: { data: Dashboard }) {
           </p>
         )}
       </div>
+
+      <PortfolioGrowth data={data} years={years} inflation={real ? INFLATION : null} />
 
       <div className="card">
         <h2><Ic icon={Trophy} tone="gold" size="sm" />Conquistas pelo caminho</h2>

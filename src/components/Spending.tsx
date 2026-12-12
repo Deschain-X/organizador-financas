@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowDownRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CreditCard, Landmark, Layers, PenLine, Plus, Search, X } from 'lucide-react';
 import { CATEGORIES, NON_SPENDING, type Category, type Dashboard } from '../../shared/types';
 import { isSpending, monthOf } from '../../shared/analysis';
@@ -8,10 +8,12 @@ import { CATEGORY_META, CatIcon } from '../categories';
 import { axis, compact } from './Charts';
 import { Ic } from './Ic';
 import { Money } from './Money';
+import { PeriodToggle, type PeriodMode } from './PeriodToggle';
 
 const weekday = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 const monthName = (m: string) => { const t = new Date(`${m}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
 const daysIn = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo, 0).getDate(); };
+const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const prevMonth = (m: string) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 
 export function Spending({ data, reload }: { data: Dashboard; reload: () => Promise<void> }) {
@@ -22,6 +24,14 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
     return [...set].sort();
   }, [all, data.month]);
   const [month, setMonth] = useState(data.month);
+  const [mode, setMode] = useState<PeriodMode>('mes');
+  const [year, setYear] = useState(data.month.slice(0, 4));
+  const years = useMemo(() => [...new Set(months.map((m) => m.slice(0, 4)))], [months]);
+  const yearly = mode === 'ano';
+  const period = yearly ? year : month;
+  const prevPeriod = yearly ? String(Number(year) - 1) : prevMonth(month);
+  const unit = yearly ? 'ano' : 'mês';
+  const inP = (d: string, p: string) => d.startsWith(p);
   const [account, setAccount] = useState<string>('');
   const [cat, setCat] = useState<Category | ''>('');
   const [q, setQ] = useState('');
@@ -33,21 +43,35 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
   const scoped = all.filter((t) => !account || t.accountId === account);
   const sumBy = (m: string) => {
     const out = new Map<Category, number>();
-    for (const t of scoped) if (monthOf(t.date) === m && isSpending(t)) out.set(t.category, (out.get(t.category) ?? 0) - t.amount);
+    for (const t of scoped) if (inP(t.date, m) && isSpending(t)) out.set(t.category, (out.get(t.category) ?? 0) - t.amount);
     return out;
   };
-  const cur = sumBy(month);
-  const prev = sumBy(prevMonth(month));
+  const cur = sumBy(period);
+  const prev = sumBy(prevPeriod);
   const total = [...cur.values()].reduce((a, b) => a + b, 0);
   const prevTotal = [...prev.values()].reduce((a, b) => a + b, 0);
   const cats = [...cur.entries()].sort((a, b) => b[1] - a[1]);
-  const isCurrent = month === data.month;
-  const daysSoFar = isCurrent ? Number(new Date().toISOString().slice(8, 10)) : daysIn(month);
-  // No mês em andamento, compara com o mês anterior até o mesmo dia (comparação justa).
+  const today = new Date().toISOString().slice(0, 10);
+  const isCurrent = yearly ? year === data.month.slice(0, 4) : month === data.month;
+  const daysSoFar = month === data.month ? Number(today.slice(8, 10)) : daysIn(month);
+  // No período em andamento, compara com o anterior até o mesmo dia (comparação justa).
   const prevSameDay = scoped
-    .filter((t) => monthOf(t.date) === prevMonth(month) && isSpending(t) && Number(t.date.slice(8, 10)) <= daysSoFar)
+    .filter((t) => inP(t.date, prevPeriod) && isSpending(t) && (yearly ? t.date.slice(5) <= today.slice(5) : Number(t.date.slice(8, 10)) <= daysSoFar))
     .reduce((s, t) => s - t.amount, 0);
+  // No ano: média por mês com gasto (o primeiro ano pode começar no meio).
+  const monthsWithData = new Set(scoped.filter((t) => inP(t.date, year) && isSpending(t)).map((t) => monthOf(t.date))).size;
+  const sameDayLabel = yearly ? `${today.slice(8, 10)}/${today.slice(5, 7)}/${prevPeriod}` : `dia ${daysSoFar} de ${monthLabel(prevPeriod)}`;
+
+  // Ano: gasto de cada mês, este ano contra o anterior.
+  const byMonth = useMemo(() => MONTHS_SHORT.map((label, i) => {
+    const mm = String(i + 1).padStart(2, '0');
+    const sum = (y: string) => scoped.filter((t) => monthOf(t.date) === `${y}-${mm}` && isSpending(t) && (!cat || t.category === cat)).reduce((s, t) => s - t.amount, 0);
+    const future = `${year}-${mm}` > data.month;
+    return { label, month: `${year}-${mm}`, now: future ? null : Math.round(sum(year)), before: Math.round(sum(String(Number(year) - 1))) };
+  }), [scoped, year, cat, data.month]);
+
   const base = isCurrent ? prevSameDay : prevTotal;
+  const hasPrev = prevTotal > 0;
   const change = base > 0 ? ((total - base) / base) * 100 : null;
 
   // Gasto acumulado dia a dia: este mês contra o anterior (no mesmo filtro de conta e categoria).
@@ -71,7 +95,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
   }, [scoped, month, cat, daysSoFar]);
 
   const txs = scoped
-    .filter((t) => monthOf(t.date) === month && (!cat || t.category === cat) && (!q || t.description.toLowerCase().includes(q.toLowerCase())))
+    .filter((t) => inP(t.date, period) && (!cat || t.category === cat) && (!q || t.description.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => (a.date < b.date ? 1 : -1));
   const groups: [string, typeof txs][] = [];
   for (const t of txs.slice(0, limit)) {
@@ -95,15 +119,22 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
   };
 
   const mi = months.indexOf(month);
+  const yi = years.indexOf(year);
+  const navPrev = () => (yearly ? setYear(years[yi - 1]) : setMonth(months[mi - 1]));
+  const navNext = () => (yearly ? setYear(years[yi + 1]) : setMonth(months[mi + 1]));
+  const canPrev = yearly ? yi > 0 : mi > 0;
+  const canNext = yearly ? yi < years.length - 1 : mi < months.length - 1;
+  const switchMode = (m: PeriodMode) => { setMode(m); if (m === 'ano') setYear(month.slice(0, 4)); else if (!month.startsWith(year)) setMonth(months.filter((x) => x.startsWith(year)).pop() ?? month); };
   const catTotal = cat ? cur.get(cat) ?? 0 : total;
 
   return (
     <div className="stack">
       <div className="spend-bar">
+        <PeriodToggle value={mode} onChange={switchMode} />
         <div className="month-nav">
-          <button className="icon-btn" aria-label="Mês anterior" disabled={mi <= 0} onClick={() => setMonth(months[mi - 1])}><ChevronLeft size={18} /></button>
-          <span className="month-label"><CalendarDays size={15} />{monthName(month)}</span>
-          <button className="icon-btn" aria-label="Próximo mês" disabled={mi >= months.length - 1} onClick={() => setMonth(months[mi + 1])}><ChevronRight size={18} /></button>
+          <button className="icon-btn" aria-label={yearly ? 'Ano anterior' : 'Mês anterior'} disabled={!canPrev} onClick={navPrev}><ChevronLeft size={18} /></button>
+          <span className="month-label"><CalendarDays size={15} />{yearly ? year : monthName(month)}</span>
+          <button className="icon-btn" aria-label={yearly ? 'Próximo ano' : 'Próximo mês'} disabled={!canNext} onClick={navNext}><ChevronRight size={18} /></button>
         </div>
         <div className="chips">
           <button className="chip" aria-pressed={!account} onClick={() => setAccount('')}><Layers size={14} />Todas as contas</button>
@@ -118,32 +149,34 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
 
       <div className="grid">
         <div className="card tile hero">
-          <div className="label">{cat ? <CatIcon category={cat} size={32} /> : <Ic icon={Layers} />}{cat || 'Gasto no mês'}</div>
+          <div className="label">{cat ? <CatIcon category={cat} size={32} /> : <Ic icon={Layers} />}{cat || `Gasto no ${unit}`}</div>
           <div className="value"><Money value={catTotal} /></div>
           <div className="sub">
-            {cat ? `${pct(total > 0 ? (catTotal / total) * 100 : 0)} dos gastos do mês` : `${cats.length} categorias · ${brl(total / Math.max(1, daysSoFar))} por dia`}
+            {cat
+              ? `${pct(total > 0 ? (catTotal / total) * 100 : 0)} dos gastos do ${unit}${yearly ? ` · ${brl(catTotal / Math.max(1, monthsWithData))} por mês` : ''}`
+              : yearly ? `${cats.length} categorias · média de ${brl(total / Math.max(1, monthsWithData))} por mês` : `${cats.length} categorias · ${brl(total / Math.max(1, daysSoFar))} por dia`}
           </div>
         </div>
         <div className="card tile">
-          <div className="label"><Ic icon={change !== null && change > 0 ? ArrowUpRight : ArrowDownRight} tone="gold" />Contra o mês anterior</div>
+          <div className="label"><Ic icon={change !== null && change > 0 ? ArrowUpRight : ArrowDownRight} tone="gold" />Contra o {unit} anterior</div>
           <div className={`value ${change !== null && change > 0 ? 'neg' : 'pos'}`}>{change === null ? '—' : `${change > 0 ? '+' : ''}${pct(change)}`}</div>
-          <div className="sub">{isCurrent ? `${brl(base)} até o dia ${daysSoFar} de ${monthLabel(prevMonth(month))}` : `${monthLabel(prevMonth(month))}: ${brl(prevTotal)}`}</div>
+          <div className="sub">{!hasPrev ? `Sem dados de ${yearly ? prevPeriod : monthLabel(prevPeriod)} para comparar` : isCurrent ? `${brl(base)} até ${yearly ? '' : 'o '}${sameDayLabel}` : `${yearly ? prevPeriod : monthLabel(prevPeriod)}: ${brl(prevTotal)}`}</div>
         </div>
         <div className="card tile">
           <div className="label">{cats[0] ? <CatIcon category={cats[0][0]} /> : <Ic icon={Layers} />}Onde mais foi</div>
           <div className="value" style={{ fontSize: 22 }}>{cats[0]?.[0] ?? '—'}</div>
-          <div className="sub">{cats[0] ? `${brl(cats[0][1])} · ${pct((cats[0][1] / Math.max(1, total)) * 100)} do mês` : 'Sem gastos'}</div>
+          <div className="sub">{cats[0] ? `${brl(cats[0][1])} · ${pct((cats[0][1] / Math.max(1, total)) * 100)} do ${unit}` : 'Sem gastos'}</div>
         </div>
       </div>
 
       <div className="card">
         <h2><Ic icon={Layers} size="sm" />Por categoria <span className="muted" style={{ fontWeight: 500 }}>· toque para filtrar</span></h2>
         {cats.length === 0 ? (
-          <p className="muted">Sem gastos neste mês{account ? ' nesta conta' : ''}.</p>
+          <p className="muted">Sem gastos neste {unit}{account ? ' nesta conta' : ''}.</p>
         ) : (
           <div className="cat-grid">
             {cats.map(([c, v]) => {
-              const budget = budgets.get(c) ?? null;
+              const budget = yearly ? null : budgets.get(c) ?? null;
               const p = prev.get(c) ?? 0;
               const over = budget !== null && v > budget;
               const color = CATEGORY_META[c]?.color ?? '#64748b';
@@ -157,7 +190,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
                   <div className="amt">{brl(v)}</div>
                   <div className="meter"><i style={{ width: `${Math.min(100, budget ? (v / budget) * 100 : (v / cats[0][1]) * 100)}%` }} /></div>
                   <div className={`foot ${over ? 'neg' : ''}`}>
-                    {budget !== null ? `${over ? 'Passou de' : 'De'} ${brl(budget)} no orçamento` : p > 0 ? (Math.abs(v - p) < 1 ? 'Igual ao mês anterior' : `${v > p ? '▲' : '▼'} ${brl(Math.abs(v - p))} vs mês anterior`) : 'Novo neste mês'}
+                    {yearly && !hasPrev ? `${brl(v / Math.max(1, monthsWithData))} por mês, em média` : budget !== null ? `${over ? 'Passou de' : 'De'} ${brl(budget)} no orçamento` : p > 0 ? (Math.abs(v - p) < 1 ? `Igual ao ${unit} anterior` : `${v > p ? '▲' : '▼'} ${brl(Math.abs(v - p))} vs ${yearly ? prevPeriod : `${unit} anterior`}`) : `Novo neste ${unit}`}
                   </div>
                 </button>
               );
@@ -166,6 +199,45 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
         )}
       </div>
 
+      {yearly ? (
+      <div className="card">
+        <h2><Ic icon={ArrowUpRight} tone="gold" size="sm" />Mês a mês em {year}{cat && ` · ${cat}`} <span className="muted" style={{ fontWeight: 500 }}>· toque num mês para abrir</span></h2>
+        <div className="chart-head">
+          <span className="big">{brl(byMonth.reduce((s, r) => s + (r.now ?? 0), 0))}</span>
+          <span className="muted">no ano{cat ? ` em ${cat}` : ''}{hasPrev ? `, contra ${brl(byMonth.reduce((s, r) => s + r.before, 0))} em ${prevPeriod} inteiro` : ` · média de ${brl(byMonth.reduce((s, r) => s + (r.now ?? 0), 0) / Math.max(1, monthsWithData))} por mês`}</span>
+        </div>
+        <div style={{ height: 220 }}>
+          <ResponsiveContainer>
+            <BarChart data={byMonth} margin={{ top: 8, right: 12, bottom: 0, left: 0 }} barGap={2} barCategoryGap="22%"
+              onClick={(e) => { const i = (e as { activeTooltipIndex?: number | string } | null)?.activeTooltipIndex; const r = i === undefined || i === null ? null : byMonth[Number(i)]; if (r && r.now !== null) { setMonth(r.month); setMode('mes'); } }}>
+              <CartesianGrid vertical={false} stroke="var(--grid)" />
+              <XAxis dataKey="label" {...axis} />
+              <YAxis tickFormatter={compact} {...axis} width={62} tickCount={4} />
+              <Tooltip
+                cursor={{ fill: 'var(--grid)', opacity: 0.5 }}
+                content={({ active, payload }) => {
+                  if (!active || !payload?.length) return null;
+                  const r = payload[0].payload as (typeof byMonth)[number];
+                  return (
+                    <div className="chart-tip">
+                      <div className="k"><CalendarDays size={13} />{monthName(r.month)}</div>
+                      {r.now !== null && <div className="row"><i style={{ background: 'var(--series-1)' }} />{year} <b>{brl(r.now)}</b></div>}
+                      {hasPrev && <div className="row"><i style={{ background: 'var(--neutral)' }} />{prevPeriod} <b>{brl(r.before)}</b></div>}
+                    </div>
+                  );
+                }}
+              />
+              <Bar dataKey="before" fill="var(--neutral)" radius={[4, 4, 0, 0]} maxBarSize={14} animationDuration={700} />
+              <Bar dataKey="now" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={14} animationDuration={900} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        <div className="legend">
+          <span><i style={{ background: 'var(--series-1)' }} />{year}</span>
+          {hasPrev && <span><i style={{ background: 'var(--neutral)' }} />{prevPeriod}</span>}
+        </div>
+      </div>
+      ) : (
       <div className="card">
         <h2><Ic icon={ArrowUpRight} tone="gold" size="sm" />Ritmo do mês{cat && ` · ${cat}`}</h2>
         <div className="chart-head">
@@ -208,6 +280,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
           <span><i style={{ background: 'var(--neutral)' }} />{monthLabel(prevMonth(month))}</span>
         </div>
       </div>
+      )}
 
       <div className="card">
         <div className="tx-head">
@@ -253,7 +326,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
         {txs.length > limit && (
           <button className="btn" onClick={() => setLimit(limit + 100)}>Mostrar mais ({txs.length - limit} restantes)</button>
         )}
-        <p className="muted" style={{ marginBottom: 0 }}>{dateBr(txs[txs.length - 1]?.date ?? `${month}-01`).slice(0, 5)} a {dateBr(txs[0]?.date ?? `${month}-01`).slice(0, 5)} · {txs.length} movimentações</p>
+        <p className="muted" style={{ marginBottom: 0 }}>{dateBr(txs[txs.length - 1]?.date ?? `${month}-01`).slice(0, yearly ? 10 : 5)} a {dateBr(txs[0]?.date ?? `${month}-01`).slice(0, yearly ? 10 : 5)} · {txs.length} movimentações</p>
       </div>
 
       <details className="card add-tx">
