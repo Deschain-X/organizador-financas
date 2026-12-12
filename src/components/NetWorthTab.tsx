@@ -6,7 +6,7 @@ import { INCOME } from '../../shared/types';
 import { isSpending, monthOf, netWorthByBank } from '../../shared/analysis';
 import { INVESTMENT_INCOME, normalize } from '../../shared/categorize';
 import { curveValue } from '../../shared/history';
-import { curveDelta, useValuation, ValuationToggle } from './Valuation';
+import { useValuation, ValuationToggle } from './Valuation';
 import { brl, monthLabel, pct } from '../api';
 import { NetWorthMonthlyChart, axis, compact } from './Charts';
 import { Ic } from './Ic';
@@ -28,11 +28,12 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
   }, [data.netWorthMonthly, data.recentTransactions]);
 
   const [curve, setValuation] = useValuation();
-  const delta = useMemo(() => curveDelta(data), [data]);
+  const delta = data.valuation?.delta ?? 0;
   const banks = useMemo(() => {
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
-    return netWorthByBank(data.accounts, data.investments, data.liabilities, curve ? (i) => curveValue(i, today, data.rates) : undefined);
-  }, [data.accounts, data.investments, data.liabilities, data.rates, curve]);
+    // data.investments já vem na forma escolhida (a mercado ou na curva).
+    return netWorthByBank(data.accounts, data.investments, data.liabilities);
+  }, [data.accounts, data.investments, data.liabilities]);
   const bankTotal = banks.reduce((s, b) => s + b.net, 0);
   const bankMax = Math.max(1, ...banks.map((b) => Math.abs(b.net)));
 

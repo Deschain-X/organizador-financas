@@ -257,6 +257,9 @@ export interface Dashboard {
   cancelledSubs: Record<string, string>;
   /** Rendimento da carteira em 12 meses que não caiu em conta. */
   portfolioEarnings: { accrued: number; estimated: number; byClass: { assetClass: string; gain: number }[] };
+  portfolioEarningsCurve?: { accrued: number; estimated: number; byClass: { assetClass: string; gain: number }[] };
+  /** Preenchido no navegador: como a renda fixa está sendo avaliada e a diferença para a outra forma. */
+  valuation?: { curve: boolean; delta: number; market: Investment[] };
   /** CDI acumulado por dia útil [data, índice], do Banco Central. */
   cdiIndex: [string, number][];
   lastSync: { pluggy: string | null; quotes: string | null; error: string | null };

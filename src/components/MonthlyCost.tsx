@@ -8,6 +8,7 @@ import { api, brl, monthLabel, pct } from '../api';
 import { CatIcon } from '../categories';
 import { axis, compact } from './Charts';
 import { Ic } from './Ic';
+import { GlobalValuationToggle } from './Valuation';
 import { Money } from './Money';
 
 const shift = (m: string, n: number) => {
@@ -103,7 +104,10 @@ export function MonthlyCost({ data, reload }: { data: Dashboard; reload: () => P
       </div>
 
       <div className="card">
-        <h2><Ic icon={TrendingUp} tone="gold" size="sm" />Ganhos nos últimos 12 meses</h2>
+        <div className="card-head">
+          <h2><Ic icon={TrendingUp} tone="gold" size="sm" />Ganhos nos últimos 12 meses</h2>
+          <GlobalValuationToggle />
+        </div>
         <div className="chart-head">
           <span className="big">{brl(earn.all)}</span>
           <span className="muted">
@@ -115,7 +119,7 @@ export function MonthlyCost({ data, reload }: { data: Dashboard; reload: () => P
             <tr><td><Ic icon={Coins} size="sm" /> Salário (empresa)</td><td className="num">{brl(earn.salary)}</td><td className="num muted">{brl(earn.salary / 12)}/mês</td></tr>
             <tr><td><Ic icon={Coins} size="sm" /> Atendimentos</td><td className="num">{brl(earn.visits)}</td><td className="num muted">{brl(earn.visits / 12)}/mês</td></tr>
             <tr><td><Ic icon={TrendingUp} tone="gold" size="sm" /> Juros, cupons e dividendos pagos em conta</td><td className="num">{brl(earn.interest)}</td><td className="num muted">{brl(earn.interest / 12)}/mês</td></tr>
-            <tr><td><Ic icon={TrendingUp} tone="gold" size="sm" /> Rendimento acumulado da carteira (sem cair em conta)</td><td className="num">{brl(earn.accrued)}</td><td className="num muted">{brl(earn.accrued / 12)}/mês</td></tr>
+            <tr><td><Ic icon={TrendingUp} tone="gold" size="sm" /> Rendimento acumulado da carteira (sem cair em conta, {data.valuation?.curve ? 'na curva' : 'a mercado'})</td><td className="num">{brl(earn.accrued)}</td><td className="num muted">{brl(earn.accrued / 12)}/mês</td></tr>
             <tr><td><b>Total</b></td><td className="num"><b>{brl(earn.all)}</b></td><td className="num muted">{brl(earn.all / 12)}/mês</td></tr>
           </tbody>
         </table>

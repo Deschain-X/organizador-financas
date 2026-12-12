@@ -8,6 +8,7 @@ import { Money } from './Money';
 import { Briefcase, Building2, ChartPie, ChevronDown, FileText, Sparkles, Target, Scale } from 'lucide-react';
 import { Ic } from './Ic';
 import { AssetReport } from './AssetReport';
+import { GlobalValuationToggle, rateAtValue } from './Valuation';
 
 const pctSigned = (v: number) => `${v > 0 ? '+' : ''}${pct(v)}`;
 
@@ -18,15 +19,18 @@ export function Portfolio({ data }: { data: Dashboard }) {
   const withOrig = data.investments.filter((i) => i.amountOriginal && i.amountOriginal > 0);
   const origSum = withOrig.reduce((s, i) => s + i.amountOriginal!, 0);
   const balWithOrig = withOrig.reduce((s, i) => s + i.balance, 0);
+  const curveMode = !!data.valuation?.curve;
+  const marketOf = new Map((data.valuation?.market ?? data.investments).map((i) => [i.id, i]));
+  const mkt = (i: (typeof data.investments)[number]) => marketOf.get(i.id)?.balance ?? i.balance;
   const proj = new Map(data.investments.map((i) => [i.id, maturityProjection(i, today, data.rates)]));
   const fixedIncome = data.investments.filter((i) => i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto');
   const projected = fixedIncome.filter((i) => proj.get(i.id));
-  const fiToday = projected.reduce((s, i) => s + i.balance, 0);
+  const fiToday = projected.reduce((s, i) => s + mkt(i), 0);
   const fiGross = projected.reduce((s, i) => s + proj.get(i.id)!.gross, 0);
   const fiNet = projected.reduce((s, i) => s + proj.get(i.id)!.net, 0);
   // Bonds no exterior: em reais ao dólar de hoje, sem IR calculado.
   const bonds = data.investments.filter((i) => i.currency === 'USD' && proj.get(i.id));
-  const bondsToday = bonds.reduce((s, i) => s + i.balance, 0);
+  const bondsToday = bonds.reduce((s, i) => s + mkt(i), 0);
   const bondsGross = bonds.reduce((s, i) => s + proj.get(i.id)!.gross, 0);
   const bondsUsd = (v: number) => (bonds[0]?.fxRate ? usd(v / bonds[0].fxRate, 0) : '');
   const missing = fixedIncome.length - projected.length;
@@ -35,7 +39,11 @@ export function Portfolio({ data }: { data: Dashboard }) {
   const [openClass, setOpenClass] = useState<string | null>(null);
   const [classFilter, setClassFilter] = useState<string>('');
   const [report, setReport] = useState<string | null>(null);
-  const expectedRate = (i: (typeof data.investments)[number]) => projectedAnnualRate(i, data.rates) ?? fundProfile(i)?.expectedRate ?? i.twelveMonthRate ?? null;
+
+  const expectedRate = (i: (typeof data.investments)[number]) => {
+    const r = projectedAnnualRate(i, data.rates);
+    return r !== null ? rateAtValue(i, r, data) : fundProfile(i)?.expectedRate ?? i.twelveMonthRate ?? null;
+  };
   const weighted = (list: typeof data.investments) => {
     const known = list.filter((i) => expectedRate(i) !== null);
     const sum = known.reduce((s, i) => s + i.balance, 0);
@@ -65,15 +73,17 @@ export function Portfolio({ data }: { data: Dashboard }) {
     <div className="stack">
       <div className="card alloc">
         <div className="alloc-head">
-          <div>
+          <div style={{ flex: 1 }}>
             <h2 style={{ marginBottom: 4 }}><Ic icon={ChartPie} tone="gold" size="sm" />Sua carteira</h2>
             <div className="alloc-total"><Money value={total} /></div>
+            {Math.abs(data.valuation?.delta ?? 0) > 10 && <div className="muted">{curveMode ? `na curva; a mercado ${brl(total - data.valuation!.delta)}` : `a mercado; na curva ${brl(total + data.valuation!.delta)}`}</div>}
             <div className="muted">
               {carteiraRate !== null
-                ? <>Rende cerca de <b className="pos">{pct(carteiraRate)} ao ano</b> pelas taxas contratadas ({pct(knownShare)} da carteira com taxa conhecida)</>
+                ? <>Rende cerca de <b className="pos">{pct(carteiraRate)} ao ano</b> {curveMode ? 'pelas taxas contratadas' : 'pelo valor de mercado até o vencimento'} ({pct(knownShare)} da carteira com taxa conhecida)</>
                 : 'As taxas dos títulos aparecem quando o banco informa'}
             </div>
           </div>
+          <GlobalValuationToggle />
         </div>
         <AllocationStrip rows={rows} />
         <div className="classes">
@@ -126,14 +136,16 @@ export function Portfolio({ data }: { data: Dashboard }) {
                               {g ? `${pctSigned(g.totalPct)} desde a compra` : `${pct((i.balance / Math.max(1, r.value)) * 100)} da classe`}
                             </small>
                             {(() => {
-                              const c = curveValue(i, today, data.rates);
-                              return Math.abs(c - i.balance) > 10 ? <small className="muted">na curva {brl(c)}</small> : null;
+                              const mk = marketOf.get(i.id) ?? i;
+                              const c = curveValue(mk, today, data.rates);
+                              if (Math.abs(c - mk.balance) <= 10) return null;
+                              return <small className="muted">{curveMode ? `a mercado ${brl(mk.balance)}` : `na curva ${brl(c)}`}</small>;
                             })()}
                             <button className="report-btn" onClick={() => setReport(report === i.id ? null : i.id)} aria-expanded={report === i.id}>
                               <FileText size={13} strokeWidth={2} />{report === i.id ? 'Fechar relatório' : 'Relatório'}
                             </button>
                           </span>
-                          {report === i.id && <AssetReport i={i} all={data.investments} cdiIndex={data.cdiIndex ?? []} today={today} curve={curveValue(i, today, data.rates)} />}
+                          {report === i.id && <AssetReport i={marketOf.get(i.id) ?? i} all={data.valuation?.market ?? data.investments} cdiIndex={data.cdiIndex ?? []} today={today} curve={curveValue(marketOf.get(i.id) ?? i, today, data.rates)} />}
                         </div>
                       );
                     })}

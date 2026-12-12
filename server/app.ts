@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { allocation, categoryReport, monthTotals, netWorth, suggestions, addMonths, splitContribution } from '../shared/analysis';
 import { assetClassFromTicker, categorize } from '../shared/categorize';
-import { cardSummaries, netWorthByDay, netWorthByMonth, portfolioEarnings } from '../shared/history';
+import { cardSummaries, curveValue, netWorthByDay, netWorthByMonth, portfolioEarnings } from '../shared/history';
 import { ASSET_CLASSES, CATEGORIES, type Category, type Dashboard, type FixedExpense, type Investment, type Liability, type Account } from '../shared/types';
 import type { DB } from './db';
 import { parseStatement } from './importers';
@@ -72,6 +72,11 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
       });
     })(),
     portfolioEarnings: portfolioEarnings(investments, historyInput.withdrawn, today, { cdi: db.referenceRate(), ipca: db.ipcaProjection() }, historyInput.closes),
+    // O mesmo rendimento com a renda fixa avaliada na curva (taxa contratada), para o alternador "A mercado | Na curva".
+    portfolioEarningsCurve: (() => {
+      const r = { cdi: db.referenceRate(), ipca: db.ipcaProjection() };
+      return portfolioEarnings(investments.map((i) => ({ ...i, balance: curveValue(i, today, r) })), historyInput.withdrawn, today, r, historyInput.closes);
+    })(),
     netWorthDaily: netWorthByDay(historyInput),
     cards: cardSummaries(accounts, db.cardBills(), transactions, today),
     rates: { cdi: db.referenceRate(), ipca: db.ipcaProjection() },

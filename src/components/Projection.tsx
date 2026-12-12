@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { GlobalValuationToggle, rateAtValue } from './Valuation';
 import { Award, Briefcase, ChartArea, CircleCheck, Coins, Gauge, Gem, Lock, Medal, Repeat, Shield, Sparkles, Square, SquareCheck, Sun, Telescope, Trophy, Zap } from 'lucide-react';
 import { Ic, type Tone } from './Ic';
 import type { Dashboard } from '../../shared/types';
@@ -46,11 +47,16 @@ export function Projection({ data }: { data: Dashboard }) {
   const [monthly, setMonthly] = useState(suggestedMonthly || 1000);
   // Taxa média ponderada da carteira, pelas taxas contratadas (CDI e IPCA projetados) e pela rentabilidade de 12 meses dos fundos.
   const known = data.investments
-    .map((i) => ({ b: i.balance, r: projectedAnnualRate(i, data.rates) ?? i.twelveMonthRate ?? null }))
+    .map((i) => {
+      const p = projectedAnnualRate(i, data.rates);
+      return { b: i.balance, r: p !== null ? rateAtValue(i, p, data) : i.twelveMonthRate ?? null };
+    })
     .filter((x) => x.r !== null);
   const knownSum = known.reduce((s, x) => s + x.b, 0);
   const carteiraRate = knownSum > 0 ? Math.round((known.reduce((s, x) => s + x.b * x.r!, 0) / knownSum) * 2) / 2 : null;
   const [rate, setRate] = useState(carteiraRate ?? 11);
+  // Ao trocar entre a mercado e na curva, a taxa da carteira muda; o controle acompanha.
+  useEffect(() => { if (carteiraRate !== null) setRate(carteiraRate); }, [carteiraRate]);
   const [years, setYears] = useState(20);
   const [real, setReal] = useState(true);
   const maxMonthly = Math.max(100_000, Math.ceil((suggestedMonthly * 3) / 10_000) * 10_000, Math.ceil(monthly / 10_000) * 10_000);
@@ -111,7 +117,14 @@ export function Projection({ data }: { data: Dashboard }) {
       </div>
 
       <div className="card">
-        <h2><Ic icon={ChartArea} tone="navy" size="sm" />Para onde seu dinheiro vai</h2>
+        <div className="card-head">
+          <h2><Ic icon={ChartArea} tone="navy" size="sm" />Para onde seu dinheiro vai</h2>
+          <GlobalValuationToggle />
+        </div>
+        <p className="muted" style={{ marginTop: -4 }}>
+          Começa de {brl(start)} {data.valuation?.curve ? 'com a renda fixa na curva (taxa contratada)' : 'a mercado (o que você receberia vendendo hoje)'}
+          {carteiraRate !== null && `; a carteira rende ${pct(carteiraRate)} ao ano ${data.valuation?.curve ? 'pelas taxas contratadas' : 'pelo preço de mercado até o vencimento'}`}.
+        </p>
         <div className="proj-controls">
           <label>
             <span>

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useValuation, valuedView } from './components/Valuation';
 import type { Dashboard } from '../shared/types';
 import { api } from './api';
 import { Overview } from './components/Overview';
@@ -47,6 +48,8 @@ const ago = (iso: string | null) => {
 export function App() {
   const [tab, setTab] = useState<Tab>('overview');
   const [data, setData] = useState<Dashboard | null>(null);
+  const [curve] = useValuation();
+  const view = useMemo(() => (data ? valuedView(data, curve) : null), [data, curve]);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const navRef = useRef<HTMLElement>(null);
@@ -134,14 +137,14 @@ export function App() {
         <p className="muted" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><RefreshCw size={15} className="spin" /> Carregando…</p>
       ) : (
         <>
-          {tab === 'overview' && <Overview data={data} goTo={setTab} />}
+          {tab === 'overview' && <Overview data={view!} goTo={setTab} />}
           {tab === 'spending' && <Spending data={data} reload={reload} />}
-          {tab === 'cost' && <MonthlyCost data={data} reload={reload} />}
-          {tab === 'networth' && <NetWorthTab data={data} />}
+          {tab === 'cost' && <MonthlyCost data={view!} reload={reload} />}
+          {tab === 'networth' && <NetWorthTab data={view!} />}
           {tab === 'subs' && <Subscriptions data={data} reload={reload} />}
           {tab === 'cards' && <Cards data={data} />}
-          {tab === 'portfolio' && <Portfolio data={data} />}
-          {tab === 'projection' && <Projection data={data} />}
+          {tab === 'portfolio' && <Portfolio data={view!} />}
+          {tab === 'projection' && <Projection data={view!} />}
           {tab === 'suggestions' && <Suggestions data={data} />}
           {tab === 'settings' && <Settings data={data} reload={reload} />}
         </>
