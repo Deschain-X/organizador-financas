@@ -16,7 +16,7 @@ const KEYWORD_RULES: [RegExp, Category][] = [
   [/energia|\blight\b|enel|cemig|copel|ceee|\brge\b|equatorial|cpfl|sabesp|corsan|dmae|agua|vivo|claro|\btim\b|oi fibra|internet|net servicos|gas natural|comgas/, 'Contas da casa'],
   [/netflix|spotify|disney|hbo|max\.com|prime video|amazon prime|youtube premium|apple\.com|icloud|google one|deezer|globoplay|paramount|chatgpt|openai|claude|anthropic|microsoft|adobe/, 'Assinaturas'],
   // Esporte: academia, aulas de tênis (JIM.COM, semestre parcelado no cartão) e lojas de artigos esportivos.
-  [/smart ?fit|academia|gympass|wellhub|bluefit|jim\.com|\btenis\b|beach tennis|centauro|decathlon|crossfit|pilates|natacao|quadra|corrida|maratona|ticket ?sports|ativo\.com|esportes?\b|sports? club|\bprofit porto|minhas inscricoes|strava|garmin|asics|mizuno|olympikus/, 'Esporte'],
+  [/\b040 ?assess|smart ?fit|academia|gympass|wellhub|bluefit|jim\.com|\btenis\b|beach tennis|centauro|decathlon|crossfit|pilates|natacao|quadra|corrida|maratona|ticket ?sports|ativo\.com|esportes?\b|sports? club|\bprofit porto|minhas inscricoes|strava|garmin|asics|mizuno|olympikus/, 'Esporte'],
   [/ifood|rappi|ze delivery|restaurante|lanchonete|padaria|burger|mcdonald|pizza|\bbar\b|cafe|starbucks/, 'Restaurantes e delivery'],
   [/supermercado|mercado(?! ?(livre|pago))|zaffari|carrefour|assai|atacadao|pao de acucar|hortifruti|bourbon/, 'Mercado'],
   [/uber|99app|99 pop|99\*|cabify|posto|combustivel|shell|ipiranga|petrobras|estacionamento|sem parar|veloe|conectcar|pedagio|metro|trensurb/, 'Transporte'],

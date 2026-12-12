@@ -30,6 +30,7 @@ describe('assinaturas', () => {
     tx('gr1', '2026-11-10', 'Pagamento efetuado|GREMIO NAUTICO UNIAO', -499, 'Esporte'),
     tx('gr2', '2026-12-03', 'Pagamento efetuado|GREMIO NAUTICO UNIAO', -550.8, 'Esporte'),
     tx('gr4', '2026-12-10', 'Pagamento efetuado|GREMIO', -550.8, 'Esporte'),
+    tx('a1', '2026-10-05', 'Pix para 040 ASSESSORIA ESPORTIVA LTDA', -180, 'Esporte'), tx('a2', '2026-11-05', 'Pix para 040 ASSESSORIA ESPORTIVA LTDA', -180, 'Esporte'), tx('a3', '2026-12-05', 'Pix para 040 ASSESSORIA ESPORTIVA LTDA', -180, 'Esporte'),
     tx('cp', '2026-12-01', 'CLARO PARKING LTDA', -17),
     tx('gr3', '2026-12-10', 'GREMIO NAUTICO UNIAO', -278, 'Restaurantes e delivery'),
     tx('i1', '2026-05-24', 'IOF de "Datacamp Inc."', -14.71, 'Tarifas e juros'),
@@ -53,6 +54,7 @@ describe('assinaturas', () => {
     expect(subs.find((x) => x.key === 'google one')!.charges).toBe(13);
     expect(by('gremio')).toMatchObject({ period: 'mensal', amount: 550.8, charges: 3 });
     expect(by('parking')).toBeUndefined();
+    expect(subs.find((x) => x.key === '040 assessoria')).toMatchObject({ period: 'mensal', amount: 180 });
     expect(subs.some((x) => /iof|battle|steam/i.test(x.name))).toBe(false);
   });
   it('acha anuais e estima a renovação', () => {
