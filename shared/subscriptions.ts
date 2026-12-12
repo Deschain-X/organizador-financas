@@ -22,8 +22,12 @@ export interface Subscription {
   cancelled: boolean;
 }
 
-/** Serviços que costumam ser assinatura, mesmo com uma cobrança só. */
-const KNOWN = /netflix|spotify|deezer|youtube|paramount|disney|\bmax\b|hbo|globoplay|prime video|amazon prime|apple\.com|icloud|google one|crunchyroll|audible|headspace|waking|calm\b|1password|canva|claude|anthropic|openai|chatgpt|coursera|datacamp|gamma|patreon|psychwire|chess|toki|deepstash|yazio|bumble|tinder|inner circle|duolingo|notion|dropbox|microsoft|adobe|kindle|academia|smart ?fit|bluefit|wellhub|gympass|profit porto|contabilizei|vivo|claro|\btim\b|\bnet\b|starlink|mega\b|steam/;
+/** Serviços cobrados todo mês. */
+const MONTHLY_KNOWN = /spotify|deezer|netflix|youtube|paramount|disney|\bmax\b|hbo|globoplay|prime video|apple|icloud|google one|audible|claude|anthropic|openai|chatgpt|patreon|bumble|tinder|coursera|gamma|vivo|claro|\btim\b|starlink|academia|smart ?fit|bluefit|wellhub|gympass|profit porto|contabilizei|gremio nautic/;
+/** Serviços que costumam ser cobrados uma vez por ano. */
+const ANNUAL_KNOWN = /headspace|crunchyroll|waking|1password|canva|chess|toki|yazio|deepstash|datacamp|calm\b|duolingo|notion|adobe|microsoft|dropbox|inner circle|amazon prime|kindle/;
+/** Nunca são assinatura (consumo, tarifas). */
+const NEVER: ReadonlySet<Category> = new Set<Category>(['Restaurantes e delivery', 'Mercado', 'Tarifas e juros', 'Impostos', 'Faxina', 'Consultório']);
 
 const addMonths = (date: string, n: number) => {
   const d = new Date(`${date}T12:00:00Z`);
@@ -33,27 +37,37 @@ const addMonths = (date: string, n: number) => {
 const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
 /** Nome do comerciante sem números, parcelas e prefixos de meio de pagamento. */
+const NOISE = new Set(['google', 'dl', 'ebn', 'pg', 'pag', 'mp', 'ec', 'iz', 'ebanx', 'paypal', 'pagamento', 'efetuado', 'compra', 'inc', 'ltda', 'limited', 'com', 'br', 'membership', 'sub', 'm']);
+
+/** Nome do comerciante sem números, parcelas e prefixos de meio de pagamento ("Dl*Google Waking" → "waking"). */
 export function merchantKey(description: string): string {
-  return normalize(description)
+  const words = normalize(description)
     .replace(/\(parcela[^)]*\)/g, '')
-    .replace(/^(dl\*|google\s*\*|pg \*|pag\*|ebanx\*|paypal \*|mp\*|ec \*|iz \*)\s*/g, '')
-    .replace(/[*]/g, ' ')
+    .replace(/[^a-z0-9 ]/g, ' ')
     .replace(/\d+/g, ' ')
-    .replace(/[^a-z ]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .split(' ')
-    .slice(0, 3)
-    .join(' ');
+    .split(/\s+/)
+    .filter((w) => w.length > 1 && !NOISE.has(w));
+  if (words[0] === 'one') return 'google one';
+  if (!words.length) return '';
+  // Marca conhecida: basta o primeiro nome ("audible audiob" e "audible audio" são o mesmo).
+  if (MONTHLY_KNOWN.test(words[0]) || ANNUAL_KNOWN.test(words[0])) return words[0];
+  return words.slice(0, 2).join(' ');
 }
 
+/** Nome mais frequente do grupo ("Google One" ganha de "Google Google*One 01m"). */
+const commonName = (list: Transaction[]) => {
+  const count = new Map<string, number>();
+  for (const t of list) count.set(title(t.description), (count.get(title(t.description)) ?? 0) + 1);
+  return [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+};
 const title = (s: string) => s.replace(/\(parcela[^)]*\)/g, '').replace(/\s+/g, ' ').trim();
 
 export function detectSubscriptions(transactions: Transaction[], today: string, cancelled: Record<string, string> = {}): Subscription[] {
   const groups = new Map<string, Transaction[]>();
   for (const t of transactions) {
-    if (t.amount >= 0 || !isSpending(t) || t.id.startsWith('fixed:') || t.date > today) continue;
-    if (/\(parcela|^pix |^transferencia|^ted |^doc /.test(normalize(t.description))) continue;
+    if (t.amount >= 0 || !isSpending(t) || NEVER.has(t.category) || t.id.startsWith('fixed:') || t.date > today) continue;
+    const desc = normalize(t.description);
+    if (/\(parcela|\biof\b|^pix |^transferencia|^ted |^doc /.test(desc)) continue;
     const key = merchantKey(t.description);
     if (key.length < 3) continue;
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(t);
@@ -63,9 +77,9 @@ export function detectSubscriptions(transactions: Transaction[], today: string, 
   for (const [key, list] of groups) {
     list.sort((a, b) => a.date.localeCompare(b.date));
     const last = list.at(-1)!;
-    const known = KNOWN.test(key) || KNOWN.test(normalize(last.description));
-    // Sem ser serviço conhecido, só conta o que o banco ou você classificou como assinatura.
-    if (!known && last.category !== 'Assinaturas') continue;
+    const text = `${key} ${normalize(last.description)}`;
+    const monthlyKnown = MONTHLY_KNOWN.test(text);
+    const annualKnown = ANNUAL_KNOWN.test(text);
     const months = [...new Set(list.map((t) => t.date.slice(0, 7)))];
     const recent = list.filter((t) => t.date >= yearAgo);
     const amounts = recent.map((t) => -t.amount);
@@ -74,10 +88,9 @@ export function detectSubscriptions(transactions: Transaction[], today: string, 
     const gaps = list.slice(1).map((t, i) => days(list[i].date, t.date));
     const monthlyGaps = gaps.length > 0 && gaps.filter((g) => g >= 20 && g <= 40).length >= gaps.length * 0.6;
     let period: Subscription['period'] | null = null;
-    if (months.length >= 3 && (monthlyGaps || known) && (steady || known)) period = 'mensal';
-    else if (known && months.length === 2 && monthlyGaps) period = 'mensal';
-    else if (known && months.length === 1) period = days(last.date, today) <= 40 && /spotify|netflix|paramount|disney|max|globoplay|youtube|audible|google one|vivo|claro|academia|smart ?fit|profit|contabilizei|claude|anthropic|openai|chatgpt/.test(key) ? 'mensal' : 'anual';
-    else if (known && months.length >= 2 && gaps.every((g) => g >= 300)) period = 'anual';
+    if (monthlyKnown && days(last.date, today) <= 45) period = 'mensal';
+    else if (months.length >= 3 && monthlyGaps && steady && last.category === 'Assinaturas') period = 'mensal';
+    else if (annualKnown && gaps.every((g) => g >= 300)) period = 'anual';
     if (!period) continue;
     const age = days(last.date, today);
     const active = period === 'mensal' ? age <= 45 : age <= 380;
@@ -86,7 +99,7 @@ export function detectSubscriptions(transactions: Transaction[], today: string, 
     const cancelDate = cancelled[key];
     out.push({
       key,
-      name: title(last.description),
+      name: commonName(list),
       category: last.category,
       accountId: last.accountId,
       period,

@@ -25,6 +25,14 @@ describe('assinaturas', () => {
     tx('p', '2026-12-06', 'Paramount+', -44.9),
     tx('ad', '2026-12-11', 'Adaptaorg (parcela 7/12)', -99, 'Educação'),
     tx('px', '2026-12-01', 'Pix para Mariluci', -900, 'Faxina'),
+    tx('c1', '2026-10-25', 'Anthropic* Claude Sub', -113.85), tx('c2', '2026-10-27', 'Anthropic* Claude Sub', -1034.03), tx('c3', '2026-11-27', 'Anthropic* Claude Sub', -1138.5),
+    tx('g2', '2026-11-12', 'Google Google*One 01m', -96.99),
+    tx('gr1', '2026-11-10', 'Pagamento efetuado|GREMIO NAUTICO UNIAO', -499, 'Esporte'),
+    tx('gr2', '2026-12-03', 'Pagamento efetuado|GREMIO NAUTICO UNIAO', -550.8, 'Esporte'),
+    tx('gr3', '2026-12-10', 'GREMIO NAUTICO UNIAO', -278, 'Restaurantes e delivery'),
+    tx('i1', '2026-05-24', 'IOF de "Datacamp Inc."', -14.71, 'Tarifas e juros'),
+    tx('bn', '2026-05-11', 'EBN *BATTLE NET', -174.9, 'Outros gastos'),
+    tx('st', '2026-03-07', 'Steamgames.Com', -77.71, 'Lazer'),
   ];
   const subs = detectSubscriptions(all, today);
   const by = (k: string) => subs.find((s) => s.name.toLowerCase().includes(k));
@@ -38,6 +46,11 @@ describe('assinaturas', () => {
     expect(by('bistek')).toBeUndefined();
     expect(by('adapta')).toBeUndefined();
     expect(by('mariluci')).toBeUndefined();
+    expect(by('claude')).toMatchObject({ period: 'mensal', amount: 1138.5 });
+    expect(subs.filter((x) => x.key === 'google one')).toHaveLength(1);
+    expect(subs.find((x) => x.key === 'google one')!.charges).toBe(13);
+    expect(by('gremio')).toMatchObject({ period: 'mensal', amount: 550.8 });
+    expect(subs.some((x) => /iof|battle|steam/i.test(x.name))).toBe(false);
   });
   it('acha anuais e estima a renovação', () => {
     expect(by('headspace')).toMatchObject({ period: 'anual', nextCharge: '2027-11-24' });

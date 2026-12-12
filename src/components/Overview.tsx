@@ -89,7 +89,8 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
                   const diff = prev ? r.netWorth - prev.netWorth : null;
                   return (
                     <tr key={r.month}>
-                      <td>{monthLabel(r.month)}{idx === all.length - 1 && <span className="muted"> (até hoje)</span>}</td>
+                      <td>{monthLabel(r.month)}{idx === all.length - 1 && <span className="muted"> (até hoje)</span>}
+                        <div className="muted small">{r.source === 'registrado' ? 'saldo real' : 'estimado'}</div></td>
                       <td className="num hide-sm">{brl(r.cash)}</td>
                       <td className="num">{brl(r.invested)}</td>
                       <td className="num hide-sm">{brl(r.liabilities)}</td>
@@ -119,8 +120,10 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
             </table>
           </div>
           <p className="muted">
-            Estimativa: o app parte dos saldos de hoje e desfaz os lançamentos de cada mês. Títulos são estimados entre o valor aplicado e o valor
-            atual (ou do resgate); fundos, pela rentabilidade dos últimos 12 meses. Imóvel e financiamento entram pelo valor atual.
+            "Saldo real" é o patrimônio que o app gravou de verdade no último dia do mês: ele grava a soma dos saldos todo dia, então daqui
+            para frente todos os meses ficam exatos. Os meses anteriores à instalação são estimados: o app parte dos saldos de hoje e desfaz os
+            lançamentos de cada mês (conta corrente exata); títulos ficam entre o valor aplicado e o atual; fundos e exterior sem histórico
+            ficam com o valor de hoje.
           </p>
         </div>
       )}

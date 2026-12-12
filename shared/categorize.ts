@@ -34,7 +34,7 @@ const KEYWORD_RULES: [RegExp, Category][] = [
 
 // Juros, cupons e rendimentos pagos por títulos e fundos são renda (o principal continua aplicado).
 // Amortização, resgate e vencimento devolvem o próprio dinheiro aplicado: continuam como Investimentos.
-const INVESTMENT_INCOME = /pgto juros|pagamento de juros|juros (de )?(deb|cri|cra)|cupom|rendimento|dividend|\bjcp\b|juros sobre capital/;
+export const INVESTMENT_INCOME = /pgto juros|pagamento de juros|juros (de )?(deb|cri|cra)|cupom|rendimento|dividend|\bjcp\b|juros sobre capital/;
 
 // Categorias do Pluggy (em inglês) para as nossas.
 const PLUGGY_RULES: [RegExp, Category][] = [

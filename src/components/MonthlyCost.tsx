@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { CalendarClock, ChartColumn, Layers, Pin, Plus, Receipt, Trash2 } from 'lucide-react';
+import { CalendarClock, ChartColumn, Coins, Layers, Pin, Plus, Receipt, Trash2, TrendingUp } from 'lucide-react';
+import { INVESTMENT_INCOME, normalize } from '../../shared/categorize';
 import { CATEGORIES, NON_SPENDING, type Category, type Dashboard, type FixedExpense } from '../../shared/types';
 import { isSpending, monthOf } from '../../shared/analysis';
 import { api, brl, monthLabel, pct } from '../api';
@@ -43,6 +44,18 @@ export function MonthlyCost({ data, reload }: { data: Dashboard; reload: () => P
     for (const t of spend) map.set(t.category, (map.get(t.category) ?? 0) - t.amount);
     return [...map.entries()].map(([category, v]) => ({ category, avg: v / n, share: total ? v / total : 0 })).filter((r) => Math.abs(r.avg) >= 1).sort((a, b) => b.avg - a.avg);
   }, [spend, n, total]);
+
+  const earn = useMemo(() => {
+    const inP = data.recentTransactions.filter((t) => t.amount > 0 && monthOf(t.date) >= first && monthOf(t.date) < data.month);
+    const sum = (f: (t: (typeof inP)[number]) => boolean) => inP.filter(f).reduce((s, t) => s + t.amount, 0);
+    const interest = sum((t) => t.category === 'Salário e renda' && INVESTMENT_INCOME.test(normalize(t.description)));
+    const salary = sum((t) => t.category === 'Salário e renda') - interest;
+    const visits = sum((t) => t.category === 'Atendimentos');
+    const accrued = data.portfolioEarnings?.accrued ?? 0;
+    const work = salary + visits;
+    const all = work + interest + accrued;
+    return { salary, visits, interest, accrued, work, all, rate: all > 0 ? (all - total) / all : null };
+  }, [data.recentTransactions, data.portfolioEarnings, first, data.month, total]);
 
   const [busy, setBusy] = useState(false);
   const save = async (list: FixedExpense[]) => {
@@ -87,6 +100,29 @@ export function MonthlyCost({ data, reload }: { data: Dashboard; reload: () => P
           <div className="value"><Money value={total} /></div>
           <div className="sub">Maior mês {brl(sorted.at(-1)?.total ?? 0)} · menor {brl(sorted[0]?.total ?? 0)}</div>
         </div>
+      </div>
+
+      <div className="card">
+        <h2><Ic icon={TrendingUp} tone="gold" size="sm" />Ganhos nos últimos 12 meses</h2>
+        <div className="chart-head">
+          <span className="big">{brl(earn.all)}</span>
+          <span className="muted">
+            ganhos totais, contra {brl(total)} de custo{earn.rate !== null && ` · sobrou ${pct(earn.rate * 100)}`}
+          </span>
+        </div>
+        <table>
+          <tbody>
+            <tr><td><Ic icon={Coins} size="sm" /> Salário (empresa)</td><td className="num">{brl(earn.salary)}</td><td className="num muted">{brl(earn.salary / 12)}/mês</td></tr>
+            <tr><td><Ic icon={Coins} size="sm" /> Atendimentos</td><td className="num">{brl(earn.visits)}</td><td className="num muted">{brl(earn.visits / 12)}/mês</td></tr>
+            <tr><td><Ic icon={TrendingUp} tone="gold" size="sm" /> Juros, cupons e dividendos pagos em conta</td><td className="num">{brl(earn.interest)}</td><td className="num muted">{brl(earn.interest / 12)}/mês</td></tr>
+            <tr><td><Ic icon={TrendingUp} tone="gold" size="sm" /> Rendimento acumulado da carteira (sem cair em conta)</td><td className="num">{brl(earn.accrued)}</td><td className="num muted">{brl(earn.accrued / 12)}/mês</td></tr>
+            <tr><td><b>Total</b></td><td className="num"><b>{brl(earn.all)}</b></td><td className="num muted">{brl(earn.all / 12)}/mês</td></tr>
+          </tbody>
+        </table>
+        <p className="muted">
+          Só do trabalho sobraram {brl(earn.work - total)} ({earn.work > 0 ? pct(((earn.work - total) / earn.work) * 100) : '—'}).
+          {data.portfolioEarnings?.estimated ? ` ${brl(data.portfolioEarnings.estimated)} do rendimento acumulado é estimativa pela taxa (fundos e exterior sem histórico).` : ''}
+        </p>
       </div>
 
       <div className="card">

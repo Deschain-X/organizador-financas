@@ -169,6 +169,8 @@ export interface Snapshot {
 
 export interface NetWorthMonth {
   month: string;
+  /** registrado = saldo real gravado no fim do mês; estimado = reconstruído a partir de hoje. */
+  source?: 'registrado' | 'estimado';
   cash: number;
   invested: number;
   property: number;
@@ -248,5 +250,7 @@ export interface Dashboard {
   fixedExpenses: FixedExpense[];
   /** Assinaturas marcadas como canceladas: chave do comerciante → data em que marcou. */
   cancelledSubs: Record<string, string>;
+  /** Rendimento da carteira em 12 meses que não caiu em conta. */
+  portfolioEarnings: { accrued: number; estimated: number; byClass: { assetClass: string; gain: number }[] };
   lastSync: { pluggy: string | null; quotes: string | null; error: string | null };
 }

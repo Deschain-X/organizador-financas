@@ -16,7 +16,7 @@ import { Logo } from './components/Logo';
 const TABS = [
   ['overview', 'Visão geral', House],
   ['spending', 'Gastos', ShoppingCart],
-  ['cost', 'Custo mensal', Receipt],
+  ['cost', 'Custo e ganhos', Receipt],
   ['subs', 'Assinaturas', Repeat],
   ['cards', 'Cartões', CreditCard],
   ['portfolio', 'Carteira', ChartPie],

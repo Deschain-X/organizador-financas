@@ -5,7 +5,15 @@ import { allItemIds, pluggyFromEnv, syncPluggy } from './pluggy';
 import { marketOpen, refreshMonthlyCloses, refreshQuotes } from './quotes';
 
 const db = openDb();
-const status: SyncStatus = { pluggy: null, quotes: null, error: null };
+// Guarda a hora da última atualização no banco, para não aparecer "nunca" depois de reiniciar.
+const saved = db.getSetting<Partial<SyncStatus>>('syncStatus', {});
+const status: SyncStatus = new Proxy({ pluggy: saved.pluggy ?? null, quotes: saved.quotes ?? null, error: null } as SyncStatus, {
+  set(target, key, value) {
+    (target as unknown as Record<string | symbol, unknown>)[key] = value;
+    db.setSetting('syncStatus', { pluggy: target.pluggy, quotes: target.quotes });
+    return true;
+  },
+});
 const pluggy = pluggyFromEnv();
 
 async function syncBanks() {

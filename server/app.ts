@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { allocation, categoryReport, monthTotals, netWorth, suggestions, addMonths, splitContribution } from '../shared/analysis';
 import { assetClassFromTicker, categorize } from '../shared/categorize';
-import { cardSummaries, netWorthByDay, netWorthByMonth } from '../shared/history';
+import { cardSummaries, netWorthByDay, netWorthByMonth, portfolioEarnings } from '../shared/history';
 import { ASSET_CLASSES, CATEGORIES, type Category, type Dashboard, type FixedExpense, type Investment, type Liability, type Account } from '../shared/types';
 import type { DB } from './db';
 import { parseStatement } from './importers';
@@ -28,6 +28,7 @@ export interface AppDeps {
   quote?: (code: string, currency?: 'BRL' | 'USD') => Promise<number | null>;
 }
 
+const monthEndOf = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
 const todayBr = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 export function recordSnapshot(db: DB, date = todayBr()) {
@@ -59,7 +60,18 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     month,
     netWorth: netWorth(accounts, investments, liabilities),
     history: db.snapshots(),
-    netWorthMonthly: netWorthByMonth(historyInput),
+    netWorthMonthly: (() => {
+      // Mês com saldo real gravado no último dia (ou hoje, no mês atual) usa o valor gravado, não a estimativa.
+      const snaps = new Map(db.snapshots().map((x) => [x.date, x]));
+      return netWorthByMonth(historyInput).map((r) => {
+        const end = r.month === month ? today : monthEndOf(r.month);
+        const snap = snaps.get(end);
+        return snap
+          ? { ...r, assets: snap.assets, liabilities: snap.liabilities, netWorth: snap.netWorth, source: 'registrado' as const }
+          : { ...r, source: 'estimado' as const };
+      });
+    })(),
+    portfolioEarnings: portfolioEarnings(investments, historyInput.withdrawn, today, { cdi: db.referenceRate(), ipca: db.ipcaProjection() }, historyInput.closes),
     netWorthDaily: netWorthByDay(historyInput),
     cards: cardSummaries(accounts, db.cardBills(), transactions, today),
     rates: { cdi: db.referenceRate(), ipca: db.ipcaProjection() },

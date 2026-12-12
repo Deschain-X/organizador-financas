@@ -333,3 +333,49 @@ export function assetProjection(investments: Investment[], r: RateAssumptions, y
     })
     .sort((a, b) => b.balance - a.balance);
 }
+
+export interface PortfolioEarnings {
+  /** Quanto a carteira rendeu em 12 meses sem cair em conta (valorização e juros acumulados), em R$. */
+  accrued: number;
+  byClass: { assetClass: string; gain: number }[];
+  /** Parte estimada pela taxa (fundos e exterior sem histórico). */
+  estimated: number;
+}
+
+/**
+ * Rendimento acumulado da carteira nos últimos 12 meses: valor de hoje (ou do resgate) menos o valor há 12 meses
+ * (ou o valor aplicado, se comprou depois). Sem histórico, estima pela taxa do fundo, contratada ou de 12 meses.
+ */
+export function portfolioEarnings(
+  investments: Investment[], withdrawn: Investment[], today: string, r: RateAssumptions, closes: Record<string, Record<string, number>> = {},
+): PortfolioEarnings {
+  const start = new Date(Date.parse(`${today}T12:00:00Z`) - 365 * 86_400_000).toISOString().slice(0, 10);
+  const by = new Map<string, number>();
+  let accrued = 0;
+  let estimated = 0;
+  for (const i of [...investments, ...withdrawn]) {
+    const isOut = i.status === 'withdrawn';
+    if (isOut && (!i.withdrawnDate || i.withdrawnDate < start)) continue;
+    const end = isOut ? i.withdrawnAmount ?? 0 : i.balance;
+    if (end <= 0) continue;
+    const boughtInPeriod = !!i.purchaseDate && i.purchaseDate > start;
+    let gain: number | null = null;
+    if (boughtInPeriod && i.amountOriginal) gain = end - i.amountOriginal;
+    else if (i.purchaseDate || i.twelveMonthRate != null || (i.code && closes[i.code])) {
+      const before = investmentValueAt(i, start, today, i.code ? closes[i.code] : undefined);
+      if (before > 0 && before !== end) gain = end - before;
+    }
+    if (gain === null && !isOut) {
+      const rate = projectedAnnualRate(i, r) ?? fundProfile(i)?.expectedRate ?? i.twelveMonthRate ?? null;
+      if (rate !== null) {
+        const years = i.purchaseDate && i.purchaseDate > start ? (Date.parse(today) - Date.parse(i.purchaseDate)) / (365 * 86_400_000) : 1;
+        gain = end - end / (1 + rate / 100) ** years;
+        estimated += gain;
+      }
+    }
+    if (gain === null) continue;
+    accrued += gain;
+    by.set(i.assetClass, (by.get(i.assetClass) ?? 0) + gain);
+  }
+  return { accrued, estimated, byClass: [...by.entries()].map(([assetClass, gain]) => ({ assetClass, gain })).sort((a, b) => b.gain - a.gain) };
+}
