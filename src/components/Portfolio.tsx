@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { Dashboard } from '../../shared/types';
 import { investmentGain, rateLabel } from '../../shared/history';
 import { api, brl, dateBr, pct } from '../api';
-import { AllocationDonut, CLASS_COLORS } from './Charts';
+import { AllocationStrip, classColor } from './Charts';
 import { Money } from './Money';
 import { Briefcase, Building2, ChartPie, Sparkles, Target } from 'lucide-react';
 import { Ic } from './Ic';
@@ -39,14 +39,15 @@ export function Portfolio({ data }: { data: Dashboard }) {
     <div className="stack">
       <div className="card">
         <h2><Ic icon={ChartPie} tone="gold" size="sm" />Alocação da carteira · <Money value={total} /></h2>
-        <div className="donut-wrap">
-        <AllocationDonut rows={rows} total={total} />
+        <AllocationStrip rows={rows} />
         <div className="barlist">
-          {rows.map((r) => (
+          {rows.map((r) => {
+            const color = classColor(rows.filter((x) => x.value > 0).indexOf(r));
+            return (
             <div className="barrow" key={r.assetClass}>
-              <span><i className="dotc" style={{ background: CLASS_COLORS[rows.filter((x) => x.value > 0).indexOf(r) % CLASS_COLORS.length] ?? 'var(--neutral)' }} />{r.assetClass}</span>
+              <span><i className="dotc" style={{ background: color }} />{r.assetClass}</span>
               <div className="bartrack">
-                <div className="barfill" style={{ width: `${(r.pct / max) * 100}%` }} />
+                <div className="barfill" style={{ width: `${(r.pct / max) * 100}%`, background: color }} />
                 {r.targetPct !== null && <div className="barmark" style={{ left: `${(r.targetPct / max) * 100}%` }} />}
               </div>
               <span style={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -54,11 +55,11 @@ export function Portfolio({ data }: { data: Dashboard }) {
                 {r.targetPct !== null && <span className="muted"> / meta {pct(r.targetPct)}</span>}
               </span>
             </div>
-          ))}
-        </div>
+            );
+          })}
         </div>
         <div className="legend">
-          <span><i style={{ background: 'var(--series-1)' }} />Atual</span>
+          <span><i style={{ background: 'var(--neutral)' }} />Barra: quanto você tem hoje</span>
           {hasTargets && <span><i className="tick" style={{ background: 'var(--text-primary)' }} />Meta</span>}
         </div>
         {!hasTargets && <p className="muted">Defina a alocação-alvo em Contas e ajustes para ver o que comprar a cada aporte.</p>}

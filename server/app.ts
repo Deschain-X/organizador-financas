@@ -69,7 +69,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     accounts,
     investments,
     liabilities,
-    recentTransactions: transactions.slice(0, 300),
+    recentTransactions: transactions.slice(0, 3000),
     lastSync: status,
   };
 }

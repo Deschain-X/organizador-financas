@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Dashboard } from '../shared/types';
 import { api } from './api';
 import { Overview } from './components/Overview';
@@ -22,6 +22,13 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
+const greeting = () => {
+  const now = new Date();
+  const h = now.getHours();
+  const hello = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  return `${hello} · ${now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}`;
+};
+
 const ago = (iso: string | null) => {
   if (!iso) return 'nunca';
   const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -36,6 +43,19 @@ export function App() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
+  const [ind, setInd] = useState<CSSProperties>({ opacity: 0 });
+
+  // Posiciona o destaque da aba ativa, que desliza de uma aba para outra.
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = navRef.current?.querySelector<HTMLElement>(`[data-tab="${tab}"]`);
+      if (el) setInd({ width: el.offsetWidth, transform: `translateX(${el.offsetLeft}px)`, opacity: 1 });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [tab, data?.suggestions.length]);
 
   const reload = useCallback(async () => {
     try {
@@ -71,29 +91,32 @@ export function App() {
         <div className="brand">
           <span className="logo" aria-hidden><Logo /></span>
           <div>
+            <div className="tagline">{greeting()}</div>
             <h1>Organizador de finanças</h1>
-            <div className="tagline">Seu dinheiro, seus planos, tudo num lugar só</div>
           </div>
         </div>
         <div className="sync">
-          {data && (
-            <span>
-              <span className="dot" />
-              Bancos: {ago(data.lastSync.pluggy)} · Cotações: {ago(data.lastSync.quotes)}
+          <button className="sync-btn" onClick={syncNow} disabled={syncing}>
+            <span className="sync-ico"><RefreshCw size={16} strokeWidth={2} className={syncing ? 'spin' : ''} /></span>
+            <span className="sync-txt">
+              <b>{syncing ? 'Atualizando…' : 'Atualizar agora'}</b>
+              {data && (
+                <small>
+                  <span className={`dot ${data.lastSync.error ? 'warn' : ''}`} />
+                  Bancos {ago(data.lastSync.pluggy)} · Cotações {ago(data.lastSync.quotes)}
+                </small>
+              )}
             </span>
-          )}
-          <button className="btn" onClick={syncNow} disabled={syncing}>
-            <RefreshCw size={15} strokeWidth={2} className={syncing ? 'spin' : ''} />
-            {syncing ? 'Atualizando…' : 'Atualizar agora'}
           </button>
         </div>
       </header>
       {data?.lastSync.error && <p className="error">Última atualização falhou: {data.lastSync.error}</p>}
       {error && <p className="error">{error}</p>}
 
-      <nav className="tabs" role="tablist">
+      <nav className="tabs" role="tablist" ref={navRef}>
+        <span className="tab-ind" style={ind} aria-hidden />
         {TABS.map(([id, label, Icon]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+          <button key={id} role="tab" aria-selected={tab === id} data-tab={id} onClick={() => setTab(id)}>
             <span className="ico" aria-hidden><Icon size={16} strokeWidth={1.9} /></span>
             {label}
             {id === 'suggestions' && data && data.suggestions.length > 0 && <span className="count">{data.suggestions.length}</span>}

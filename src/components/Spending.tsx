@@ -1,76 +1,264 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { CATEGORIES, NON_SPENDING, type Dashboard } from '../../shared/types';
-import { api, brl, dateBr, monthLabel } from '../api';
-import { PenLine, Receipt, ShoppingCart } from 'lucide-react';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ArrowDownRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CreditCard, Landmark, Layers, PenLine, Plus, Search, X } from 'lucide-react';
+import { CATEGORIES, NON_SPENDING, type Category, type Dashboard } from '../../shared/types';
+import { isSpending, monthOf } from '../../shared/analysis';
+import { api, brl, dateBr, monthLabel, pct } from '../api';
+import { CATEGORY_META, CatIcon } from '../categories';
+import { axis, compact } from './Charts';
 import { Ic } from './Ic';
+import { Money } from './Money';
+
+const weekday = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+const monthName = (m: string) => { const t = new Date(`${m}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
+const daysIn = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo, 0).getDate(); };
+const prevMonth = (m: string) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 
 export function Spending({ data, reload }: { data: Dashboard; reload: () => Promise<void> }) {
-  const rows = data.spending.byCategory;
-  const max = Math.max(1, ...rows.flatMap((r) => [r.total, r.average3m, r.budget ?? 0]));
-  const [filter, setFilter] = useState('');
-  const [cat, setCat] = useState('');
-  const [limit, setLimit] = useState(60);
+  const all = data.recentTransactions;
+  const months = useMemo(() => {
+    const set = new Set(all.map((t) => monthOf(t.date)));
+    set.add(data.month);
+    return [...set].sort();
+  }, [all, data.month]);
+  const [month, setMonth] = useState(data.month);
+  const [account, setAccount] = useState<string>('');
+  const [cat, setCat] = useState<Category | ''>('');
+  const [q, setQ] = useState('');
+  const [limit, setLimit] = useState(80);
+  const accounts = data.accounts.filter((a) => a.kind !== 'bem' && all.some((t) => t.accountId === a.id));
   const accountName = useMemo(() => new Map(data.accounts.map((a) => [a.id, `${a.institution} ${a.name}`.trim()])), [data.accounts]);
+  const budgets = new Map(data.spending.byCategory.map((c) => [c.category, c.budget]));
 
-  const txs = data.recentTransactions.filter(
-    (t) => (!cat || t.category === cat) && (!filter || t.description.toLowerCase().includes(filter.toLowerCase())),
-  );
+  const scoped = all.filter((t) => !account || t.accountId === account);
+  const sumBy = (m: string) => {
+    const out = new Map<Category, number>();
+    for (const t of scoped) if (monthOf(t.date) === m && isSpending(t)) out.set(t.category, (out.get(t.category) ?? 0) - t.amount);
+    return out;
+  };
+  const cur = sumBy(month);
+  const prev = sumBy(prevMonth(month));
+  const total = [...cur.values()].reduce((a, b) => a + b, 0);
+  const prevTotal = [...prev.values()].reduce((a, b) => a + b, 0);
+  const cats = [...cur.entries()].sort((a, b) => b[1] - a[1]);
+  const isCurrent = month === data.month;
+  const daysSoFar = isCurrent ? Number(new Date().toISOString().slice(8, 10)) : daysIn(month);
+  // No mês em andamento, compara com o mês anterior até o mesmo dia (comparação justa).
+  const prevSameDay = scoped
+    .filter((t) => monthOf(t.date) === prevMonth(month) && isSpending(t) && Number(t.date.slice(8, 10)) <= daysSoFar)
+    .reduce((s, t) => s - t.amount, 0);
+  const base = isCurrent ? prevSameDay : prevTotal;
+  const change = base > 0 ? ((total - base) / base) * 100 : null;
+
+  // Gasto acumulado dia a dia: este mês contra o anterior (no mesmo filtro de conta e categoria).
+  const pace = useMemo(() => {
+    const daily = (m: string) => {
+      const arr = new Array(32).fill(0);
+      for (const t of scoped) if (monthOf(t.date) === m && isSpending(t) && (!cat || t.category === cat)) arr[Number(t.date.slice(8, 10))] += -t.amount;
+      return arr;
+    };
+    const a = daily(month);
+    const b = daily(prevMonth(month));
+    const rows = [];
+    let ca = 0;
+    let cb = 0;
+    for (let d = 1; d <= Math.max(daysIn(month), daysIn(prevMonth(month))); d++) {
+      ca += a[d];
+      cb += b[d];
+      rows.push({ day: d, now: d <= daysSoFar && d <= daysIn(month) ? Math.round(ca) : null, before: d <= daysIn(prevMonth(month)) ? Math.round(cb) : null });
+    }
+    return rows;
+  }, [scoped, month, cat, daysSoFar]);
+
+  const txs = scoped
+    .filter((t) => monthOf(t.date) === month && (!cat || t.category === cat) && (!q || t.description.toLowerCase().includes(q.toLowerCase())))
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
+  const groups: [string, typeof txs][] = [];
+  for (const t of txs.slice(0, limit)) {
+    const g = groups[groups.length - 1];
+    if (g && g[0] === t.date) g[1].push(t);
+    else groups.push([t.date, [t]]);
+  }
 
   const add = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const kind = f.get('kind');
     const value = Math.abs(Number(f.get('amount')));
     await api.addTransaction({
       date: f.get('date'),
       description: f.get('description'),
-      amount: kind === 'saida' ? -value : value,
+      amount: f.get('kind') === 'saida' ? -value : value,
       category: f.get('category') || undefined,
     });
     e.currentTarget.reset();
     await reload();
   };
 
+  const mi = months.indexOf(month);
+  const catTotal = cat ? cur.get(cat) ?? 0 : total;
+
   return (
     <div className="stack">
+      <div className="spend-bar">
+        <div className="month-nav">
+          <button className="icon-btn" aria-label="Mês anterior" disabled={mi <= 0} onClick={() => setMonth(months[mi - 1])}><ChevronLeft size={18} /></button>
+          <span className="month-label"><CalendarDays size={15} />{monthName(month)}</span>
+          <button className="icon-btn" aria-label="Próximo mês" disabled={mi >= months.length - 1} onClick={() => setMonth(months[mi + 1])}><ChevronRight size={18} /></button>
+        </div>
+        <div className="chips">
+          <button className="chip" aria-pressed={!account} onClick={() => setAccount('')}><Layers size={14} />Todas as contas</button>
+          {accounts.map((a) => (
+            <button key={a.id} className="chip" aria-pressed={account === a.id} onClick={() => setAccount(account === a.id ? '' : a.id)}>
+              {a.kind === 'cartao' ? <CreditCard size={14} /> : <Landmark size={14} />}
+              {a.institution} {a.kind === 'cartao' ? 'cartão' : a.name.toLowerCase().includes('conta') ? 'conta' : a.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid">
+        <div className="card tile hero">
+          <div className="label">{cat ? <CatIcon category={cat} size={32} /> : <Ic icon={Layers} />}{cat || 'Gasto no mês'}</div>
+          <div className="value"><Money value={catTotal} /></div>
+          <div className="sub">
+            {cat ? `${pct(total > 0 ? (catTotal / total) * 100 : 0)} dos gastos do mês` : `${cats.length} categorias · ${brl(total / Math.max(1, daysSoFar))} por dia`}
+          </div>
+        </div>
+        <div className="card tile">
+          <div className="label"><Ic icon={change !== null && change > 0 ? ArrowUpRight : ArrowDownRight} tone="gold" />Contra o mês anterior</div>
+          <div className={`value ${change !== null && change > 0 ? 'neg' : 'pos'}`}>{change === null ? '—' : `${change > 0 ? '+' : ''}${pct(change)}`}</div>
+          <div className="sub">{isCurrent ? `${brl(base)} até o dia ${daysSoFar} de ${monthLabel(prevMonth(month))}` : `${monthLabel(prevMonth(month))}: ${brl(prevTotal)}`}</div>
+        </div>
+        <div className="card tile">
+          <div className="label">{cats[0] ? <CatIcon category={cats[0][0]} /> : <Ic icon={Layers} />}Onde mais foi</div>
+          <div className="value" style={{ fontSize: 22 }}>{cats[0]?.[0] ?? '—'}</div>
+          <div className="sub">{cats[0] ? `${brl(cats[0][1])} · ${pct((cats[0][1] / Math.max(1, total)) * 100)} do mês` : 'Sem gastos'}</div>
+        </div>
+      </div>
+
       <div className="card">
-        <h2><Ic icon={ShoppingCart} tone="gold" size="sm" />Gastos por categoria em {monthLabel(data.month)}</h2>
-        {rows.length === 0 ? (
-          <p className="muted">Sem gastos registrados neste mês.</p>
+        <h2><Ic icon={Layers} size="sm" />Por categoria <span className="muted" style={{ fontWeight: 500 }}>· toque para filtrar</span></h2>
+        {cats.length === 0 ? (
+          <p className="muted">Sem gastos neste mês{account ? ' nesta conta' : ''}.</p>
         ) : (
-          <>
-            <div className="barlist">
-              {rows.map((r) => {
-                const over = r.budget !== null && r.total > r.budget;
-                return (
-                  <div className="barrow" key={r.category} title={`Média 3 meses: ${brl(r.average3m)}${r.budget ? ` · Orçamento: ${brl(r.budget)}` : ''}`}>
-                    <span>{r.category}</span>
-                    <div className="bartrack">
-                      <div className={`barfill ${over ? 'over' : ''}`} style={{ width: `${(r.total / max) * 100}%` }} />
-                      {r.average3m > 0 && <div className="barmark avg" style={{ left: `${(r.average3m / max) * 100}%` }} />}
-                      {r.budget !== null && <div className="barmark" style={{ left: `${(r.budget / max) * 100}%` }} />}
-                    </div>
-                    <span className="num" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {brl(r.total)}
-                      {over && <span className="neg"> ▲</span>}
-                    </span>
+          <div className="cat-grid">
+            {cats.map(([c, v]) => {
+              const budget = budgets.get(c) ?? null;
+              const p = prev.get(c) ?? 0;
+              const over = budget !== null && v > budget;
+              const color = CATEGORY_META[c]?.color ?? '#64748b';
+              return (
+                <button key={c} className={`cat-tile ${cat === c ? 'on' : ''}`} style={{ '--c': color } as React.CSSProperties} onClick={() => setCat(cat === c ? '' : c)}>
+                  <div className="top">
+                    <CatIcon category={c} size={36} />
+                    <span className="share">{pct((v / Math.max(1, total)) * 100)}</span>
                   </div>
-                );
-              })}
-            </div>
-            <div className="legend">
-              <span><i style={{ background: 'var(--series-1)' }} />Gasto no mês</span>
-              <span><i style={{ background: 'var(--critical)' }} />Acima do orçamento</span>
-              <span><i className="tick" style={{ background: 'var(--yellow-600)' }} />Média dos 3 meses anteriores</span>
-              <span><i className="tick" style={{ background: 'var(--text-primary)' }} />Orçamento</span>
-            </div>
-          </>
+                  <div className="name">{c}</div>
+                  <div className="amt">{brl(v)}</div>
+                  <div className="meter"><i style={{ width: `${Math.min(100, budget ? (v / budget) * 100 : (v / cats[0][1]) * 100)}%` }} /></div>
+                  <div className={`foot ${over ? 'neg' : ''}`}>
+                    {budget !== null ? `${over ? 'Passou de' : 'De'} ${brl(budget)} no orçamento` : p > 0 ? (Math.abs(v - p) < 1 ? 'Igual ao mês anterior' : `${v > p ? '▲' : '▼'} ${brl(Math.abs(v - p))} vs mês anterior`) : 'Novo neste mês'}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         )}
       </div>
 
       <div className="card">
-        <h2><Ic icon={PenLine} size="sm" />Lançar gasto ou entrada</h2>
-        <form className="inline" onSubmit={add}>
+        <h2><Ic icon={ArrowUpRight} tone="gold" size="sm" />Ritmo do mês{cat && ` · ${cat}`}</h2>
+        <div className="chart-head">
+          <span className="big">{brl(pace[Math.min(daysSoFar, pace.length) - 1]?.now ?? 0)}</span>
+          <span className="muted">até o dia {daysSoFar}, contra {brl(pace[Math.min(daysSoFar, pace.length) - 1]?.before ?? 0)} no mesmo dia do mês anterior</span>
+        </div>
+        <div style={{ height: 200 }}>
+          <ResponsiveContainer>
+            <AreaChart data={pace} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+              <defs>
+                <linearGradient id="pace-fill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--series-1)" stopOpacity={0.18} />
+                  <stop offset="100%" stopColor="var(--series-1)" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical={false} stroke="var(--grid)" />
+              <XAxis dataKey="day" {...axis} ticks={[1, 5, 10, 15, 20, 25, 30]} />
+              <YAxis tickFormatter={compact} {...axis} width={62} tickCount={4} />
+              <Tooltip
+                cursor={{ stroke: 'var(--text-secondary)', strokeWidth: 1 }}
+                content={({ active, payload }) => {
+                  if (!active || !payload?.length) return null;
+                  const r = payload[0].payload as (typeof pace)[number];
+                  return (
+                    <div className="chart-tip">
+                      <div className="k"><CalendarDays size={13} />Até o dia {r.day}</div>
+                      {r.now !== null && <div className="row"><i style={{ background: 'var(--series-1)' }} />{monthLabel(month)} <b>{brl(r.now)}</b></div>}
+                      {r.before !== null && <div className="row"><i style={{ background: 'var(--neutral)' }} />{monthLabel(prevMonth(month))} <b>{brl(r.before)}</b></div>}
+                    </div>
+                  );
+                }}
+              />
+              <Area type="monotone" dataKey="before" stroke="var(--neutral)" strokeWidth={2} strokeDasharray="4 4" fill="none" dot={false} connectNulls />
+              <Area type="monotone" dataKey="now" stroke="var(--series-1)" strokeWidth={2} fill="url(#pace-fill)" dot={false} activeDot={{ r: 5, stroke: 'var(--surface-1)', strokeWidth: 2 }} />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+        <div className="legend">
+          <span><i style={{ background: 'var(--series-1)' }} />{monthLabel(month)}</span>
+          <span><i style={{ background: 'var(--neutral)' }} />{monthLabel(prevMonth(month))}</span>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="tx-head">
+          <h2 style={{ margin: 0 }}><Ic icon={CalendarDays} size="sm" />Movimentações</h2>
+          {cat && (
+            <button className="chip on-filter" onClick={() => setCat('')}>
+              <CatIcon category={cat} size={18} />{cat}<X size={13} />
+            </button>
+          )}
+          <label className="search"><Search size={15} /><input placeholder="Buscar" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        </div>
+        {groups.length === 0 && <p className="muted">Nenhuma movimentação com esses filtros.</p>}
+        {groups.map(([day, list]) => (
+          <div key={day} className="tx-day">
+            <div className="tx-date">
+              <span>{weekday(day)}</span>
+              <span>{brl(list.filter(isSpending).reduce((s, t) => s - t.amount, 0))}</span>
+            </div>
+            {list.map((t) => (
+              <div key={t.id} className={`tx ${NON_SPENDING.has(t.category) ? 'dim' : ''}`}>
+                <CatIcon category={t.category} size={36} />
+                <div className="tx-main">
+                  <div className="tx-desc">{t.description}</div>
+                  <div className="tx-sub">
+                    <select
+                      value={t.category}
+                      aria-label="Categoria"
+                      onChange={async (e) => { await api.setCategory(t.id, e.target.value); await reload(); }}
+                    >
+                      {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                    </select>
+                    <span className="muted">· {accountName.get(t.accountId) ?? (t.source === 'manual' ? 'Manual' : 'Importado')}</span>
+                  </div>
+                </div>
+                <div className={`tx-amt ${t.amount > 0 ? 'pos' : ''}`}>{t.amount > 0 ? '+' : ''}{brl(t.amount, 2)}</div>
+                {t.source !== 'pluggy' ? (
+                  <button className="icon-btn sm" aria-label="Excluir" onClick={async () => { await api.remove('transactions', t.id); await reload(); }}><X size={14} /></button>
+                ) : <span style={{ width: 28 }} />}
+              </div>
+            ))}
+          </div>
+        ))}
+        {txs.length > limit && (
+          <button className="btn" onClick={() => setLimit(limit + 100)}>Mostrar mais ({txs.length - limit} restantes)</button>
+        )}
+        <p className="muted" style={{ marginBottom: 0 }}>{dateBr(txs[txs.length - 1]?.date ?? `${month}-01`).slice(0, 5)} a {dateBr(txs[0]?.date ?? `${month}-01`).slice(0, 5)} · {txs.length} movimentações</p>
+      </div>
+
+      <details className="card add-tx">
+        <summary><Ic icon={Plus} tone="gold" size="sm" />Lançar gasto ou entrada à mão</summary>
+        <form className="inline" onSubmit={add} style={{ marginTop: 14 }}>
           <label>Data<input type="date" name="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></label>
           <label style={{ flex: 1, minWidth: 160 }}>Descrição<input name="description" required placeholder="Ex.: Padaria" /></label>
           <label>Tipo
@@ -80,59 +268,9 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
           <label>Categoria
             <select name="category"><option value="">Automática</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
           </label>
-          <button className="btn primary">Adicionar</button>
+          <button className="btn primary"><PenLine size={15} />Adicionar</button>
         </form>
-      </div>
-
-      <div className="card">
-        <h2><Ic icon={Receipt} tone="blue" size="sm" />Movimentações</h2>
-        <form className="inline" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 8 }}>
-          <input placeholder="Buscar" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <select value={cat} onChange={(e) => setCat(e.target.value)}>
-            <option value="">Todas as categorias</option>
-            {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-          </select>
-        </form>
-        <div style={{ overflowX: 'auto' }}>
-          <table>
-            <thead>
-              <tr><th>Data</th><th>Descrição</th><th className="hide-sm">Conta</th><th>Categoria</th><th className="num">Valor</th><th /></tr>
-            </thead>
-            <tbody>
-              {txs.slice(0, limit).map((t) => (
-                <tr key={t.id} style={{ opacity: NON_SPENDING.has(t.category) ? 0.65 : 1 }}>
-                  <td>{dateBr(t.date)}</td>
-                  <td>{t.description}</td>
-                  <td className="hide-sm muted">{accountName.get(t.accountId) ?? (t.source === 'manual' ? 'Manual' : 'Importado')}</td>
-                  <td>
-                    <select
-                      value={t.category}
-                      aria-label="Categoria"
-                      onChange={async (e) => {
-                        await api.setCategory(t.id, e.target.value);
-                        await reload();
-                      }}
-                    >
-                      {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-                    </select>
-                  </td>
-                  <td className={`num ${t.amount < 0 ? '' : 'pos'}`}>{brl(t.amount, 2)}</td>
-                  <td>
-                    {t.source !== 'pluggy' && (
-                      <button className="btn link" aria-label="Excluir" onClick={async () => { await api.remove('transactions', t.id); await reload(); }}>✕</button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {txs.length > limit && (
-          <button className="btn link" onClick={() => setLimit(limit + 100)}>
-            Mostrar mais ({txs.length - limit} restantes)
-          </button>
-        )}
-      </div>
+      </details>
     </div>
   );
 }
