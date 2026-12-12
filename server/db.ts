@@ -1,0 +1,221 @@
+import Database from 'better-sqlite3';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Account, Budgets, CardBill, Investment, Liability, Snapshot, Targets, Transaction } from '../shared/types';
+import { normalize } from '../shared/categorize';
+
+export type DB = ReturnType<typeof openDb>;
+
+export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new Database(file);
+  db.pragma('journal_mode = WAL');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS accounts (
+      id TEXT PRIMARY KEY, source TEXT, institution TEXT, name TEXT, kind TEXT, balance REAL, updated_at TEXT);
+    CREATE TABLE IF NOT EXISTS transactions (
+      id TEXT PRIMARY KEY, account_id TEXT, date TEXT, description TEXT, amount REAL,
+      category TEXT, category_locked INTEGER DEFAULT 0, source TEXT);
+    CREATE INDEX IF NOT EXISTS tx_date ON transactions(date);
+    CREATE TABLE IF NOT EXISTS investments (
+      id TEXT PRIMARY KEY, source TEXT, institution TEXT, name TEXT, code TEXT, asset_class TEXT,
+      quantity REAL, price REAL, balance REAL, updated_at TEXT);
+    CREATE TABLE IF NOT EXISTS liabilities (
+      id TEXT PRIMARY KEY, source TEXT, institution TEXT, name TEXT, outstanding REAL,
+      installment REAL, remaining_installments INTEGER, annual_rate REAL);
+    CREATE TABLE IF NOT EXISTS snapshots (
+      date TEXT PRIMARY KEY, assets REAL, liabilities REAL, net_worth REAL);
+    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS card_bills (
+      id TEXT PRIMARY KEY, account_id TEXT, due_date TEXT, total REAL, minimum REAL);
+  `);
+
+  // Colunas acrescentadas depois da primeira versão (bancos já existentes ganham as colunas sem perder dados).
+  const addColumns = (table: string, cols: Record<string, string>) => {
+    const have = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));
+    for (const [name, type] of Object.entries(cols)) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  };
+  addColumns('accounts', { credit_limit: 'REAL', available_limit: 'REAL', due_date: 'TEXT', minimum_payment: 'REAL' });
+  addColumns('investments', {
+    amount_original: 'REAL', purchase_date: 'TEXT', due_date: 'TEXT', rate_type: 'TEXT', rate: 'REAL', fixed_rate: 'REAL',
+    twelve_month_rate: 'REAL', status: "TEXT DEFAULT 'active'", withdrawn_date: 'TEXT', withdrawn_amount: 'REAL',
+    currency: "TEXT DEFAULT 'BRL'", avg_price: 'REAL', fx_rate: 'REAL', purchase_fx: 'REAL',
+  });
+  // A primeira versão da conta internacional era um saldo único com code USDBRL=X: vira a posição "Caixa (US$)".
+  db.prepare(
+    `UPDATE investments SET id = 'manual:us:caixa', code = NULL, currency = 'USD', fx_rate = price, price = 1, name = 'Caixa (US$)'
+     WHERE id = 'manual:conta-internacional' AND NOT EXISTS (SELECT 1 FROM investments WHERE id = 'manual:us:caixa')`,
+  ).run();
+
+  const INV_COLS = `id, source, institution, name, code, asset_class AS assetClass, quantity, price, balance, updated_at AS updatedAt,
+    amount_original AS amountOriginal, purchase_date AS purchaseDate, due_date AS dueDate, rate_type AS rateType, rate,
+    fixed_rate AS fixedRate, twelve_month_rate AS twelveMonthRate, COALESCE(status, 'active') AS status,
+    withdrawn_date AS withdrawnDate, withdrawn_amount AS withdrawnAmount, COALESCE(currency, 'BRL') AS currency,
+    avg_price AS avgPrice, fx_rate AS fxRate, purchase_fx AS purchaseFx`;
+  const invDefaults = {
+    amountOriginal: null, purchaseDate: null, dueDate: null, rateType: null, rate: null, fixedRate: null,
+    twelveMonthRate: null, status: 'active', withdrawnDate: null, withdrawnAmount: null,
+    currency: 'BRL', avgPrice: null, fxRate: null, purchaseFx: null,
+  };
+
+  const ruleKey = (d: string) => normalize(d).replace(/\(parcela[^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+
+  const getSetting = <T>(key: string, fallback: T): T => {
+    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+    return row ? (JSON.parse(row.value) as T) : fallback;
+  };
+  const setSetting = (key: string, value: unknown) =>
+    db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
+
+  return {
+    raw: db,
+    getSetting,
+    setSetting,
+    targets: () => getSetting<Targets>('targets', {}),
+    budgets: () => getSetting<Budgets>('budgets', {}),
+    referenceRate: () => getSetting<number>('referenceRate', 14),
+    ipcaProjection: () => getSetting<number>('ipcaProjection', 4.5),
+
+    accounts: (): Account[] =>
+      db
+        .prepare(
+          `SELECT id, source, institution, name, kind, balance, updated_at AS updatedAt, credit_limit AS creditLimit,
+             available_limit AS availableLimit, due_date AS dueDate, minimum_payment AS minimumPayment
+           FROM accounts ORDER BY institution, name`,
+        )
+        .all() as Account[],
+    upsertAccount(a: Account) {
+      db.prepare(
+        `INSERT INTO accounts (id, source, institution, name, kind, balance, updated_at, credit_limit, available_limit, due_date, minimum_payment)
+         VALUES (@id, @source, @institution, @name, @kind, @balance, @updatedAt, @creditLimit, @availableLimit, @dueDate, @minimumPayment)
+         ON CONFLICT(id) DO UPDATE SET institution=excluded.institution, name=excluded.name, kind=excluded.kind,
+           balance=excluded.balance, updated_at=excluded.updated_at, credit_limit=excluded.credit_limit,
+           available_limit=excluded.available_limit, due_date=excluded.due_date, minimum_payment=excluded.minimum_payment`,
+      ).run({ creditLimit: null, availableLimit: null, dueDate: null, minimumPayment: null, ...a });
+    },
+
+    cardBills: (): CardBill[] =>
+      db.prepare('SELECT id, account_id AS accountId, due_date AS dueDate, total, minimum FROM card_bills ORDER BY due_date DESC').all() as CardBill[],
+    upsertCardBill(b: CardBill) {
+      db.prepare(
+        `INSERT INTO card_bills VALUES (@id, @accountId, @dueDate, @total, @minimum)
+         ON CONFLICT(id) DO UPDATE SET due_date=excluded.due_date, total=excluded.total, minimum=excluded.minimum`,
+      ).run(b);
+    },
+
+    transactions: (from?: string): Transaction[] =>
+      db
+        .prepare(
+          `SELECT id, account_id AS accountId, date, description, amount, category, source FROM transactions
+           WHERE date >= ? ORDER BY date DESC, id`,
+        )
+        .all(from ?? '0000') as Transaction[],
+    /** Insere ou atualiza; não sobrescreve categoria que o usuário corrigiu à mão. */
+    upsertTransaction(t: Transaction) {
+      const learned = getSetting<Record<string, string>>('categoryRules', {})[ruleKey(t.description)];
+      if (learned) t = { ...t, category: learned as Transaction['category'] };
+      db.prepare(
+        `INSERT INTO transactions (id, account_id, date, description, amount, category, source)
+         VALUES (@id, @accountId, @date, @description, @amount, @category, @source)
+         ON CONFLICT(id) DO UPDATE SET date=excluded.date, description=excluded.description, amount=excluded.amount,
+           category=CASE WHEN category_locked THEN category ELSE excluded.category END`,
+      ).run(t);
+    },
+    setCategory(id: string, category: string) {
+      db.prepare('UPDATE transactions SET category = ?, category_locked = 1 WHERE id = ?').run(category, id);
+    },
+    /**
+     * Pix devolvido: saída e entrada de mesmo valor na mesma conta em até 1 dia (ex.: Pix errado que a pessoa
+     * devolveu) se anulam; as duas viram Transferências. Devolve quantos pares achou.
+     */
+    pairReversals(): number {
+      const rows = db.prepare(
+        `SELECT id, account_id AS accountId, date, description, amount, category, category_locked AS locked
+         FROM transactions WHERE source = 'pluggy' ORDER BY date`,
+      ).all() as (Transaction & { locked: number })[];
+      const used = new Set<string>();
+      const upd = db.prepare("UPDATE transactions SET category = 'Transferências' WHERE id = ? AND NOT category_locked");
+      let n = 0;
+      for (const out of rows) {
+        if (out.amount >= 0 || out.locked || !/\bpix\b/i.test(out.description)) continue;
+        const back = rows.find((r) => !used.has(r.id) && r.accountId === out.accountId && r.amount === -out.amount &&
+          Math.abs(Date.parse(r.date) - Date.parse(out.date)) <= 86_400_000 && ['Transferências', 'Salário e renda'].includes(r.category));
+        if (!back) continue;
+        used.add(back.id);
+        upd.run(out.id);
+        upd.run(back.id);
+        n++;
+      }
+      return n;
+    },
+    /**
+     * Corrige a categoria e aprende: todos os lançamentos com a mesma descrição (ex.: "Pix para Fulana"),
+     * os antigos e os que vierem, passam a usar essa categoria. Devolve quantos foram alterados.
+     */
+    learnCategory(id: string, category: string): number {
+      const row = db.prepare('SELECT description FROM transactions WHERE id = ?').get(id) as { description: string } | undefined;
+      if (!row) return 0;
+      const key = ruleKey(row.description);
+      setSetting('categoryRules', { ...getSetting<Record<string, string>>('categoryRules', {}), [key]: category });
+      const all = db.prepare('SELECT id, description FROM transactions').all() as { id: string; description: string }[];
+      const upd = db.prepare('UPDATE transactions SET category = ? WHERE id = ?');
+      let n = 0;
+      for (const t of all) if (ruleKey(t.description) === key) { upd.run(category, t.id); n++; }
+      db.prepare('UPDATE transactions SET category_locked = 1 WHERE id = ?').run(id);
+      return n;
+    },
+
+    /** Aplicações em carteira hoje. */
+    investments: (): Investment[] =>
+      db.prepare(`SELECT ${INV_COLS} FROM investments WHERE COALESCE(status, 'active') = 'active' ORDER BY balance DESC`).all() as Investment[],
+    /** Aplicações resgatadas por completo (usadas na evolução do patrimônio). */
+    withdrawnInvestments: (): Investment[] =>
+      db.prepare(`SELECT ${INV_COLS} FROM investments WHERE status = 'withdrawn' ORDER BY withdrawn_date DESC`).all() as Investment[],
+    upsertInvestment(i: Investment) {
+      db.prepare(
+        `INSERT INTO investments (id, source, institution, name, code, asset_class, quantity, price, balance, updated_at,
+           amount_original, purchase_date, due_date, rate_type, rate, fixed_rate, twelve_month_rate, status, withdrawn_date, withdrawn_amount,
+           currency, avg_price, fx_rate, purchase_fx)
+         VALUES (@id, @source, @institution, @name, @code, @assetClass, @quantity, @price, @balance, @updatedAt,
+           @amountOriginal, @purchaseDate, @dueDate, @rateType, @rate, @fixedRate, @twelveMonthRate, @status, @withdrawnDate, @withdrawnAmount,
+           @currency, @avgPrice, @fxRate, @purchaseFx)
+         ON CONFLICT(id) DO UPDATE SET institution=excluded.institution, name=excluded.name, code=excluded.code,
+           asset_class=excluded.asset_class, quantity=excluded.quantity, price=excluded.price, balance=excluded.balance,
+           updated_at=excluded.updated_at, amount_original=excluded.amount_original, purchase_date=excluded.purchase_date,
+           due_date=excluded.due_date, rate_type=excluded.rate_type, rate=excluded.rate, fixed_rate=excluded.fixed_rate,
+           twelve_month_rate=excluded.twelve_month_rate, status=excluded.status,
+           withdrawn_date=COALESCE(excluded.withdrawn_date, withdrawn_date), withdrawn_amount=COALESCE(excluded.withdrawn_amount, withdrawn_amount),
+           currency=excluded.currency, avg_price=excluded.avg_price, fx_rate=excluded.fx_rate, purchase_fx=excluded.purchase_fx`,
+      ).run({ ...invDefaults, ...i });
+    },
+
+    liabilities: (): Liability[] =>
+      db
+        .prepare(
+          `SELECT id, source, institution, name, outstanding, installment, remaining_installments AS remainingInstallments,
+           annual_rate AS annualRate FROM liabilities ORDER BY outstanding DESC`,
+        )
+        .all() as Liability[],
+    upsertLiability(l: Liability) {
+      db.prepare(
+        `INSERT INTO liabilities VALUES (@id, @source, @institution, @name, @outstanding, @installment, @remainingInstallments, @annualRate)
+         ON CONFLICT(id) DO UPDATE SET institution=excluded.institution, name=excluded.name, outstanding=excluded.outstanding,
+           installment=excluded.installment, remaining_installments=excluded.remaining_installments,
+           annual_rate=COALESCE(excluded.annual_rate, annual_rate)`,
+      ).run(l);
+    },
+
+    remove(table: 'accounts' | 'transactions' | 'investments' | 'liabilities', id: string) {
+      db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
+    },
+
+    snapshots: (): Snapshot[] =>
+      db.prepare('SELECT date, assets, liabilities, net_worth AS netWorth FROM snapshots ORDER BY date').all() as Snapshot[],
+    saveSnapshot(s: Snapshot) {
+      db.prepare(
+        `INSERT INTO snapshots VALUES (@date, @assets, @liabilities, @netWorth)
+         ON CONFLICT(date) DO UPDATE SET assets=excluded.assets, liabilities=excluded.liabilities, net_worth=excluded.net_worth`,
+      ).run(s);
+    },
+  };
+}

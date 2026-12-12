@@ -1,0 +1,64 @@
+// Abre o app com dados fictícios (banco separado em data/demo.db) para conhecer as telas.
+import fs from 'node:fs';
+import { categorize } from '../shared/categorize';
+import { addMonths, netWorth } from '../shared/analysis';
+import { openDb } from '../server/db';
+
+process.env.DB_FILE = 'data/demo.db';
+process.env.PLUGGY_ITEM_IDS = '';
+for (const f of ['', '-wal', '-shm']) fs.rmSync(`data/demo.db${f}`, { force: true });
+const db = openDb('data/demo.db');
+const now = new Date().toISOString();
+const month = now.slice(0, 7);
+
+db.upsertAccount({ id: 'bb', source: 'manual', institution: 'Banco do Brasil', name: 'Conta corrente', kind: 'conta', balance: 640, updatedAt: now });
+db.upsertAccount({ id: 'nu', source: 'manual', institution: 'Nubank', name: 'Conta', kind: 'conta', balance: 8200, updatedAt: now });
+db.upsertAccount({ id: 'casa', source: 'manual', institution: 'Imóvel', name: 'Apartamento (valor de mercado)', kind: 'bem', balance: 450000, updatedAt: now });
+db.upsertAccount({ id: 'nucard', source: 'manual', institution: 'Nubank', name: 'Cartão', kind: 'cartao', balance: 3100, updatedAt: now });
+
+const inv = (id: string, name: string, code: string | null, assetClass: any, quantity: number | null, price: number | null, balance: number) =>
+  db.upsertInvestment({ id, source: 'manual', institution: 'XP', name, code, assetClass, quantity, price, balance, updatedAt: now });
+inv('i1', 'Tesouro Selic 2029', null, 'Tesouro Direto', null, null, 42000);
+inv('i2', 'CDB Banco Master 2027', null, 'Renda fixa', null, null, 65000);
+inv('i3', 'LCI 2026', null, 'Renda fixa', null, null, 30000);
+inv('i4', 'ITUB4', 'ITUB4', 'Ações', 600, 36.2, 21720);
+inv('i5', 'WEGE3', 'WEGE3', 'Ações', 300, 52.1, 15630);
+inv('i6', 'HGLG11', 'HGLG11', 'FIIs', 120, 158, 18960);
+inv('i7', 'IVVB11', 'IVVB11', 'Exterior', 40, 340, 13600);
+db.upsertLiability({ id: 'cx', source: 'manual', institution: 'Caixa', name: 'Financiamento imobiliário', outstanding: 286000, installment: 2890, remainingInstallments: 312, annualRate: 10.5 });
+
+let n = 0;
+const tx = (date: string, description: string, amount: number, accountId = 'nucard') =>
+  db.upsertTransaction({ id: `d${n++}`, accountId, date, description, amount, category: categorize(description, amount), source: 'manual' });
+for (let i = 5; i >= 0; i--) {
+  const m = addMonths(month, -i);
+  const day = (d: number) => `${m}-${String(Math.min(d, i === 0 ? Number(now.slice(8, 10)) : 28)).padStart(2, '0')}`;
+  tx(day(5), 'Salario', 14500, 'nu');
+  tx(day(6), 'Prestacao financiamento habitacional', -2890, 'nu');
+  tx(day(10), 'CEEE Equatorial energia', -210 - i * 7, 'bb');
+  tx(day(8), 'Vivo Fibra internet', -119.9);
+  tx(day(7), 'Netflix.com', -55.9);
+  tx(day(7), 'Spotify', -21.9);
+  tx(day(9), 'Smart Fit', -129.9);
+  tx(day(3), 'Supermercado Zaffari', -1350 - (i % 3) * 120);
+  tx(day(17), 'Supermercado Zaffari', -620);
+  tx(day(12), 'Ifood', i === 1 ? -1450 : -620);
+  tx(day(20), 'Uber *Trip', -260);
+  tx(day(14), 'Posto Ipiranga', -350);
+  tx(day(15), 'Panvel farmacia', -140);
+  tx(day(22), 'Amazon Marketplace', -300 - (i % 2) * 250);
+  tx(day(25), 'Cinema Sympla', -90);
+  tx(day(26), 'Aplicacao XP Investimentos', -3000, 'nu');
+  if (i === 2) tx(day(18), 'Juros rotativo', -86);
+}
+tx(`${month}-02`, 'Anuidade cartao', -45);
+db.setSetting('targets', { 'Renda fixa': 35, 'Tesouro Direto': 15, Ações: 25, FIIs: 15, Exterior: 10 });
+db.setSetting('budgets', { 'Restaurantes e delivery': 600, Mercado: 2200, Compras: 400 });
+const today = netWorth(db.accounts(), db.investments(), db.liabilities());
+for (let d = 120; d >= 1; d -= 3) {
+  const date = new Date(Date.now() - d * 86400000).toISOString().slice(0, 10);
+  const nw = today.netWorth - d * 260 + Math.sin(d / 9) * 2500;
+  db.saveSnapshot({ date, assets: today.assets - d * 260, liabilities: today.liabilities, netWorth: nw });
+}
+db.raw.close();
+await import('../server/index');

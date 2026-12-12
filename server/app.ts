@@ -1,0 +1,341 @@
+import express, { type NextFunction, type Request, type Response } from 'express';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { allocation, categoryReport, monthTotals, netWorth, suggestions, addMonths, splitContribution } from '../shared/analysis';
+import { assetClassFromTicker, categorize } from '../shared/categorize';
+import { cardSummaries, netWorthByMonth } from '../shared/history';
+import { ASSET_CLASSES, CATEGORIES, type Dashboard, type Investment, type Liability, type Account } from '../shared/types';
+import type { DB } from './db';
+import { parseStatement } from './importers';
+import { allItemIds, type PluggyLike } from './pluggy';
+import { FX_CODE, fetchQuote } from './quotes';
+
+export interface SyncStatus {
+  pluggy: string | null;
+  quotes: string | null;
+  error: string | null;
+}
+
+export interface AppDeps {
+  db: DB;
+  status: SyncStatus;
+  runSync: () => Promise<unknown>;
+  pluggy?: PluggyLike | null;
+  password?: string;
+  today?: () => string;
+  /** Cotação (injetável nos testes). */
+  quote?: (code: string, currency?: 'BRL' | 'USD') => Promise<number | null>;
+}
+
+const todayBr = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+
+export function recordSnapshot(db: DB, date = todayBr()) {
+  const nw = netWorth(db.accounts(), db.investments(), db.liabilities());
+  db.saveSnapshot({ date, assets: nw.assets, liabilities: nw.liabilities, netWorth: nw.netWorth });
+}
+
+export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): Dashboard {
+  const month = today.slice(0, 7);
+  const accounts = db.accounts();
+  const investments = db.investments();
+  const liabilities = db.liabilities();
+  const transactions = db.transactions(`${addMonths(month, -12)}-01`);
+  const targets = db.targets();
+  const budgets = db.budgets();
+  const { income, expenses } = monthTotals(transactions, month);
+  const monthly = Array.from({ length: 12 }, (_, i) => addMonths(month, i - 11)).map((m) => ({ month: m, ...monthTotals(transactions, m) }));
+
+  return {
+    month,
+    netWorth: netWorth(accounts, investments, liabilities),
+    history: db.snapshots(),
+    netWorthMonthly: netWorthByMonth({
+      today,
+      accounts,
+      investments,
+      withdrawn: db.withdrawnInvestments(),
+      liabilities,
+      transactions,
+      closes: db.getSetting<Record<string, Record<string, number>>>('monthlyCloses', {}),
+    }),
+    cards: cardSummaries(accounts, db.cardBills(), transactions, today),
+    rates: { cdi: db.referenceRate(), ipca: db.ipcaProjection() },
+    spending: {
+      income,
+      expenses,
+      savingsRate: income > 0 ? (income - expenses) / income : null,
+      byCategory: categoryReport(transactions, month, budgets),
+      monthly,
+    },
+    allocation: allocation(investments, targets),
+    suggestions: suggestions({ today, accounts, investments, liabilities, transactions, targets, budgets, referenceRate: db.referenceRate() }),
+    accounts,
+    investments,
+    liabilities,
+    recentTransactions: transactions.slice(0, 300),
+    lastSync: status,
+  };
+}
+
+const num = (v: unknown) => (v === '' || v === null || v === undefined ? null : Number(v));
+
+export function createApp({ db, status, runSync, password, today, pluggy, quote = (c, cur) => fetchQuote(c, fetch, cur === 'USD' ? '' : undefined, cur) }: AppDeps) {
+  const app = express();
+  app.use(express.json({ limit: '5mb' }));
+  app.use(express.text({ limit: '5mb', type: ['text/*', 'application/x-ofx'] }));
+
+  // Senha simples (HTTP Basic). Obrigatória se o app ficar acessível pela internet.
+  if (password) {
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      const [, b64] = (req.headers.authorization ?? '').split(' ');
+      const pass = Buffer.from(b64 ?? '', 'base64').toString().split(':').slice(1).join(':');
+      const ok = pass.length === password.length && crypto.timingSafeEqual(Buffer.from(pass), Buffer.from(password));
+      if (ok) return next();
+      res.set('WWW-Authenticate', 'Basic realm="Organizador de financas"').status(401).send('Senha necessária');
+    });
+  }
+
+  const api = express.Router();
+  api.get('/dashboard', (_req, res) => {
+    res.json(buildDashboard(db, status, today?.()));
+  });
+  api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, assetClasses: ASSET_CLASSES }));
+
+  api.post('/sync', async (_req, res) => {
+    try {
+      res.json({ ok: true, result: await runSync() });
+    } catch (e) {
+      res.status(502).json({ ok: false, error: (e as Error).message });
+    }
+  });
+
+  // Conexão com os bancos (Pluggy)
+  api.get('/pluggy', async (_req, res) => {
+    const ids = allItemIds(db);
+    const items = await Promise.all(
+      ids.map(async (id) => {
+        if (!pluggy) return { id, name: null, status: null };
+        try {
+          const it = (await pluggy.fetchItem(id)) as { connector: { name: string }; status?: string };
+          return { id, name: it.connector.name, status: it.status ?? null };
+        } catch (e) {
+          return { id, name: null, status: `erro: ${(e as Error).message}` };
+        }
+      }),
+    );
+    res.json({ configured: Boolean(pluggy), items });
+  });
+  api.post('/pluggy/connect-token', async (_req, res) => {
+    if (!pluggy?.createConnectToken) return void res.status(400).json({ error: 'Preencha PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET no .env e reinicie o app.' });
+    try {
+      res.json(await pluggy.createConnectToken());
+    } catch (e) {
+      res.status(502).json({ error: `Pluggy recusou as chaves: ${(e as Error).message}` });
+    }
+  });
+  api.post('/pluggy/items', async (req, res) => {
+    const id = String(req.body?.itemId ?? '').trim();
+    if (!/^[0-9a-f-]{20,}$/i.test(id)) return void res.status(400).json({ error: 'Item ID inválido.' });
+    const saved = db.getSetting<string[]>('pluggyItems', []);
+    if (!saved.includes(id)) db.setSetting('pluggyItems', [...saved, id]);
+    res.status(201).json({ ok: true });
+    void runSync().catch(() => {});
+  });
+  api.delete('/pluggy/items/:id', (req, res) => {
+    db.setSetting('pluggyItems', db.getSetting<string[]>('pluggyItems', []).filter((i) => i !== req.params.id));
+    res.json({ ok: true });
+  });
+
+  // Configurações: metas de alocação, orçamentos e taxa de referência
+  api.get('/settings', (_req, res) =>
+    res.json({ targets: db.targets(), budgets: db.budgets(), referenceRate: db.referenceRate(), ipcaProjection: db.ipcaProjection() }),
+  );
+  api.put('/settings', (req, res) => {
+    const { targets, budgets, referenceRate, ipcaProjection } = req.body ?? {};
+    if (ipcaProjection !== undefined) db.setSetting('ipcaProjection', Number(ipcaProjection));
+    if (targets) {
+      const sum = Object.values(targets as Record<string, number>).reduce((s, v) => s + Number(v || 0), 0);
+      if (sum > 0 && Math.abs(sum - 100) > 0.5) return void res.status(400).json({ error: `As metas somam ${sum}%, precisam somar 100%.` });
+      db.setSetting('targets', targets);
+    }
+    if (budgets) db.setSetting('budgets', budgets);
+    if (referenceRate !== undefined) db.setSetting('referenceRate', Number(referenceRate));
+    res.json({ ok: true });
+  });
+
+  api.post('/contribution', (req, res) => {
+    const amount = Number(req.body?.amount);
+    if (!(amount > 0)) return void res.status(400).json({ error: 'Informe um valor positivo.' });
+    res.json(splitContribution(allocation(db.investments(), db.targets()), amount));
+  });
+
+  // Lançamentos manuais
+  api.post('/transactions', (req, res) => {
+    const b = req.body ?? {};
+    if (!b.date || !b.description || !Number.isFinite(Number(b.amount))) return void res.status(400).json({ error: 'Data, descrição e valor são obrigatórios.' });
+    const amount = Number(b.amount);
+    const chosen = CATEGORIES.includes(b.category) ? b.category : null;
+    const id = `manual:${crypto.randomUUID()}`;
+    const category = chosen ?? categorize(b.description, amount);
+    db.upsertTransaction({ id, accountId: b.accountId ?? 'manual', date: b.date, description: b.description, amount, category, source: 'manual' });
+    if (chosen) db.setCategory(id, chosen);
+    res.status(201).json({ id });
+  });
+  api.patch('/transactions/:id', (req, res) => {
+    if (!CATEGORIES.includes(req.body?.category)) return void res.status(400).json({ error: 'Categoria inválida.' });
+    if (req.body.onlyThis) db.setCategory(req.params.id, req.body.category);
+    const changed = req.body.onlyThis ? 1 : db.learnCategory(req.params.id, req.body.category);
+    res.json({ ok: true, changed });
+  });
+  api.delete('/transactions/:id', (req, res) => {
+    db.remove('transactions', req.params.id);
+    res.json({ ok: true });
+  });
+
+  api.post('/import', (req, res) => {
+    const accountId = String(req.query.account ?? 'import');
+    const content = typeof req.body === 'string' ? req.body : String(req.body?.content ?? '');
+    const txs = parseStatement(content, accountId);
+    for (const t of txs) db.upsertTransaction(t);
+    res.json({ imported: txs.length });
+  });
+
+  api.post('/accounts', (req, res) => {
+    const b = req.body ?? {};
+    const a: Account = {
+      id: b.id ?? `manual:${crypto.randomUUID()}`,
+      source: 'manual',
+      institution: b.institution ?? '',
+      name: b.name ?? 'Conta',
+      kind: ['conta', 'poupanca', 'cartao', 'bem'].includes(b.kind) ? b.kind : 'conta',
+      balance: Number(b.balance ?? 0),
+      updatedAt: new Date().toISOString(),
+    };
+    db.upsertAccount(a);
+    recordSnapshot(db);
+    res.status(201).json(a);
+  });
+  api.delete('/accounts/:id', (req, res) => {
+    db.remove('accounts', req.params.id);
+    res.json({ ok: true });
+  });
+
+  api.post('/investments', (req, res) => {
+    const b = req.body ?? {};
+    const code = b.code ? String(b.code).toUpperCase().trim() : null;
+    const quantity = num(b.quantity);
+    const price = num(b.price);
+    const balance = num(b.balance) ?? (quantity && price ? quantity * price : 0);
+    const i: Investment = {
+      id: b.id ?? `manual:${crypto.randomUUID()}`,
+      source: 'manual',
+      institution: b.institution ?? 'XP',
+      name: b.name || code || 'Investimento',
+      code,
+      assetClass: ASSET_CLASSES.includes(b.assetClass) ? b.assetClass : code ? assetClassFromTicker(code) : 'Outros',
+      quantity,
+      price,
+      balance,
+      updatedAt: new Date().toISOString(),
+    };
+    db.upsertInvestment(i);
+    recordSnapshot(db);
+    res.status(201).json(i);
+  });
+  // Conta internacional (fora do Open Finance), em dólar:
+  // - ticker (ação, ETF, REIT): quantidade de cotas, preço do Yahoo;
+  // - bond ou fundo (nome, sem ticker): saldo de hoje e valor aplicado em US$, atualizados à mão;
+  // - sem ticker e sem nome: caixa em US$.
+  api.post('/foreign-positions', async (req, res) => {
+    const b = req.body ?? {};
+    const ticker = String(b.ticker ?? '').trim().toUpperCase();
+    if (ticker && !/^[A-Z][A-Z0-9.\-]{0,9}$/.test(ticker)) return void res.status(400).json({ error: 'Ticker inválido (ex.: VOO, AAPL, BRK-B).' });
+    const name = String(b.name ?? '').trim();
+    const kind: 'ticker' | 'bond' | 'fund' | 'cash' = ticker ? 'ticker' : !name ? 'cash' : b.kind === 'bond' || b.dueDate ? 'bond' : 'fund';
+    const slug = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+    const id = `manual:us:${kind === 'ticker' ? ticker.toLowerCase() : kind === 'cash' ? 'caixa' : `${kind}:${slug(name)}`}`;
+    // Bond/fundo: quantidade = valor aplicado e preço = saldo / aplicado (preço médio 1), para o ganho em US$ sair do mesmo cálculo.
+    const value = Number(kind === 'ticker' ? b.quantity : b.value ?? b.quantity);
+    if (!(value >= 0)) return void res.status(400).json({ error: kind === 'ticker' ? 'Informe a quantidade de cotas.' : 'Informe o saldo em dólares.' });
+    const invested = num(b.invested);
+    const dueDate = kind === 'bond' ? (typeof b.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.dueDate) ? b.dueDate : null) : null;
+    if (kind === 'bond' && !dueDate) return void res.status(400).json({ error: 'Informe o vencimento do bond.' });
+    const prev = db.investments().find((i) => i.id === id);
+    const others = db.investments().filter((i) => i.currency === 'USD');
+    let fx = prev?.fxRate ?? others.find((i) => i.fxRate)?.fxRate ?? null;
+    let quantity = value;
+    let price: number | null = 1;
+    let avgPrice = num(b.avgPrice) ?? prev?.avgPrice ?? null;
+    if (kind === 'ticker') price = prev?.price ?? null;
+    else if ((kind === 'bond' || kind === 'fund') && invested && invested > 0) {
+      quantity = invested;
+      price = value / invested;
+      avgPrice = 1;
+    } else if (kind !== 'cash') avgPrice = null;
+    try {
+      fx = (await quote(FX_CODE)) ?? fx;
+      if (kind === 'ticker') price = (await quote(ticker, 'USD')) ?? price;
+    } catch {
+      /* sem internet: mantém a última cotação */
+    }
+    if (kind === 'ticker' && price === null) return void res.status(400).json({ error: `Não achei a cotação de ${ticker}. Confira o ticker.` });
+    const i: Investment = {
+      id,
+      source: 'manual',
+      institution: b.institution || prev?.institution || 'XP Global',
+      name: kind === 'ticker' ? name || prev?.name || ticker : kind === 'cash' ? 'Caixa (US$)' : name,
+      code: ticker || null,
+      assetClass: 'Exterior',
+      quantity,
+      price,
+      balance: fx && price ? quantity * price * fx : 0,
+      updatedAt: new Date().toISOString(),
+      currency: 'USD',
+      fxRate: fx,
+      avgPrice,
+      purchaseFx: num(b.purchaseFx) ?? prev?.purchaseFx ?? null,
+      dueDate,
+      fixedRate: kind === 'bond' ? num(b.rate) : null,
+      rateType: null,
+    };
+    db.upsertInvestment(i);
+    recordSnapshot(db);
+    res.json(i);
+  });
+  api.delete('/investments/:id', (req, res) => {
+    db.remove('investments', req.params.id);
+    res.json({ ok: true });
+  });
+
+  api.post('/liabilities', (req, res) => {
+    const b = req.body ?? {};
+    const l: Liability = {
+      id: b.id ?? `manual:${crypto.randomUUID()}`,
+      source: 'manual',
+      institution: b.institution ?? 'Caixa',
+      name: b.name ?? 'Financiamento imobiliário',
+      outstanding: Number(b.outstanding ?? 0),
+      installment: num(b.installment),
+      remainingInstallments: num(b.remainingInstallments),
+      annualRate: num(b.annualRate),
+    };
+    db.upsertLiability(l);
+    recordSnapshot(db);
+    res.status(201).json(l);
+  });
+  api.delete('/liabilities/:id', (req, res) => {
+    db.remove('liabilities', req.params.id);
+    res.json({ ok: true });
+  });
+
+  app.use('/api', api);
+
+  // Em produção, serve a interface já compilada.
+  const dist = path.resolve('dist');
+  if (fs.existsSync(path.join(dist, 'index.html'))) {
+    app.use(express.static(dist));
+    app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  }
+  return app;
+}
