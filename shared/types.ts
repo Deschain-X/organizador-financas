@@ -78,6 +78,7 @@ export const CATEGORIES = [
   'Transferências',
   'Investimentos',
   'Pagamento de fatura',
+  'Ignorado',
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
@@ -87,6 +88,7 @@ export const NON_SPENDING: ReadonlySet<Category> = new Set<Category>([
   'Transferências',
   'Investimentos',
   'Pagamento de fatura',
+  'Ignorado',
 ]);
 
 export const ASSET_CLASSES = [

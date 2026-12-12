@@ -1,6 +1,6 @@
 // Ícone e cor de cada categoria, usados na tela de Gastos e nas movimentações.
 import {
-  Briefcase, Building2, Car, CircleDollarSign, Dumbbell, Film, GraduationCap, HeartPulse, House, Landmark, Plane, Receipt,
+  Briefcase, Building2, EyeOff, Car, CircleDollarSign, Dumbbell, Film, GraduationCap, HeartPulse, House, Landmark, Plane, Receipt,
   Repeat, ShoppingBag, ShoppingBasket, Tag, TrendingUp, Utensils, Wallet, Zap, ArrowLeftRight, type LucideIcon,
 } from 'lucide-react';
 import type { Category } from '../shared/types';
@@ -26,6 +26,7 @@ export const CATEGORY_META: Record<Category, { icon: LucideIcon; color: string }
   Transferências: { icon: ArrowLeftRight, color: '#64748b' },
   Investimentos: { icon: TrendingUp, color: '#a27712' },
   'Pagamento de fatura': { icon: Wallet, color: '#64748b' },
+  Ignorado: { icon: EyeOff, color: '#94a3b8' },
 };
 
 export const ACCOUNT_ICON = { conta: Landmark, poupanca: Landmark, cartao: Building2, bem: House } as const;

@@ -58,7 +58,7 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     currency: 'BRL', avgPrice: null, fxRate: null, purchaseFx: null,
   };
 
-  const ruleKey = (d: string) => normalize(d).replace(/\(parcela[^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+  const ruleKey = (d: string) => normalize(d).replace(/\(parcela[^)]*\)/g, '').replace(/\b\d{1,2}\s*\/\s*\d{1,2}\b/g, '').replace(/\s+/g, ' ').trim();
 
   const getSetting = <T>(key: string, fallback: T): T => {
     const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;

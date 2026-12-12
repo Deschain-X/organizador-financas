@@ -372,3 +372,15 @@ describe('Pix devolvido: mesma pessoa', () => {
     expect(db.transactions().every((t) => t.category === 'Transferências')).toBe(true);
   });
 });
+
+describe('ignorar lançamento', () => {
+  it('ignorar uma parcela ignora todas, inclusive as futuras, e sai dos gastos', () => {
+    const db = openDb(':memory:');
+    const p = (id: string, n: number, date: string) => ({ id, accountId: 'nu', date, description: `Adaptaorg ${n}/12`, amount: -99, category: 'Educação' as const, source: 'pluggy' as const });
+    db.upsertTransaction(p('a', 3, '2026-08-11'));
+    db.upsertTransaction(p('b', 7, '2026-12-11'));
+    expect(db.learnCategory('a', 'Ignorado')).toBe(2);
+    db.upsertTransaction(p('c', 8, '2027-01-11'));
+    expect(db.transactions().every((t) => t.category === 'Ignorado')).toBe(true);
+  });
+});
