@@ -148,6 +148,8 @@ export interface Investment {
   purchaseFx?: number | null;
   /** Instituição onde a aplicação está guardada (a conexão do banco/corretora), quando difere do emissor. */
   custody?: string | null;
+  /** Valor bruto, antes do IR estimado (como o banco mostra). */
+  gross?: number | null;
 }
 
 export interface Liability {

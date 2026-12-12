@@ -279,6 +279,13 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
       price,
       balance,
       updatedAt: new Date().toISOString(),
+      // Opcional: título fora do Open Finance (ex.: Tesouro que a conexão não trouxe).
+      amountOriginal: num(b.amountOriginal),
+      purchaseDate: b.purchaseDate ?? null,
+      dueDate: b.dueDate ?? null,
+      rateType: b.rateType ?? null,
+      rate: num(b.rate),
+      fixedRate: num(b.fixedRate),
     };
     db.upsertInvestment(i);
     recordSnapshot(db);

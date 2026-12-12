@@ -351,7 +351,7 @@ export function bankLabel(name: string | null | undefined): string {
   return (name ?? '').trim();
 }
 
-export interface BankRow { bank: string; cash: number; invested: number; property: number; cards: number; loans: number; net: number }
+export interface BankRow { bank: string; cash: number; invested: number; property: number; cards: number; loans: number; net: number; /** Investido bruto, antes do IR estimado. */ grossInvested: number }
 
 /** Patrimônio líquido de cada banco/corretora: saldo em conta + investido + bens − fatura aberta − financiamentos. */
 export function netWorthByBank(accounts: Account[], investments: Investment[], liabilities: Liability[]): BankRow[] {
@@ -359,7 +359,7 @@ export function netWorthByBank(accounts: Account[], investments: Investment[], l
   const row = (name: string | null | undefined) => {
     const bank = bankLabel(name);
     let r = rows.get(bank);
-    if (!r) rows.set(bank, (r = { bank, cash: 0, invested: 0, property: 0, cards: 0, loans: 0, net: 0 }));
+    if (!r) rows.set(bank, (r = { bank, cash: 0, invested: 0, property: 0, cards: 0, loans: 0, net: 0, grossInvested: 0 }));
     return r;
   };
   for (const a of accounts) {
@@ -369,7 +369,11 @@ export function netWorthByBank(accounts: Account[], investments: Investment[], l
     else if (a.kind === 'cartao') r.cards += Math.max(0, a.balance);
   }
   // Posições em dólar (inclusive o caixa em US$) ficam na conta internacional.
-  for (const i of investments) row(i.currency === 'USD' ? 'XP Global' : i.custody || i.institution).invested += i.balance;
+  for (const i of investments) {
+    const r = row(i.currency === 'USD' ? 'XP Global' : i.custody || i.institution);
+    r.invested += i.balance;
+    r.grossInvested += Math.max(i.balance, i.gross ?? 0);
+  }
   for (const l of liabilities) row(l.institution).loans += l.outstanding;
   for (const r of rows.values()) r.net = r.cash + r.invested + r.property - r.cards - r.loans;
   return [...rows.values()].filter((r) => Math.abs(r.net) > 0.5 || r.cards || r.loans).sort((a, b) => b.net - a.net);

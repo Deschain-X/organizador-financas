@@ -39,7 +39,7 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
   addColumns('investments', {
     amount_original: 'REAL', purchase_date: 'TEXT', due_date: 'TEXT', rate_type: 'TEXT', rate: 'REAL', fixed_rate: 'REAL',
     twelve_month_rate: 'REAL', status: "TEXT DEFAULT 'active'", withdrawn_date: 'TEXT', withdrawn_amount: 'REAL',
-    currency: "TEXT DEFAULT 'BRL'", avg_price: 'REAL', fx_rate: 'REAL', purchase_fx: 'REAL', custody: 'TEXT',
+    currency: "TEXT DEFAULT 'BRL'", avg_price: 'REAL', fx_rate: 'REAL', purchase_fx: 'REAL', custody: 'TEXT', gross: 'REAL',
   });
   // A primeira versão da conta internacional era um saldo único com code USDBRL=X: vira a posição "Caixa (US$)".
   db.prepare(
@@ -51,11 +51,11 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     amount_original AS amountOriginal, purchase_date AS purchaseDate, due_date AS dueDate, rate_type AS rateType, rate,
     fixed_rate AS fixedRate, twelve_month_rate AS twelveMonthRate, COALESCE(status, 'active') AS status,
     withdrawn_date AS withdrawnDate, withdrawn_amount AS withdrawnAmount, COALESCE(currency, 'BRL') AS currency,
-    avg_price AS avgPrice, fx_rate AS fxRate, purchase_fx AS purchaseFx, custody`;
+    avg_price AS avgPrice, fx_rate AS fxRate, purchase_fx AS purchaseFx, custody, gross`;
   const invDefaults = {
     amountOriginal: null, purchaseDate: null, dueDate: null, rateType: null, rate: null, fixedRate: null,
     twelveMonthRate: null, status: 'active', withdrawnDate: null, withdrawnAmount: null,
-    currency: 'BRL', avgPrice: null, fxRate: null, purchaseFx: null, custody: null,
+    currency: 'BRL', avgPrice: null, fxRate: null, purchaseFx: null, custody: null, gross: null,
   };
 
   const ruleKey = (d: string) => normalize(d)
@@ -218,10 +218,10 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
       db.prepare(
         `INSERT INTO investments (id, source, institution, name, code, asset_class, quantity, price, balance, updated_at,
            amount_original, purchase_date, due_date, rate_type, rate, fixed_rate, twelve_month_rate, status, withdrawn_date, withdrawn_amount,
-           currency, avg_price, fx_rate, purchase_fx, custody)
+           currency, avg_price, fx_rate, purchase_fx, custody, gross)
          VALUES (@id, @source, @institution, @name, @code, @assetClass, @quantity, @price, @balance, @updatedAt,
            @amountOriginal, @purchaseDate, @dueDate, @rateType, @rate, @fixedRate, @twelveMonthRate, @status, @withdrawnDate, @withdrawnAmount,
-           @currency, @avgPrice, @fxRate, @purchaseFx, @custody)
+           @currency, @avgPrice, @fxRate, @purchaseFx, @custody, @gross)
          ON CONFLICT(id) DO UPDATE SET institution=excluded.institution, name=excluded.name, code=excluded.code,
            asset_class=excluded.asset_class, quantity=excluded.quantity, price=excluded.price, balance=excluded.balance,
            updated_at=excluded.updated_at, amount_original=excluded.amount_original, purchase_date=excluded.purchase_date,
@@ -229,7 +229,7 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
            twelve_month_rate=excluded.twelve_month_rate, status=excluded.status,
            withdrawn_date=COALESCE(excluded.withdrawn_date, withdrawn_date), withdrawn_amount=COALESCE(excluded.withdrawn_amount, withdrawn_amount),
            currency=excluded.currency, avg_price=excluded.avg_price, fx_rate=excluded.fx_rate, purchase_fx=excluded.purchase_fx,
-           custody=COALESCE(excluded.custody, custody)`,
+           custody=COALESCE(excluded.custody, custody), gross=excluded.gross`,
       ).run({ ...invDefaults, ...i });
     },
 

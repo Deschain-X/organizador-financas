@@ -118,12 +118,13 @@ describe('netWorth', () => {
 describe('netWorthByBank', () => {
   it('agrupa por onde o dinheiro está, usando a custódia e não o emissor', () => {
     const loan: Liability = { id: 'l', source: 'manual', institution: 'Caixa Econômica Federal', name: 'Financiamento', outstanding: 200000, installment: 2500, remainingInstallments: 300, annualRate: 9 };
-    const cdb = { ...inv('CDB Banco Inter', 'Renda fixa', 50000), institution: 'Banco Inter', custody: 'XP' };
+    const cdb = { ...inv('CDB Banco Inter', 'Renda fixa', 50000), institution: 'Banco Inter', custody: 'XP', gross: 52000 };
     const nuCaixinha = { ...inv('Caixinha', 'Renda fixa', 3000), institution: 'Nu Pagamentos S.A.' };
     const rows = netWorthByBank([acc('conta', 5000), acc('cartao', 1200)], [cdb, nuCaixinha, inv('PETR4', 'Ações', 10000)], [loan]);
     expect(rows.map((r) => [r.bank, r.net])).toEqual([['XP', 60000], ['Nubank', 6800], ['Caixa', -200000]]);
     expect(bankLabel('XP Global')).toBe('XP Global');
     expect(bankLabel('MeuPluggy')).toBe('XP');
+    expect(rows[0].grossInvested).toBe(62000);
     expect(bankLabel('Banco do Brasil S.A.')).toBe('Banco do Brasil');
   });
 });

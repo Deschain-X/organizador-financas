@@ -88,7 +88,10 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
                     <div className="bank-meter"><i className={b.net < 0 ? 'neg' : ''} style={{ width: `${(Math.abs(b.net) / bankMax) * 100}%` }} /></div>
                   </td>
                   <td className="num hide-sm">{b.cash || b.property ? brl(b.cash + b.property) : '—'}</td>
-                  <td className="num">{b.invested ? brl(b.invested) : '—'}</td>
+                  <td className="num">
+                    {b.invested ? brl(b.invested) : '—'}
+                    {b.grossInvested - b.invested > 1 && <div className="muted small">bruto {brl(b.grossInvested)}</div>}
+                  </td>
                   <td className="num hide-sm">{b.cards + b.loans ? `−${brl(b.cards + b.loans)}` : '—'}</td>
                   <td className={`num ${b.net < 0 ? 'neg' : ''}`}><b>{brl(b.net)}</b></td>
                   <td className="num hide-sm">{b.net > 0 && bankTotal > 0 ? pct((b.net / bankTotal) * 100) : '—'}</td>
@@ -107,7 +110,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
             </tfoot>
           </table>
         </div>
-        <p className="muted">Saldos de hoje. Cada aplicação entra no banco ou corretora onde está guardada, não no emissor do título; a fatura aberta do cartão e o financiamento descontam do banco de origem.</p>
+        <p className="muted">Saldos de hoje, líquidos do IR estimado; "bruto" é antes do IR, como o banco costuma mostrar. Na renda fixa isenta (CRI, CRA, debêntures incentivadas) a conexão traz o valor de mercado, que difere do "saldo na taxa de compra" (curva) da XP. Cada aplicação entra no banco ou corretora onde está guardada, não no emissor do título; a fatura aberta do cartão e o financiamento descontam do banco de origem.</p>
       </div>
 
       <div className="card">

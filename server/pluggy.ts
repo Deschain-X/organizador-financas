@@ -160,6 +160,8 @@ export function mapInvestment(i: PInvestment, fallbackInstitution: string, now: 
     institution: i.institution?.name ?? fallbackInstitution,
     // Onde a aplicação está guardada (a conexão), não o emissor do título.
     custody: fallbackInstitution,
+    // Bruto antes do IR estimado (é o "saldo" que a XP mostra nos CDBs); balance é o líquido.
+    gross: i.amount ?? null,
     name: i.name,
     // Só ativos de bolsa têm ticker cotável; debêntures, CRIs etc. trazem códigos que não estão na B3 à vista.
     code: i.code && /^[A-Z]{4}\d{1,2}$/.test(i.code) && (i.type === 'EQUITY' || i.type === 'ETF') ? i.code : null,
