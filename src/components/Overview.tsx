@@ -2,8 +2,9 @@ import type { Dashboard } from '../../shared/types';
 import { brl, pct } from '../api';
 import { IncomeExpenseChart, NetWorthChart } from './Charts';
 import { SuggestionList } from './Suggestions';
+import { Money } from './Money';
 
-type GoTo = (tab: 'overview' | 'spending' | 'portfolio' | 'suggestions' | 'settings') => void;
+type GoTo = (tab: 'overview' | 'spending' | 'portfolio' | 'projection' | 'suggestions' | 'settings') => void;
 
 export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
   const { netWorth: nw, spending } = data;
@@ -20,24 +21,24 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
       )}
       <div className="grid">
         <div className="card tile hero">
-          <div className="label">Patrimônio líquido</div>
-          <div className={`value ${nw.netWorth < 0 ? 'neg' : ''}`}>{brl(nw.netWorth)}</div>
+          <div className="label"><span className="emoji" aria-hidden>💎</span>Patrimônio líquido</div>
+          <div className={`value ${nw.netWorth < 0 ? 'neg' : ''}`}><Money value={nw.netWorth} /></div>
           <div className="sub">Bens {brl(nw.assets)} menos dívidas {brl(nw.liabilities)}</div>
         </div>
         <div className="card tile">
-          <div className="label">Investido</div>
-          <div className="value">{brl(nw.invested)}</div>
+          <div className="label"><span className="emoji" aria-hidden>📈</span>Investido</div>
+          <div className="value"><Money value={nw.invested} /></div>
           <div className="sub">{data.investments.length} aplicações</div>
         </div>
         <div className="card tile">
-          <div className="label">Em conta</div>
-          <div className="value">{brl(nw.cash)}</div>
+          <div className="label"><span className="emoji" aria-hidden>🏦</span>Em conta</div>
+          <div className="value"><Money value={nw.cash} /></div>
           <div className="sub">{data.accounts.filter((a) => a.kind === 'conta' || a.kind === 'poupanca').length} contas
             {nw.property > 0 && ` · bens ${brl(nw.property)}`}</div>
         </div>
         <div className="card tile">
-          <div className="label">Gastos do mês</div>
-          <div className="value">{brl(spending.expenses)}</div>
+          <div className="label"><span className="emoji" aria-hidden>🛍️</span>Gastos do mês</div>
+          <div className="value"><Money value={spending.expenses} /></div>
           <div className="sub">
             Renda {brl(spending.income)}
             {spending.savingsRate !== null && ` · poupou ${pct(spending.savingsRate * 100)}`}
@@ -47,18 +48,27 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
 
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
         <div className="card">
-          <h2>Evolução do patrimônio líquido</h2>
+          <h2>📈 Evolução do patrimônio líquido</h2>
           <NetWorthChart history={data.history} />
         </div>
         <div className="card">
-          <h2>Renda e gastos por mês</h2>
+          <h2>💸 Renda e gastos por mês</h2>
           <IncomeExpenseChart monthly={spending.monthly} />
         </div>
       </div>
 
+      <div className="card teaser">
+        <span className="big" aria-hidden>🚀</span>
+        <div>
+          <b>Quanto o seu patrimônio pode virar?</b>
+          <div className="muted">Brinque com aportes, rendimento e prazo e veja suas próximas conquistas.</div>
+        </div>
+        <button className="btn primary" onClick={() => goTo('projection')}>Ver projeções</button>
+      </div>
+
       {data.suggestions.length > 0 && (
         <div className="card">
-          <h2>Principais sugestões</h2>
+          <h2>💡 Principais sugestões</h2>
           <SuggestionList items={data.suggestions.slice(0, 3)} />
           {data.suggestions.length > 3 && (
             <button className="btn link" onClick={() => goTo('suggestions')}>

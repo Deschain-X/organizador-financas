@@ -1,38 +1,64 @@
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Dashboard } from '../../shared/types';
-import { brl, dateBr, monthLabel } from '../api';
+import { brl, dateBr, monthLabel, pct } from '../api';
 
-const compact = (v: number) =>
+export const compact = (v: number) =>
   Math.abs(v) >= 1_000_000 ? `${(v / 1_000_000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mi` : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)} mil` : String(Math.round(v));
 
-const axis = { stroke: 'var(--text-secondary)', fontSize: 12, tickLine: false, axisLine: false } as const;
+export const axis = { stroke: 'var(--text-secondary)', fontSize: 12, tickLine: false, axisLine: false } as const;
+
+/** Paleta da carteira: tons de azul e amarelo intercalados, para vizinhos se distinguirem. */
+export const CLASS_COLORS = ['#2d6bff', '#ffc527', '#0b1d5a', '#7fb0ff', '#e8a400', '#12b8a6', '#ffe07a', '#5a3fd6'];
 
 export function NetWorthChart({ history }: { history: Dashboard['history'] }) {
   if (history.length < 2) {
-    return <p className="muted">O gráfico aparece a partir do segundo dia de uso: o app guarda uma foto do patrimônio por dia.</p>;
+    return <p className="muted">🌱 O gráfico aparece a partir do segundo dia de uso: o app guarda uma foto do patrimônio por dia.</p>;
   }
+  const first = history[0].netWorth;
+  const last = history[history.length - 1].netWorth;
+  const up = last >= first;
   return (
-    <div style={{ height: 240 }}>
-      <ResponsiveContainer>
-        <LineChart data={history} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-          <CartesianGrid vertical={false} stroke="var(--grid)" />
-          <XAxis dataKey="date" tickFormatter={(d: string) => dateBr(d).slice(0, 5)} {...axis} minTickGap={24} />
-          <YAxis tickFormatter={compact} {...axis} width={64} domain={['auto', 'auto']} />
-          <Tooltip
-            cursor={{ stroke: 'var(--text-secondary)', strokeDasharray: '3 3' }}
-            content={({ active, payload }) =>
-              active && payload?.[0] ? (
-                <div className="chart-tip">
-                  <div className="k">{dateBr(String(payload[0].payload.date))}</div>
-                  <div>Patrimônio líquido: {brl(Number(payload[0].value))}</div>
-                </div>
-              ) : null
-            }
-          />
-          <Line type="monotone" dataKey="netWorth" stroke="var(--series-1)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
+    <>
+      <div style={{ height: 240 }}>
+        <ResponsiveContainer>
+          <AreaChart data={history} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <defs>
+              <linearGradient id="nw-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--series-1)" stopOpacity={0.55} />
+                <stop offset="75%" stopColor="var(--series-2)" stopOpacity={0.18} />
+                <stop offset="100%" stopColor="var(--series-2)" stopOpacity={0} />
+              </linearGradient>
+              <linearGradient id="nw-stroke" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="var(--series-1)" />
+                <stop offset="100%" stopColor="#7fb0ff" />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="var(--grid)" strokeDasharray="4 6" />
+            <XAxis dataKey="date" tickFormatter={(d: string) => dateBr(d).slice(0, 5)} {...axis} minTickGap={24} />
+            <YAxis tickFormatter={compact} {...axis} width={64} domain={['auto', 'auto']} />
+            <Tooltip
+              cursor={{ stroke: 'var(--series-2)', strokeWidth: 2, strokeDasharray: '4 4' }}
+              content={({ active, payload }) =>
+                active && payload?.[0] ? (
+                  <div className="chart-tip">
+                    <div className="k">📅 {dateBr(String(payload[0].payload.date))}</div>
+                    <div className="row"><i style={{ background: 'var(--series-1)' }} />Patrimônio <b>{brl(Number(payload[0].value))}</b></div>
+                  </div>
+                ) : null
+              }
+            />
+            <Area
+              type="monotone" dataKey="netWorth" stroke="url(#nw-stroke)" strokeWidth={3} fill="url(#nw-fill)"
+              dot={false} activeDot={{ r: 7, fill: 'var(--series-2)', stroke: '#fff', strokeWidth: 3 }}
+              animationDuration={1400} animationEasing="ease-out"
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <p className="muted" style={{ margin: '8px 0 0' }}>
+        {up ? '🎉' : '🫣'} No período, seu patrimônio {up ? 'cresceu' : 'caiu'} <b className={up ? 'pos' : 'neg'}>{brl(Math.abs(last - first))}</b>.
+      </p>
+    </>
   );
 }
 
@@ -43,25 +69,38 @@ export function IncomeExpenseChart({ monthly }: { monthly: Dashboard['spending']
     <>
       <div style={{ height: 240 }}>
         <ResponsiveContainer>
-          <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2}>
-            <CartesianGrid vertical={false} stroke="var(--grid)" />
+          <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={4}>
+            <defs>
+              <linearGradient id="bar-income" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#7fb0ff" />
+                <stop offset="100%" stopColor="var(--series-1)" />
+              </linearGradient>
+              <linearGradient id="bar-expense" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#ffe07a" />
+                <stop offset="100%" stopColor="var(--series-2)" />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="var(--grid)" strokeDasharray="4 6" />
             <XAxis dataKey="month" tickFormatter={monthLabel} {...axis} />
             <YAxis tickFormatter={compact} {...axis} width={64} />
             <Tooltip
-              cursor={{ fill: 'var(--grid)', opacity: 0.5 }}
-              content={({ active, payload }) =>
-                active && payload?.length ? (
+              cursor={{ fill: 'var(--blue-100)', opacity: 0.6, radius: 10 } as object}
+              content={({ active, payload }) => {
+                if (!active || !payload?.length) return null;
+                const p = payload[0].payload as { month: string; income: number; expenses: number };
+                const left = p.income - p.expenses;
+                return (
                   <div className="chart-tip">
-                    <div className="k">{monthLabel(String(payload[0].payload.month))}</div>
-                    <div>Renda: {brl(Number(payload[0].payload.income))}</div>
-                    <div>Gastos: {brl(Number(payload[0].payload.expenses))}</div>
-                    <div>Sobra: {brl(Number(payload[0].payload.income) - Number(payload[0].payload.expenses))}</div>
+                    <div className="k">🗓️ {monthLabel(p.month)}</div>
+                    <div className="row"><i style={{ background: 'var(--series-1)' }} />Renda <b>{brl(p.income)}</b></div>
+                    <div className="row"><i style={{ background: 'var(--series-2)' }} />Gastos <b>{brl(p.expenses)}</b></div>
+                    <div className="row">{left >= 0 ? '🐷' : '⚠️'} Sobra <b className={left >= 0 ? 'pos' : 'neg'}>{brl(left)}</b></div>
                   </div>
-                ) : null
-              }
+                );
+              }}
             />
-            <Bar dataKey="income" name="Renda" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={18} />
-            <Bar dataKey="expenses" name="Gastos" fill="var(--series-2)" radius={[4, 4, 0, 0]} maxBarSize={18} />
+            <Bar dataKey="income" name="Renda" fill="url(#bar-income)" radius={[8, 8, 3, 3]} maxBarSize={22} animationDuration={900} />
+            <Bar dataKey="expenses" name="Gastos" fill="url(#bar-expense)" radius={[8, 8, 3, 3]} maxBarSize={22} animationDuration={900} animationBegin={150} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -70,5 +109,91 @@ export function IncomeExpenseChart({ monthly }: { monthly: Dashboard['spending']
         <span><i style={{ background: 'var(--series-2)' }} />Gastos</span>
       </div>
     </>
+  );
+}
+
+export function AllocationDonut({ rows, total }: { rows: Dashboard['allocation']; total: number }) {
+  const data = rows.filter((r) => r.value > 0);
+  return (
+    <div style={{ position: 'relative', height: 230 }}>
+      <ResponsiveContainer>
+        <PieChart>
+          <Pie
+            data={data} dataKey="value" nameKey="assetClass" innerRadius="62%" outerRadius="92%" paddingAngle={3} cornerRadius={8}
+            stroke="none" animationDuration={1100} startAngle={90} endAngle={-270}
+          >
+            {data.map((r, i) => <Cell key={r.assetClass} fill={CLASS_COLORS[i % CLASS_COLORS.length]} />)}
+          </Pie>
+          <Tooltip
+            content={({ active, payload }) =>
+              active && payload?.[0] ? (
+                <div className="chart-tip">
+                  <div className="k">{String(payload[0].name)}</div>
+                  <div className="row">Valor <b>{brl(Number(payload[0].value))}</b></div>
+                  <div className="row">Fatia <b>{pct((Number(payload[0].value) / Math.max(1, total)) * 100)}</b></div>
+                </div>
+              ) : null
+            }
+          />
+        </PieChart>
+      </ResponsiveContainer>
+      <div className="donut-center">
+        <div>
+          <div className="muted">Total investido</div>
+          <div className="v">{compact(total)}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export interface ProjectionPoint { year: number; label: string; contributed: number; growth: number; total: number; low: number; high: number }
+
+export function ProjectionChart({ points, goal }: { points: ProjectionPoint[]; goal: number | null }) {
+  return (
+    <div style={{ height: 320 }}>
+      <ResponsiveContainer>
+        <AreaChart data={points} margin={{ top: 16, right: 12, bottom: 0, left: 0 }}>
+          <defs>
+            <linearGradient id="pj-contrib" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--series-2)" stopOpacity={0.95} />
+              <stop offset="100%" stopColor="var(--series-2)" stopOpacity={0.55} />
+            </linearGradient>
+            <linearGradient id="pj-growth" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#7fb0ff" stopOpacity={0.95} />
+              <stop offset="100%" stopColor="var(--series-1)" stopOpacity={0.75} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke="var(--grid)" strokeDasharray="4 6" />
+          <XAxis dataKey="label" {...axis} minTickGap={16} />
+          <YAxis tickFormatter={compact} {...axis} width={64} />
+          <Tooltip
+            cursor={{ stroke: 'var(--text-secondary)', strokeDasharray: '4 4' }}
+            content={({ active, payload }) => {
+              if (!active || !payload?.length) return null;
+              const p = payload[0].payload as ProjectionPoint;
+              return (
+                <div className="chart-tip">
+                  <div className="k">🗓️ {p.label} {p.year > 0 && `(daqui a ${p.year} ${p.year === 1 ? 'ano' : 'anos'})`}</div>
+                  <div className="row"><i style={{ background: 'var(--series-2)' }} />Você colocou <b>{brl(p.contributed)}</b></div>
+                  <div className="row"><i style={{ background: 'var(--series-1)' }} />Rendimentos <b>{brl(p.growth)}</b></div>
+                  <div className="row">🚀 Total <b>{brl(p.total)}</b></div>
+                  <div className="row muted">Faixa <b>{compact(p.low)} a {compact(p.high)}</b></div>
+                </div>
+              );
+            }}
+          />
+          <Area type="monotone" dataKey="high" stroke="none" fill="var(--series-1)" fillOpacity={0.08} animationDuration={1200} isAnimationActive />
+          <Area type="monotone" dataKey="contributed" stackId="t" stroke="var(--yellow-600)" strokeWidth={2} fill="url(#pj-contrib)" animationDuration={1200} />
+          <Area type="monotone" dataKey="growth" stackId="t" stroke="var(--series-1)" strokeWidth={3} fill="url(#pj-growth)" animationDuration={1400}
+            activeDot={{ r: 7, fill: 'var(--series-2)', stroke: '#fff', strokeWidth: 3 }} />
+          <Area type="monotone" dataKey="low" stroke="var(--series-1)" strokeDasharray="5 5" strokeWidth={1.5} fill="none" animationDuration={1200} />
+          {goal !== null && (
+            <ReferenceLine y={goal} stroke="var(--yellow-600)" strokeWidth={2} strokeDasharray="6 4"
+              label={{ value: `🎯 Meta ${compact(goal)}`, position: 'insideTopLeft', fill: 'var(--text-primary)', fontSize: 12, fontWeight: 700 }} />
+          )}
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
   );
 }

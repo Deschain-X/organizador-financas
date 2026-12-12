@@ -54,7 +54,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       <BankConnections reload={reload} />
 
       <div className="card">
-        <h2>Alocação-alvo da carteira</h2>
+        <h2>🎯 Alocação-alvo da carteira</h2>
         <p className="muted">Quanto da carteira você quer em cada classe. Precisa somar 100%.</p>
         <form className="inline" onSubmit={(e) => { e.preventDefault(); void run(() => api.saveSettings({ targets }), 'Metas salvas.'); }}>
           {ASSET_CLASSES.map((c) => (
@@ -68,7 +68,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>Orçamento mensal por categoria</h2>
+        <h2>📋 Orçamento mensal por categoria</h2>
         <p className="muted">Deixe em branco as categorias sem limite.</p>
         <form className="inline" onSubmit={(e) => { e.preventDefault(); void run(() => api.saveSettings({ budgets }), 'Orçamentos salvos.'); }}>
           {CATEGORIES.filter((c) => !NON_SPENDING.has(c)).map((c) => (
@@ -89,7 +89,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>Taxa de referência (CDI ao ano)</h2>
+        <h2>📐 Taxa de referência (CDI ao ano)</h2>
         <p className="muted">Usada para dizer se vale mais amortizar uma dívida ou investir. Atualize quando o CDI mudar.</p>
         <form className="inline" onSubmit={(e) => { e.preventDefault(); void run(() => api.saveSettings({ referenceRate: rate }), 'Taxa salva.'); }}>
           <label>CDI (% a.a.)<input type="number" step="0.01" value={rate} onChange={(e) => setRate(Number(e.target.value))} /></label>
@@ -98,7 +98,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>Importar extrato (plano B)</h2>
+        <h2>📥 Importar extrato (plano B)</h2>
         <p className="muted">CSV da conta ou do cartão do Nubank, ou OFX de qualquer banco (BB, Caixa, XP). Lançamentos repetidos não são duplicados.</p>
         <form
           className="inline"
@@ -128,7 +128,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>Cadastro manual</h2>
+        <h2>🖊️ Cadastro manual</h2>
         <p className="muted">Para o que a conexão automática não trouxer. Itens vindos dos bancos aparecem sozinhos e não precisam de cadastro.</p>
 
         <h3>Conta, cartão ou bem</h3>

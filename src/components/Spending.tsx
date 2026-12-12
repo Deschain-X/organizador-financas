@@ -32,7 +32,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
   return (
     <div className="stack">
       <div className="card">
-        <h2>Gastos por categoria em {monthLabel(data.month)}</h2>
+        <h2>🛒 Gastos por categoria em {monthLabel(data.month)}</h2>
         {rows.length === 0 ? (
           <p className="muted">Sem gastos registrados neste mês.</p>
         ) : (
@@ -59,7 +59,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
             <div className="legend">
               <span><i style={{ background: 'var(--series-1)' }} />Gasto no mês</span>
               <span><i style={{ background: 'var(--critical)' }} />Acima do orçamento</span>
-              <span><i className="tick" style={{ background: 'var(--neutral)' }} />Média dos 3 meses anteriores</span>
+              <span><i className="tick" style={{ background: 'var(--yellow-600)' }} />Média dos 3 meses anteriores</span>
               <span><i className="tick" style={{ background: 'var(--text-primary)' }} />Orçamento</span>
             </div>
           </>
@@ -67,7 +67,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>Lançar gasto ou entrada</h2>
+        <h2>✍️ Lançar gasto ou entrada</h2>
         <form className="inline" onSubmit={add}>
           <label>Data<input type="date" name="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></label>
           <label style={{ flex: 1, minWidth: 160 }}>Descrição<input name="description" required placeholder="Ex.: Padaria" /></label>
@@ -83,7 +83,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>Movimentações</h2>
+        <h2>🧾 Movimentações</h2>
         <form className="inline" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 8 }}>
           <input placeholder="Buscar" value={filter} onChange={(e) => setFilter(e.target.value)} />
           <select value={cat} onChange={(e) => setCat(e.target.value)}>

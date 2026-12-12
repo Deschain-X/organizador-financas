@@ -6,13 +6,15 @@ import { Spending } from './components/Spending';
 import { Portfolio } from './components/Portfolio';
 import { Suggestions } from './components/Suggestions';
 import { Settings } from './components/Settings';
+import { Projection } from './components/Projection';
 
 const TABS = [
-  ['overview', 'Visão geral'],
-  ['spending', 'Gastos'],
-  ['portfolio', 'Carteira'],
-  ['suggestions', 'Sugestões'],
-  ['settings', 'Contas e ajustes'],
+  ['overview', 'Visão geral', '🏠'],
+  ['spending', 'Gastos', '🛒'],
+  ['portfolio', 'Carteira', '📊'],
+  ['projection', 'Projeções', '🚀'],
+  ['suggestions', 'Sugestões', '💡'],
+  ['settings', 'Contas e ajustes', '⚙️'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -62,15 +64,22 @@ export function App() {
   return (
     <div className="layout">
       <header className="top">
-        <h1>Organizador de finanças</h1>
+        <div className="brand">
+          <span className="logo" aria-hidden>🪙</span>
+          <div>
+            <h1>Organizador de finanças</h1>
+            <div className="tagline">Seu dinheiro, seus planos, tudo num lugar só</div>
+          </div>
+        </div>
         <div className="sync">
           {data && (
             <span>
+              <span className="dot" />
               Bancos: {ago(data.lastSync.pluggy)} · Cotações: {ago(data.lastSync.quotes)}
             </span>
           )}
           <button className="btn" onClick={syncNow} disabled={syncing}>
-            {syncing ? 'Atualizando…' : 'Atualizar agora'}
+            {syncing ? <><span className="spin">🔄</span> Atualizando…</> : '🔄 Atualizar agora'}
           </button>
         </div>
       </header>
@@ -78,21 +87,23 @@ export function App() {
       {error && <p className="error">{error}</p>}
 
       <nav className="tabs" role="tablist">
-        {TABS.map(([id, label]) => (
+        {TABS.map(([id, label, icon]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+            <span className="ico" aria-hidden>{icon}</span>
             {label}
-            {id === 'suggestions' && data && data.suggestions.length > 0 ? ` (${data.suggestions.length})` : ''}
+            {id === 'suggestions' && data && data.suggestions.length > 0 && <span className="count">{data.suggestions.length}</span>}
           </button>
         ))}
       </nav>
 
       {!data ? (
-        <p className="muted">Carregando…</p>
+        <p className="muted"><span className="spin">🪙</span> Carregando…</p>
       ) : (
         <>
           {tab === 'overview' && <Overview data={data} goTo={setTab} />}
           {tab === 'spending' && <Spending data={data} reload={reload} />}
           {tab === 'portfolio' && <Portfolio data={data} />}
+          {tab === 'projection' && <Projection data={data} />}
           {tab === 'suggestions' && <Suggestions data={data} />}
           {tab === 'settings' && <Settings data={data} reload={reload} />}
         </>

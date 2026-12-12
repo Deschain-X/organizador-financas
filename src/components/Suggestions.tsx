@@ -1,8 +1,8 @@
 import type { Dashboard, Suggestion } from '../../shared/types';
-import { brl } from '../api';
+import { Money } from './Money';
 
 const PRIORITY = { 1: 'Urgente', 2: 'Importante', 3: 'Quando puder' } as const;
-const KIND = { gasto: 'Gastos', carteira: 'Carteira', reserva: 'Reserva', divida: 'Dívidas' } as const;
+const KIND = { gasto: '🛒 Gastos', carteira: '📊 Carteira', reserva: '🛟 Reserva', divida: '🏠 Dívidas' } as const;
 
 export function SuggestionList({ items }: { items: Suggestion[] }) {
   return (
@@ -30,8 +30,8 @@ export function Suggestions({ data }: { data: Dashboard }) {
     <div className="stack">
       {savings > 0 && (
         <div className="card tile">
-          <div className="label">Economia possível seguindo as sugestões de gastos</div>
-          <div className="value pos">{brl(savings)} por mês</div>
+          <div className="label"><span className="emoji" aria-hidden>🐷</span>Economia possível seguindo as sugestões de gastos</div>
+          <div className="value pos"><Money value={savings} /> por mês</div>
         </div>
       )}
       <div className="card">

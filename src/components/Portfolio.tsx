@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import type { Dashboard } from '../../shared/types';
 import { api, brl, pct } from '../api';
+import { AllocationDonut, CLASS_COLORS } from './Charts';
+import { Money } from './Money';
 
 export function Portfolio({ data }: { data: Dashboard }) {
   const rows = data.allocation;
@@ -27,11 +29,13 @@ export function Portfolio({ data }: { data: Dashboard }) {
   return (
     <div className="stack">
       <div className="card">
-        <h2>Alocação da carteira · {brl(total)}</h2>
+        <h2>🥧 Alocação da carteira · <Money value={total} /></h2>
+        <div className="donut-wrap">
+        <AllocationDonut rows={rows} total={total} />
         <div className="barlist">
           {rows.map((r) => (
             <div className="barrow" key={r.assetClass}>
-              <span>{r.assetClass}</span>
+              <span><i className="dotc" style={{ background: CLASS_COLORS[rows.filter((x) => x.value > 0).indexOf(r) % CLASS_COLORS.length] ?? 'var(--neutral)' }} />{r.assetClass}</span>
               <div className="bartrack">
                 <div className="barfill" style={{ width: `${(r.pct / max) * 100}%` }} />
                 {r.targetPct !== null && <div className="barmark" style={{ left: `${(r.targetPct / max) * 100}%` }} />}
@@ -43,6 +47,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
             </div>
           ))}
         </div>
+        </div>
         <div className="legend">
           <span><i style={{ background: 'var(--series-1)' }} />Atual</span>
           {hasTargets && <span><i className="tick" style={{ background: 'var(--text-primary)' }} />Meta</span>}
@@ -52,10 +57,10 @@ export function Portfolio({ data }: { data: Dashboard }) {
 
       {hasTargets && (
         <div className="card">
-          <h2>Onde colocar o próximo aporte</h2>
+          <h2>🎯 Onde colocar o próximo aporte</h2>
           <form className="inline" onSubmit={simulate}>
             <label>Valor do aporte (R$)<input type="number" name="amount" min="1" step="any" required /></label>
-            <button className="btn primary">Calcular</button>
+            <button className="btn primary">✨ Calcular</button>
           </form>
           {error && <p className="error">{error}</p>}
           {split && (
@@ -76,7 +81,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
       )}
 
       <div className="card">
-        <h2>Aplicações</h2>
+        <h2>💼 Aplicações</h2>
         <div style={{ overflowX: 'auto' }}>
           <table>
             <thead>
@@ -101,7 +106,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
 
       {data.liabilities.length > 0 && (
         <div className="card">
-          <h2>Dívidas</h2>
+          <h2>🏠 Dívidas</h2>
           <table>
             <thead><tr><th>Contrato</th><th className="num">Saldo devedor</th><th className="num hide-sm">Parcela</th><th className="num hide-sm">Parcelas restantes</th><th className="num">Taxa ao ano</th></tr></thead>
             <tbody>
