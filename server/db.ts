@@ -125,6 +125,30 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
       db.prepare('UPDATE transactions SET category = ?, category_locked = 1 WHERE id = ?').run(category, id);
     },
     /**
+     * Pix devolvido: saída e entrada de mesmo valor na mesma conta em até 1 dia (ex.: Pix errado que a pessoa
+     * devolveu) se anulam; as duas viram Transferências. Devolve quantos pares achou.
+     */
+    pairReversals(): number {
+      const rows = db.prepare(
+        `SELECT id, account_id AS accountId, date, description, amount, category, category_locked AS locked
+         FROM transactions WHERE source = 'pluggy' ORDER BY date`,
+      ).all() as (Transaction & { locked: number })[];
+      const used = new Set<string>();
+      const upd = db.prepare("UPDATE transactions SET category = 'Transferências' WHERE id = ? AND NOT category_locked");
+      let n = 0;
+      for (const out of rows) {
+        if (out.amount >= 0 || out.locked || !/\bpix\b/i.test(out.description)) continue;
+        const back = rows.find((r) => !used.has(r.id) && r.accountId === out.accountId && r.amount === -out.amount &&
+          Math.abs(Date.parse(r.date) - Date.parse(out.date)) <= 86_400_000 && ['Transferências', 'Salário e renda'].includes(r.category));
+        if (!back) continue;
+        used.add(back.id);
+        upd.run(out.id);
+        upd.run(back.id);
+        n++;
+      }
+      return n;
+    },
+    /**
      * Corrige a categoria e aprende: todos os lançamentos com a mesma descrição (ex.: "Pix para Fulana"),
      * os antigos e os que vierem, passam a usar essa categoria. Devolve quantos foram alterados.
      */

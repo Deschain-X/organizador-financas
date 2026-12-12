@@ -255,5 +255,6 @@ export async function syncPluggy(db: DB, client: PluggyLike, itemIds: string[], 
       console.warn(`[pluggy] empréstimos indisponíveis para ${institution}:`, (e as Error).message);
     }
   }
+  db.pairReversals();
   return counts;
 }
