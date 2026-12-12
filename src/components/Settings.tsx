@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ASSET_CLASSES, CATEGORIES, NON_SPENDING, type Dashboard } from '../../shared/types';
-import { api, brl } from '../api';
+import { api, brl, usd } from '../api';
 import { BankConnections } from './BankConnections';
 
 type Kind = 'accounts' | 'investments' | 'liabilities';
@@ -12,7 +12,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
   const [ipca, setIpca] = useState(4.5);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const foreign = data.investments.find((i) => i.id === 'manual:conta-internacional');
+  const foreign = data.investments.filter((i) => i.currency === 'USD');
 
   useEffect(() => {
     void api.settings().then((s) => {
@@ -105,23 +105,46 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>Conta internacional (US$)</h2>
+        <h2>Conta internacional (XP Global)</h2>
         <p className="muted">
-          Para a conta em dólar que não vem pelo Open Finance. Informe o saldo em dólares: o app converte pela cotação do dia e atualiza sozinho.
-          {foreign && ` Hoje: US$ ${foreign.quantity?.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} = ${brl(foreign.balance)}.`}
+          Ela não vem pelo Open Finance: cadastre cada ativo uma vez e atualize quando comprar ou vender. Ações, ETFs e REITs pelo ticker dos EUA e
+          quantidade de cotas (o app busca o preço em dólar e converte pela cotação do dia). Dinheiro parado: deixe o ticker vazio e informe o valor em
+          US$. Para atualizar uma posição, cadastre de novo o mesmo ticker.
         </p>
         <form
           className="inline"
           onSubmit={(e) => {
             const o = formObj(e);
-            void run(() => api.saveForeignAccount({ usd: Number(o.usd), institution: String(o.institution || ''), name: String(o.name || '') }), 'Conta internacional salva.');
+            const n = (v: unknown) => (v === '' || v === undefined ? null : Number(v));
+            void run(
+              () => api.saveForeignPosition({ ticker: String(o.ticker || ''), quantity: Number(o.quantity), avgPrice: n(o.avgPrice), purchaseFx: n(o.purchaseFx) }),
+              'Posição salva.',
+            );
           }}
         >
-          <label>Instituição<input name="institution" defaultValue={foreign?.institution ?? 'XP Internacional'} style={{ width: 140 }} /></label>
-          <label>Nome<input name="name" defaultValue={foreign?.name ?? 'Conta internacional (US$)'} /></label>
-          <label>Saldo (US$)<input type="number" name="usd" step="0.01" min="0" required defaultValue={foreign?.quantity ?? ''} /></label>
-          <button className="btn primary">{foreign ? 'Atualizar' : 'Adicionar'}</button>
+          <label>Ticker (vazio = caixa)<input name="ticker" placeholder="VOO" style={{ width: 100 }} /></label>
+          <label>Cotas ou valor em US$<input type="number" name="quantity" step="any" min="0" required /></label>
+          <label>Preço médio (US$)<input type="number" name="avgPrice" step="any" min="0" /></label>
+          <label>Dólar na compra (R$)<input type="number" name="purchaseFx" step="any" min="0" /></label>
+          <button className="btn primary">Salvar</button>
         </form>
+        {foreign.length > 0 && (
+          <table style={{ marginTop: 12 }}>
+            <thead><tr><th>Ativo</th><th className="num">Cotas / US$</th><th className="num">Preço (US$)</th><th className="num">Valor (US$)</th><th className="num">Valor (R$)</th><th /></tr></thead>
+            <tbody>
+              {foreign.map((i) => (
+                <tr key={i.id}>
+                  <td>{i.code ?? i.name}</td>
+                  <td className="num">{i.quantity?.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}</td>
+                  <td className="num">{i.code ? usd(i.price ?? 0) : '—'}</td>
+                  <td className="num">{usd((i.quantity ?? 0) * (i.price ?? 1))}</td>
+                  <td className="num">{brl(i.balance)}</td>
+                  <td><button className="btn link" onClick={() => remove('investments', i.id)}>Excluir</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
 
       <div className="card">
@@ -190,7 +213,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
           <button className="btn">Adicionar</button>
         </form>
 
-        {(manual(data.accounts).length > 0 || manual(data.investments).length > 0 || manual(data.liabilities).length > 0) && (
+        {(manual(data.accounts).length > 0 || manual(data.investments.filter((i) => i.currency !== 'USD')).length > 0 || manual(data.liabilities).length > 0) && (
           <>
             <h3>Itens cadastrados à mão</h3>
             <table>
@@ -198,7 +221,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
                 {manual(data.accounts).map((a) => (
                   <tr key={a.id}><td>{a.institution} · {a.name}</td><td className="num">{brl(a.balance)}</td><td><button className="btn link" onClick={() => remove('accounts', a.id)}>Excluir</button></td></tr>
                 ))}
-                {manual(data.investments).map((i) => (
+                {manual(data.investments.filter((i) => i.currency !== 'USD')).map((i) => (
                   <tr key={i.id}><td>{i.code ?? i.name} · {i.assetClass}</td><td className="num">{brl(i.balance)}</td><td><button className="btn link" onClick={() => remove('investments', i.id)}>Excluir</button></td></tr>
                 ))}
                 {manual(data.liabilities).map((l) => (

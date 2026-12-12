@@ -129,6 +129,14 @@ export interface Investment {
   status?: 'active' | 'withdrawn';
   withdrawnDate?: string | null;
   withdrawnAmount?: number | null;
+  /** 'USD' = ativo no exterior: price e avgPrice em dólar, balance em reais (quantidade × preço × dólar). */
+  currency?: 'BRL' | 'USD';
+  /** Preço médio de compra, na moeda do ativo. */
+  avgPrice?: number | null;
+  /** Cotação do dólar usada no balance. */
+  fxRate?: number | null;
+  /** Dólar na data da compra (para separar a variação cambial). */
+  purchaseFx?: number | null;
 }
 
 export interface Liability {

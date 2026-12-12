@@ -9,7 +9,7 @@ import { ASSET_CLASSES, CATEGORIES, type Dashboard, type Investment, type Liabil
 import type { DB } from './db';
 import { parseStatement } from './importers';
 import { allItemIds, type PluggyLike } from './pluggy';
-import { fetchQuote } from './quotes';
+import { FX_CODE, fetchQuote } from './quotes';
 
 export interface SyncStatus {
   pluggy: string | null;
@@ -25,11 +25,8 @@ export interface AppDeps {
   password?: string;
   today?: () => string;
   /** Cotação (injetável nos testes). */
-  quote?: (code: string) => Promise<number | null>;
+  quote?: (code: string, currency?: 'BRL' | 'USD') => Promise<number | null>;
 }
-
-/** Dólar em reais no Yahoo Finance. */
-export const FX_CODE = 'USDBRL=X';
 
 const todayBr = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
@@ -83,7 +80,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
 
 const num = (v: unknown) => (v === '' || v === null || v === undefined ? null : Number(v));
 
-export function createApp({ db, status, runSync, password, today, pluggy, quote = (c) => fetchQuote(c) }: AppDeps) {
+export function createApp({ db, status, runSync, password, today, pluggy, quote = (c, cur) => fetchQuote(c, fetch, cur === 'USD' ? '' : undefined, cur) }: AppDeps) {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
   app.use(express.text({ limit: '5mb', type: ['text/*', 'application/x-ofx'] }));
@@ -245,30 +242,40 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
     recordSnapshot(db);
     res.status(201).json(i);
   });
-  // Conta internacional (fora do Open Finance): saldo em dólar, convertido pela cotação do dia.
-  api.put('/foreign-account', async (req, res) => {
+  // Conta internacional (fora do Open Finance): cada posição em dólar. Sem ticker = caixa em US$.
+  api.post('/foreign-positions', async (req, res) => {
     const b = req.body ?? {};
-    const usd = Number(b.usd);
-    if (!(usd >= 0)) return void res.status(400).json({ error: 'Informe o saldo em dólares.' });
-    const id = 'manual:conta-internacional';
+    const ticker = String(b.ticker ?? '').trim().toUpperCase();
+    if (ticker && !/^[A-Z][A-Z0-9.\-]{0,9}$/.test(ticker)) return void res.status(400).json({ error: 'Ticker inválido (ex.: VOO, AAPL, BRK-B).' });
+    const quantity = Number(b.quantity);
+    if (!(quantity >= 0)) return void res.status(400).json({ error: ticker ? 'Informe a quantidade de cotas.' : 'Informe o saldo em dólares.' });
+    const id = `manual:us:${ticker ? ticker.toLowerCase() : 'caixa'}`;
     const prev = db.investments().find((i) => i.id === id);
-    let price = prev?.price ?? null;
+    const others = db.investments().filter((i) => i.currency === 'USD');
+    let fx = prev?.fxRate ?? others.find((i) => i.fxRate)?.fxRate ?? null;
+    let price = ticker ? prev?.price ?? null : 1;
     try {
-      price = (await quote(FX_CODE)) ?? price;
+      fx = (await quote(FX_CODE)) ?? fx;
+      if (ticker) price = (await quote(ticker, 'USD')) ?? price;
     } catch {
       /* sem internet: mantém a última cotação */
     }
+    if (ticker && price === null) return void res.status(400).json({ error: `Não achei a cotação de ${ticker}. Confira o ticker.` });
     const i: Investment = {
       id,
       source: 'manual',
-      institution: b.institution || 'XP Internacional',
-      name: b.name || 'Conta internacional (US$)',
-      code: FX_CODE,
+      institution: b.institution || prev?.institution || 'XP Global',
+      name: ticker ? b.name || prev?.name || ticker : 'Caixa (US$)',
+      code: ticker || null,
       assetClass: 'Exterior',
-      quantity: usd,
+      quantity,
       price,
-      balance: price ? usd * price : 0,
+      balance: fx && price ? quantity * price * fx : 0,
       updatedAt: new Date().toISOString(),
+      currency: 'USD',
+      fxRate: fx,
+      avgPrice: num(b.avgPrice) ?? prev?.avgPrice ?? null,
+      purchaseFx: num(b.purchaseFx) ?? prev?.purchaseFx ?? null,
     };
     db.upsertInvestment(i);
     recordSnapshot(db);

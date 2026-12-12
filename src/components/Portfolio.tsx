@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Dashboard } from '../../shared/types';
-import { investmentGain, maturityProjection, rateLabel } from '../../shared/history';
-import { api, brl, dateBr, pct } from '../api';
+import { foreignGain, investmentGain, maturityProjection, rateLabel } from '../../shared/history';
+import { api, brl, dateBr, pct, usd } from '../api';
 
 const pctSigned = (v: number) => `${v > 0 ? '+' : ''}${pct(v)}`;
 
@@ -138,14 +138,14 @@ export function Portfolio({ data }: { data: Dashboard }) {
               {data.investments.map((i) => {
                 const g = investmentGain(i, today);
                 const p = proj.get(i.id);
-                const fx = i.code?.includes('=');
+                const fg = foreignGain(i);
                 return (
                   <tr key={i.id}>
                     <td>
-                      {i.code && !fx ? <b>{i.code}</b> : i.name}
+                      {i.code ? <b>{i.code}</b> : i.name}
                       <div className="muted">
-                        {fx && i.quantity !== null
-                          ? `US$ ${i.quantity.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} × ${i.price ? brl(i.price, 2) : 'sem cotação'} · `
+                        {fg
+                          ? `${i.code ? `${i.quantity?.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} × ${usd(i.price ?? 0)} = ` : ''}${usd(fg.usdValue)} · dólar ${i.fxRate ? brl(i.fxRate, 2) : '—'} · `
                           : i.code && i.name !== i.code ? `${i.name} · ` : ''}
                         {i.assetClass} · {i.institution}
                       </div>
@@ -157,8 +157,17 @@ export function Portfolio({ data }: { data: Dashboard }) {
                     </td>
                     <td className="num">{i.amountOriginal ? brl(i.amountOriginal) : '—'}</td>
                     <td className="num">{brl(i.balance)}</td>
-                    <td className={`num ${g ? (g.gain < 0 ? 'neg' : 'pos') : ''}`}>
-                      {g ? (
+                    <td className={`num ${g ? (g.gain < 0 ? 'neg' : 'pos') : fg?.usdPct != null ? (fg.usdPct < 0 ? 'neg' : 'pos') : ''}`}>
+                      {fg && (fg.usdPct !== null || fg.fxPct !== null) ? (
+                        <>
+                          {fg.usdPct !== null ? `${pctSigned(fg.usdPct)} em US$` : ''}
+                          <div className="muted">
+                            {fg.usdGain !== null && `${fg.usdGain >= 0 ? '+' : ''}${usd(fg.usdGain, 0)}`}
+                            {fg.fxPct !== null && ` · dólar ${pctSigned(fg.fxPct)}`}
+                            {fg.brlPct !== null && ` · em R$ ${pctSigned(fg.brlPct)}`}
+                          </div>
+                        </>
+                      ) : g ? (
                         <>
                           {pctSigned(g.totalPct)}
                           <div className="muted">{g.annualPct !== null ? `${pctSigned(g.annualPct)} a.a.` : brl(g.gain)}</div>

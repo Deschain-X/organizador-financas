@@ -96,6 +96,18 @@ export function maturityProjection(i: Investment, today: string, r: RateAssumpti
   return { annualRate: rate, gross, net, taxRate, exempt, fromPurchase, amortized, gainVsToday: net - i.balance };
 }
 
+/** Ativo em dólar: ganho do ativo em US$, variação do dólar desde a compra e o total em reais. */
+export function foreignGain(i: Investment) {
+  if (i.currency !== 'USD') return null;
+  const qty = i.quantity ?? 0;
+  const price = i.price ?? 1;
+  const usdPct = i.avgPrice && i.avgPrice > 0 ? (price / i.avgPrice - 1) * 100 : null;
+  const usdGain = i.avgPrice ? qty * (price - i.avgPrice) : null;
+  const fxPct = i.purchaseFx && i.fxRate ? (i.fxRate / i.purchaseFx - 1) * 100 : null;
+  const brlPct = usdPct !== null && fxPct !== null ? ((1 + usdPct / 100) * (1 + fxPct / 100) - 1) * 100 : !i.code ? fxPct : null;
+  return { usdValue: qty * price, usdGain, usdPct, fxPct, brlPct };
+}
+
 /** Ganho desde a compra: em reais, em % e anualizado (quando há data). */
 export function investmentGain(i: Investment, today: string) {
   const orig = i.amountOriginal;
@@ -180,8 +192,18 @@ export function netWorthByMonth(input: HistoryInput): NetWorthMonth[] {
       // Compras no cartão são negativas: a fatura de antes = fatura de hoje + compras/pagamentos depois.
       else if (a.kind === 'cartao') cardDebt += Math.max(0, a.balance + later);
     }
+    const fxMonth = input.closes?.['USDBRL=X']?.[month];
     const invested =
-      allInv.reduce((s, i) => s + investmentValueAt(i, end, today, i.code ? input.closes?.[i.code] : undefined), 0) +
+      allInv.reduce((s, i) => {
+        if (i.currency === 'USD') {
+          // Exterior: preço do mês em dólar (se houver) × dólar do mês; antes de hoje, sem compras/vendas registradas.
+          if (k === 0) return s + i.balance;
+          const px = (i.code ? input.closes?.[i.code]?.[month] : 1) ?? i.price ?? 1;
+          const fx = fxMonth ?? i.fxRate ?? 0;
+          return s + (i.quantity ?? 0) * px * fx;
+        }
+        return s + investmentValueAt(i, end, today, i.code ? input.closes?.[i.code] : undefined);
+      }, 0) +
       flows.filter((t) => t.date > end).reduce((s, t) => s + t.amount, 0);
     const assets = cash + invested + property;
     const totalLiab = cardDebt + loans;
@@ -198,7 +220,7 @@ export function netWorthByMonth(input: HistoryInput): NetWorthMonth[] {
  */
 export function fundFlows(transactions: Transaction[], investments: Investment[]): Transaction[] {
   const named = investments.map((i) => ({ name: normalize(i.name), estimated: Boolean(i.amountOriginal && i.purchaseDate), active: i.status !== 'withdrawn' }));
-  const hasForeign = investments.some((i) => i.code?.includes('=') && i.status !== 'withdrawn');
+  const hasForeign = investments.some((i) => (i.currency === 'USD' || i.code?.includes('=')) && i.status !== 'withdrawn');
   return transactions.filter((t) => {
     const d = normalize(t.description);
     // Envio de câmbio para a conta internacional: antes dele, o dinheiro ainda não estava lá.

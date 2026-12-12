@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cardSummaries,
+  foreignGain,
   incomeTaxRate,
   investmentGain,
   investmentValueAt,
@@ -56,6 +57,27 @@ describe('investimentos', () => {
   });
 });
 
+describe('exterior', () => {
+  it('separa ganho em dólar e variação cambial', () => {
+    const g = foreignGain(inv({ code: 'VOO', currency: 'USD', quantity: 10, price: 550, avgPrice: 500, fxRate: 5.5, purchaseFx: 5, balance: 30250 }))!;
+    expect(g.usdValue).toBe(5500);
+    expect(g.usdGain).toBe(500);
+    expect(g.usdPct).toBeCloseTo(10);
+    expect(g.fxPct).toBeCloseTo(10);
+    expect(g.brlPct).toBeCloseTo(21);
+    expect(foreignGain(inv({}))).toBeNull();
+  });
+  it('usa preço e dólar de cada mês na evolução do patrimônio', () => {
+    const voo = inv({ code: 'VOO', currency: 'USD', assetClass: 'Exterior', quantity: 10, price: 550, fxRate: 5.5, balance: 30250 });
+    const [nov, dec] = netWorthByMonth({
+      today: '2026-12-12', accounts: [], investments: [voo], withdrawn: [], liabilities: [], transactions: [], months: 2,
+      closes: { VOO: { '2026-11': 500 }, 'USDBRL=X': { '2026-11': 5 } },
+    });
+    expect(nov.invested).toBe(25000);
+    expect(dec.invested).toBe(30250);
+  });
+});
+
 describe('valor no vencimento', () => {
   const r = { cdi: 10, ipca: 4 };
   it('converte cada tipo de taxa para taxa anual', () => {
@@ -96,7 +118,7 @@ describe('valor no vencimento', () => {
 describe('netWorthByMonth', () => {
   it('conta internacional: o câmbio enviado só entra no mês em que foi enviado', () => {
     const accounts: Account[] = [{ id: 'c', source: 'pluggy', institution: 'XP', name: 'XP', kind: 'conta', balance: 0, updatedAt: '' }];
-    const usd = inv({ name: 'Conta internacional (US$)', code: 'USDBRL=X', assetClass: 'Exterior', quantity: 50000, price: 5, balance: 250000 });
+    const usd = inv({ name: 'Caixa (US$)', code: null, currency: 'USD', assetClass: 'Exterior', quantity: 50000, price: 1, fxRate: 5, balance: 250000 });
     const transactions = [{ ...tx('c', '2026-12-05', -79000, 'Transferências'), description: 'Cambio VD Intern' }];
     const [nov, dec] = netWorthByMonth({ today: '2026-12-12', accounts, investments: [usd], withdrawn: [], liabilities: [], transactions, months: 2 });
     expect(nov).toMatchObject({ cash: 79000, invested: 171000, netWorth: 250000 });

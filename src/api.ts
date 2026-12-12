@@ -16,7 +16,8 @@ export const api = {
   sync: () => call<{ ok: boolean }>('POST', '/sync'),
   settings: () =>
     call<{ targets: Record<string, number>; budgets: Record<string, number>; referenceRate: number; ipcaProjection: number }>('GET', '/settings'),
-  saveForeignAccount: (a: { usd: number; institution?: string; name?: string }) => call('PUT', '/foreign-account', a),
+  saveForeignPosition: (p: { ticker?: string; quantity: number; avgPrice?: number | null; purchaseFx?: number | null; institution?: string }) =>
+    call('POST', '/foreign-positions', p),
   saveSettings: (s: object) => call('PUT', '/settings', s),
   contribution: (amount: number) => call<Record<string, number>>('POST', '/contribution', { amount }),
   addTransaction: (t: object) => call('POST', '/transactions', t),
@@ -34,7 +35,9 @@ export const api = {
 
 export const brl = (v: number, digits = 0) =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: digits, maximumFractionDigits: digits });
-export const pct = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+export const usd = (v: number, digits = 2) =>
+  `US$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+export const pct =(v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 export const monthLabel = (m: string) => {
   const [y, mo] = m.split('-').map(Number);
   return new Date(y, mo - 1, 1).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }).replace('. de ', '/').replace(' de ', '/');

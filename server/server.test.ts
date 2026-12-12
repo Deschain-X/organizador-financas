@@ -188,16 +188,36 @@ describe('API', () => {
     await request(app).delete(`/api/pluggy/items/${id}`).expect(200);
     expect((await request(app).get('/api/pluggy')).body.items).toEqual([]);
   });
-  it('cadastra a conta internacional em dólar e converte pela cotação', async () => {
+  it('cadastra posições da conta internacional em dólar e converte pela cotação', async () => {
     const db = openDb(':memory:');
-    const app = createApp({ db, status: { pluggy: null, quotes: null, error: null }, runSync: async () => 0, quote: async () => 5.4, today: () => '2026-12-12' });
-    await request(app).put('/api/foreign-account').send({ usd: 'abc' }).expect(400);
-    await request(app).put('/api/foreign-account').send({ usd: 50000 }).expect(200);
-    await request(app).put('/api/foreign-account').send({ usd: 51000, institution: 'XP Internacional' }).expect(200);
+    const prices: Record<string, number> = { 'USDBRL=X': 5.4, VOO: 500 };
+    const app = createApp({ db, status: { pluggy: null, quotes: null, error: null }, runSync: async () => 0, quote: async (c) => prices[c] ?? null, today: () => '2026-12-12' });
+    await request(app).post('/api/foreign-positions').send({ quantity: 'abc' }).expect(400);
+    await request(app).post('/api/foreign-positions').send({ ticker: 'NAOEXISTE', quantity: 1 }).expect(400);
+    await request(app).post('/api/foreign-positions').send({ quantity: 50000 }).expect(200);
+    await request(app).post('/api/foreign-positions').send({ quantity: 10000 }).expect(200); // atualiza o caixa
+    await request(app).post('/api/foreign-positions').send({ ticker: 'voo', quantity: 20, avgPrice: 400, purchaseFx: 5 }).expect(200);
     const d = (await request(app).get('/api/dashboard')).body;
-    expect(d.investments).toHaveLength(1);
-    expect(d.investments[0]).toMatchObject({ code: 'USDBRL=X', assetClass: 'Exterior', quantity: 51000, price: 5.4, balance: 275400 });
+    const caixa = d.investments.find((i: { id: string }) => i.id === 'manual:us:caixa');
+    const voo = d.investments.find((i: { id: string }) => i.id === 'manual:us:voo');
+    expect(d.investments).toHaveLength(2);
+    expect(caixa).toMatchObject({ code: null, currency: 'USD', quantity: 10000, price: 1, fxRate: 5.4, balance: 54000 });
+    expect(voo).toMatchObject({ code: 'VOO', assetClass: 'Exterior', quantity: 20, price: 500, balance: 54000, avgPrice: 400, purchaseFx: 5 });
+    expect(d.netWorth.invested).toBe(108000);
     expect(d.rates).toEqual({ cdi: 14, ipca: 4.5 });
+  });
+  it('atualiza ativos em dólar na rodada de cotações', async () => {
+    const { db } = setup();
+    db.upsertInvestment({ id: 'manual:us:voo', source: 'manual', institution: 'XP Global', name: 'VOO', code: 'VOO', assetClass: 'Exterior', quantity: 2, price: 400, balance: 4000, updatedAt: '', currency: 'USD', fxRate: 5 });
+    const urls: string[] = [];
+    const f = (async (u: string) => {
+      urls.push(u);
+      return new Response(JSON.stringify({ chart: { result: [{ meta: { regularMarketPrice: u.includes('USDBRL') ? 5.5 : 510 } }] } }));
+    }) as never;
+    const r = await refreshQuotes(db, f);
+    expect(r.updated).toBe(1);
+    expect(urls.some((u) => u.includes('/VOO?'))).toBe(true);
+    expect(db.investments()[0]).toMatchObject({ price: 510, fxRate: 5.5, balance: 2 * 510 * 5.5 });
   });
   it('busca câmbio no Yahoo sem o sufixo da B3', async () => {
     let url = '';
