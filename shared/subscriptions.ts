@@ -23,7 +23,7 @@ export interface Subscription {
 }
 
 /** Serviços cobrados todo mês. */
-const MONTHLY_KNOWN = /spotify|deezer|netflix|youtube|paramount|disney|\bmax\b|hbo|globoplay|prime video|apple|icloud|google one|audible|claude|anthropic|openai|chatgpt|patreon|bumble|tinder|coursera|gamma|vivo|claro|\btim\b|starlink|academia|smart ?fit|bluefit|wellhub|gympass|profit porto|contabilizei|gremio nautic/;
+const MONTHLY_KNOWN = /spotify|deezer|netflix|youtube|paramount|disney|\bmax\b|hbo|globoplay|prime video|apple|icloud|google one|audible|claude|anthropic|openai|chatgpt|patreon|bumble|tinder|coursera|gamma|vivo|claro|\btim\b|starlink|academia|smart ?fit|bluefit|wellhub|gympass|profit porto|contabilizei|gremio/;
 /** Serviços que costumam ser cobrados uma vez por ano. */
 const ANNUAL_KNOWN = /headspace|crunchyroll|waking|1password|canva|chess|toki|yazio|deepstash|datacamp|calm\b|duolingo|notion|adobe|microsoft|dropbox|inner circle|amazon prime|kindle/;
 /** Nunca são assinatura (consumo, tarifas). */
@@ -67,7 +67,7 @@ export function detectSubscriptions(transactions: Transaction[], today: string, 
   for (const t of transactions) {
     if (t.amount >= 0 || !isSpending(t) || NEVER.has(t.category) || t.id.startsWith('fixed:') || t.date > today) continue;
     const desc = normalize(t.description);
-    if (/\(parcela|\biof\b|^pix |^transferencia|^ted |^doc /.test(desc)) continue;
+    if (/\(parcela|\biof\b|^pix |^transferencia|^ted |^doc |parking|estacionamento/.test(desc)) continue;
     const key = merchantKey(t.description);
     if (key.length < 3) continue;
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(t);

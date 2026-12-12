@@ -68,65 +68,7 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
         </div>
       </div>
 
-      {data.netWorthMonthly.length > 0 && (
-        <div className="card">
-          <h2><Ic icon={CalendarRange} tone="blue" size="sm" />Patrimônio mês a mês</h2>
-          <div style={{ overflowX: 'auto' }}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Mês</th>
-                  <th className="num hide-sm">Em conta</th>
-                  <th className="num">Investido</th>
-                  <th className="num hide-sm">Dívidas e faturas</th>
-                  <th className="num">Patrimônio líquido</th>
-                  <th className="num">Variação no mês</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.netWorthMonthly.map((r, idx, all) => {
-                  const prev = all[idx - 1];
-                  const diff = prev ? r.netWorth - prev.netWorth : null;
-                  return (
-                    <tr key={r.month}>
-                      <td>{monthLabel(r.month)}{idx === all.length - 1 && <span className="muted"> (até hoje)</span>}
-                        <div className="muted small">{r.source === 'registrado' ? 'saldo real' : 'estimado'}</div></td>
-                      <td className="num hide-sm">{brl(r.cash)}</td>
-                      <td className="num">{brl(r.invested)}</td>
-                      <td className="num hide-sm">{brl(r.liabilities)}</td>
-                      <td className="num"><b>{brl(r.netWorth)}</b></td>
-                      <td className={`num ${diff === null ? '' : diff < 0 ? 'neg' : 'pos'}`}>
-                        {diff === null ? '—' : `${diff > 0 ? '+' : ''}${brl(diff)}`}
-                        {diff !== null && prev.netWorth > 0 && <div className="muted">{diff > 0 ? '+' : ''}{pct((diff / prev.netWorth) * 100)}</div>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-              {(() => {
-                const first = data.netWorthMonthly[0];
-                const last = data.netWorthMonthly[data.netWorthMonthly.length - 1];
-                const d = last.netWorth - first.netWorth;
-                return (
-                  <tfoot>
-                    <tr>
-                      <th colSpan={4}>No período ({monthLabel(first.month)} a {monthLabel(last.month)})</th>
-                      <th className="num" />
-                      <th className={`num ${d < 0 ? 'neg' : 'pos'}`}>{d > 0 ? '+' : ''}{brl(d)}{first.netWorth > 0 && <div className="muted">{d > 0 ? '+' : ''}{pct((d / first.netWorth) * 100)}</div>}</th>
-                    </tr>
-                  </tfoot>
-                );
-              })()}
-            </table>
-          </div>
-          <p className="muted">
-            "Saldo real" é o patrimônio que o app gravou de verdade no último dia do mês: ele grava a soma dos saldos todo dia, então daqui
-            para frente todos os meses ficam exatos. Os meses anteriores à instalação são estimados: o app parte dos saldos de hoje e desfaz os
-            lançamentos de cada mês (conta corrente exata); títulos ficam entre o valor aplicado e o atual; fundos e exterior sem histórico
-            ficam com o valor de hoje.
-          </p>
-        </div>
-      )}
+
 
       <div className="card teaser">
         <Ic icon={Telescope} tone="navy" size="lg" />

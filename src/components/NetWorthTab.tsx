@@ -1,0 +1,157 @@
+import { useMemo } from 'react';
+import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CalendarDays, ChartColumn, ChartLine, Gem, Layers, TrendingDown, TrendingUp } from 'lucide-react';
+import type { Dashboard } from '../../shared/types';
+import { INCOME } from '../../shared/types';
+import { isSpending, monthOf } from '../../shared/analysis';
+import { INVESTMENT_INCOME, normalize } from '../../shared/categorize';
+import { brl, monthLabel, pct } from '../api';
+import { NetWorthMonthlyChart, axis, compact } from './Charts';
+import { Ic } from './Ic';
+import { Money } from './Money';
+
+/** Aba Patrimônio: evolução mês a mês, variação de cada mês e de onde ela veio (sobra do trabalho x rendimento). */
+export function NetWorthTab({ data }: { data: Dashboard }) {
+  const rows = useMemo(() => {
+    const tx = data.recentTransactions;
+    return data.netWorthMonthly.map((r, i, all) => {
+      const prev = all[i - 1];
+      const inM = tx.filter((t) => monthOf(t.date) === r.month);
+      const work = inM.filter((t) => INCOME.has(t.category) && !INVESTMENT_INCOME.test(normalize(t.description))).reduce((s, t) => s + t.amount, 0);
+      const spend = inM.filter(isSpending).reduce((s, t) => s - t.amount, 0);
+      const change = prev ? r.netWorth - prev.netWorth : null;
+      const surplus = work - spend;
+      return { ...r, label: monthLabel(r.month), change, work, spend, surplus, other: change === null ? null : change - surplus };
+    });
+  }, [data.netWorthMonthly, data.recentTransactions]);
+
+  if (rows.length < 2) return <div className="notice">O histórico do patrimônio aparece aqui depois da primeira sincronização com os bancos.</div>;
+
+  const first = rows[0];
+  const last = rows[rows.length - 1];
+  const changes = rows.filter((r) => r.change !== null) as (typeof rows[number] & { change: number; other: number })[];
+  const total = last.netWorth - first.netWorth;
+  const surplusSum = changes.reduce((s, r) => s + r.surplus, 0);
+  const otherSum = total - surplusSum;
+  const best = [...changes].sort((a, b) => b.change - a.change)[0];
+  const worst = [...changes].sort((a, b) => a.change - b.change)[0];
+  const real = rows.filter((r) => r.source === 'registrado').length;
+
+  return (
+    <>
+      <div className="grid">
+        <div className="card tile hero">
+          <div className="label"><Ic icon={Gem} />Patrimônio hoje</div>
+          <div className="value"><Money value={last.netWorth} /></div>
+          <div className="sub">Em conta {brl(last.cash)} · investido {brl(last.invested)}{last.liabilities > 0 ? ` · dívidas ${brl(last.liabilities)}` : ''}</div>
+        </div>
+        <div className="card tile">
+          <div className="label"><Ic icon={TrendingUp} tone="gold" />Cresceu em 12 meses</div>
+          <div className={`value ${total < 0 ? 'neg' : ''}`}>{total >= 0 ? '+' : '−'}<Money value={Math.abs(total)} /></div>
+          <div className="sub">{first.netWorth > 0 ? `${total >= 0 ? '+' : ''}${pct((total / first.netWorth) * 100)} desde ${monthLabel(first.month)}` : ''}</div>
+        </div>
+        <div className="card tile">
+          <div className="label"><Ic icon={Layers} tone="blue" />De onde veio</div>
+          <div className="value"><Money value={surplusSum} /></div>
+          <div className="sub">sobra do trabalho (salário + atendimentos − gastos) · {brl(otherSum)} de rendimentos e outros</div>
+        </div>
+        <div className="card tile">
+          <div className="label"><Ic icon={best.change >= 0 ? TrendingUp : TrendingDown} tone="gold" />Melhor e pior mês</div>
+          <div className="value" style={{ fontSize: 22 }}>{best.label} +{compact(best.change)}</div>
+          <div className="sub">Pior: {worst.label} {worst.change >= 0 ? '+' : '−'}{compact(Math.abs(worst.change))}</div>
+        </div>
+      </div>
+
+      <div className="card">
+        <h2><Ic icon={ChartLine} size="sm" />Progressão do patrimônio</h2>
+        <NetWorthMonthlyChart rows={data.netWorthMonthly} />
+      </div>
+
+      <div className="card">
+        <h2><Ic icon={ChartColumn} tone="gold" size="sm" />Quanto subiu ou desceu a cada mês</h2>
+        <div style={{ height: 240 }}>
+          <ResponsiveContainer>
+            <BarChart data={changes} margin={{ top: 8, right: 12, bottom: 0, left: 0 }} barCategoryGap="22%">
+              <CartesianGrid vertical={false} stroke="var(--grid)" />
+              <XAxis dataKey="label" {...axis} />
+              <YAxis tickFormatter={compact} {...axis} width={62} tickCount={5} />
+              <ReferenceLine y={0} stroke="var(--text-secondary)" />
+              <Tooltip
+                cursor={{ fill: 'var(--grid)', opacity: 0.5 }}
+                content={({ active, payload }) => {
+                  if (!active || !payload?.length) return null;
+                  const r = payload[0].payload as (typeof changes)[number];
+                  return (
+                    <div className="chart-tip">
+                      <div className="k"><CalendarDays size={13} />{r.label} · {r.source === 'registrado' ? 'saldo real' : 'estimado'}</div>
+                      <div className="row"><i style={{ background: r.change >= 0 ? 'var(--series-1)' : 'var(--series-2)' }} />Variação <b>{r.change >= 0 ? '+' : ''}{brl(r.change)}</b></div>
+                      <div className="row"><i style={{ background: 'var(--neutral)' }} />Sobra do trabalho <b>{brl(r.surplus)}</b></div>
+                      <div className="row"><i style={{ background: 'var(--neutral)' }} />Rendimentos e outros <b>{brl(r.other)}</b></div>
+                    </div>
+                  );
+                }}
+              />
+              <Bar dataKey="change" radius={[4, 4, 4, 4]} maxBarSize={26}>
+                {changes.map((r) => (
+                  <Cell key={r.month} fill={r.change >= 0 ? 'var(--series-1)' : 'var(--series-2)'} fillOpacity={r.source === 'registrado' ? 1 : 0.75} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        <div className="legend">
+          <span><i style={{ background: 'var(--series-1)' }} />Subiu</span>
+          <span><i style={{ background: 'var(--series-2)' }} />Desceu</span>
+        </div>
+      </div>
+
+      <div className="card">
+        <h2><Ic icon={CalendarDays} tone="blue" size="sm" />Mês a mês</h2>
+        <div style={{ overflowX: 'auto' }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Mês</th>
+                <th className="num hide-sm">Em conta</th>
+                <th className="num">Investido</th>
+                <th className="num hide-sm">Dívidas</th>
+                <th className="num">Patrimônio</th>
+                <th className="num">Variação</th>
+                <th className="num hide-sm">Sobra do trabalho</th>
+                <th className="num hide-sm">Rendimentos e outros</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={r.month}>
+                  <td>{r.label}{i === rows.length - 1 && <span className="muted"> (hoje)</span>}<div className="muted small">{r.source === 'registrado' ? 'saldo real' : 'estimado'}</div></td>
+                  <td className="num hide-sm">{brl(r.cash)}</td>
+                  <td className="num">{brl(r.invested)}</td>
+                  <td className="num hide-sm">{brl(r.liabilities)}</td>
+                  <td className="num"><b>{brl(r.netWorth)}</b></td>
+                  <td className={`num ${r.change === null ? '' : r.change < 0 ? 'neg' : 'pos'}`}>{r.change === null ? '—' : `${r.change > 0 ? '+' : ''}${brl(r.change)}`}</td>
+                  <td className="num hide-sm">{r.change === null ? '—' : brl(r.surplus)}</td>
+                  <td className="num hide-sm">{r.other === null ? '—' : brl(r.other)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th>Total do período</th>
+                <th className="hide-sm" /><th /><th className="hide-sm" />
+                <th className="num">{brl(last.netWorth)}</th>
+                <th className={`num ${total < 0 ? 'neg' : 'pos'}`}>{total > 0 ? '+' : ''}{brl(total)}</th>
+                <th className="num hide-sm">{brl(surplusSum)}</th>
+                <th className="num hide-sm">{brl(otherSum)}</th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <p className="muted">
+          {real} de {rows.length} meses com saldo real gravado; o app grava a soma dos saldos todo dia, então daqui para frente cada fim de mês entra como saldo real.
+          Os meses anteriores são estimados a partir dos saldos de hoje. "Rendimentos e outros" é a variação que não veio da sobra do trabalho: juros, valorização, câmbio e ajustes da estimativa.
+        </p>
+      </div>
+    </>
+  );
+}
