@@ -19,7 +19,7 @@ const KEYWORD_RULES: [RegExp, Category][] = [
   [/\b040 ?assess|smart ?fit|academia|gympass|wellhub|bluefit|jim\.com|\btenis\b|beach tennis|centauro|decathlon|crossfit|pilates|natacao|quadra|corrida|maratona|ticket ?sports|ativo\.com|esportes?\b|sports? club|\bprofit porto|minhas inscricoes|strava|garmin|asics|mizuno|olympikus/, 'Esporte'],
   [/ifood|rappi|ze delivery|restaurante|lanchonete|padaria|burger|mcdonald|pizza|\bbar\b|cafe|starbucks/, 'Restaurantes e delivery'],
   [/\bgrowth\b|supermercado|mercado(?! ?(livre|pago))|zaffari|carrefour|assai|atacadao|pao de acucar|hortifruti|bourbon/, 'Mercado'],
-  [/onix ?distrib|\bmello\b|\bwagner\b|uber|99app|99 pop|99\*|cabify|posto|combustivel|shell|ipiranga|petrobras|estacionamento|sem parar|veloe|conectcar|pedagio|metro|trensurb/, 'Transporte'],
+  [/onix ?distrib|franquia|\bmello\b|\bwagner\b|uber|99app|99 pop|99\*|cabify|posto|combustivel|shell|ipiranga|petrobras|estacionamento|sem parar|veloe|conectcar|pedagio|metro|trensurb/, 'Transporte'],
   [/farmacia|drogaria|panvel|raia|drogasil|pague menos|unimed|hospital|clinica|laborat|medic|odonto|dentist|psicolog/, 'Saúde'],
   [/escola|faculdade|universidade|curso|udemy|alura|livraria/, 'Educação'],
   [/cinema|ingresso|sympla|show|teatro|steam|playstation|xbox|nintendo/, 'Lazer'],

@@ -7,7 +7,7 @@ export type CarGroup = (typeof CAR_GROUPS)[number];
 
 const RULES: [RegExp, CarGroup][] = [
   [/onix ?distrib|posto|combustivel|gasolina|shell|ipiranga|petrobras|\bbr mania|\bsim rede|buffon|alesat/, 'Combustível'],
-  [/bradesco|seguro|porto seguro|azul seguros|tokio marine|allianz|mapfre|hdi/, 'Seguro'],
+  [/franquia|bradesco|seguro|porto seguro|azul seguros|tokio marine|allianz|mapfre|hdi/, 'Seguro'],
   [/ipva|licenciamento|detran|multa|dpvat/, 'Impostos e taxas'],
   [/\bmello\b|\bwagner\b|oficina|mecanic|pneu|auto ?center|autopecas|pecas|revisao|concessionaria|lava ?(jato|car)|lavagem|funilaria|alinhamento|bateria/, 'Manutenção'],
   [/estacion|parking|\bpark\b|sem parar|veloe|conectcar|pedagio|zona azul|indigo|estapar/, 'Estacionamento e pedágio'],
