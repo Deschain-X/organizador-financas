@@ -53,6 +53,7 @@ describe('categorize', () => {
   });
   it('seguro do carro é transporte; juros de títulos são renda, amortização e resgate não', () => {
     expect(categorize('bradesco', -1200)).toBe('Transporte');
+    expect(categorize('ONIX DISTRIBUIDORA', -250)).toBe('Transporte');
     expect(categorize('Porto Seguro Auto', -300)).toBe('Transporte');
     expect(categorize('JIM.COM RAFAELA PINTO DE PORTO ALEGRE BR (parcela 2/3)', -1500)).toBe('Esporte');
     expect(categorize('Aula de tênis', -200)).toBe('Esporte');
