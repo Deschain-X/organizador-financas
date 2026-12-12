@@ -22,6 +22,11 @@ export function Portfolio({ data }: { data: Dashboard }) {
   const fiToday = projected.reduce((s, i) => s + i.balance, 0);
   const fiGross = projected.reduce((s, i) => s + proj.get(i.id)!.gross, 0);
   const fiNet = projected.reduce((s, i) => s + proj.get(i.id)!.net, 0);
+  // Bonds no exterior: em reais ao dólar de hoje, sem IR calculado.
+  const bonds = data.investments.filter((i) => i.currency === 'USD' && proj.get(i.id));
+  const bondsToday = bonds.reduce((s, i) => s + i.balance, 0);
+  const bondsGross = bonds.reduce((s, i) => s + proj.get(i.id)!.gross, 0);
+  const bondsUsd = (v: number) => (bonds[0]?.fxRate ? usd(v / bonds[0].fxRate, 0) : '');
   const missing = fixedIncome.length - projected.length;
   const max = Math.max(1, ...rows.flatMap((r) => [r.pct, r.targetPct ?? 0]));
   const hasTargets = rows.some((r) => r.targetPct !== null);
@@ -154,7 +159,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
         </div>
       )}
 
-      {projected.length > 0 && (
+      {(projected.length > 0 || bonds.length > 0) && (
         <div className="card">
           <h2><Ic icon={Scale} tone="gold" size="sm" />Renda fixa: vender hoje × manter até o vencimento</h2>
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
@@ -174,11 +179,32 @@ export function Portfolio({ data }: { data: Dashboard }) {
               <div className="sub">somando todos os vencimentos</div>
             </div>
           </div>
+          {bonds.length > 0 && (
+            <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginTop: 12 }}>
+              <div className="tile">
+                <div className="label">Bonds no exterior hoje</div>
+                <div className="value" style={{ fontSize: 22 }}>{brl(bondsToday)}</div>
+                <div className="sub">{bondsUsd(bondsToday)} · {bonds.length} bonds</div>
+              </div>
+              <div className="tile">
+                <div className="label">No vencimento (estimativa, bruto)</div>
+                <div className="value" style={{ fontSize: 22 }}>{brl(bondsGross)}</div>
+                <div className="sub">{bondsUsd(bondsGross)}, ao dólar de hoje</div>
+              </div>
+              <div className="tile">
+                <div className="label">A mais mantendo até o fim</div>
+                <div className={`value ${bondsGross - bondsToday < 0 ? 'neg' : 'pos'}`} style={{ fontSize: 22 }}>{brl(bondsGross - bondsToday)}</div>
+                <div className="sub">{bondsUsd(bondsGross - bondsToday)}</div>
+              </div>
+            </div>
+          )}
           <p className="muted">
             {projected.length} títulos projetados com CDI de {pct(data.rates.cdi)} e IPCA de {pct(data.rates.ipca)} ao ano (mude em Contas e ajustes).
             {missing > 0 && ` ${missing} ${missing === 1 ? 'título ficou' : 'títulos ficaram'} de fora por não ter taxa ou vencimento informados.`}{' '}
             IR pela tabela regressiva; CRI, CRA, LCI e LCA são isentos. A projeção parte do valor aplicado na compra, pela taxa contratada, e não
             conta os juros que já caíram na sua conta. Quando o título já pagou juros ou amortizou parte do principal, ela parte do valor de hoje.
+            {bonds.length > 0 &&
+              ' Bonds no exterior: saldo de hoje crescendo pela rentabilidade anual mínima até o vencimento, em reais ao dólar de hoje e sem IR (no exterior são 15% sobre o ganho, Lei 14.754).'}
           </p>
         </div>
       )}
@@ -258,7 +284,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
                         <>
                           {brl(p.net)}
                           <div className="muted">
-                            {p.exempt ? 'isento' : `bruto ${brl(p.gross)}`} · {p.gainVsToday >= 0 ? '+' : ''}{brl(p.gainVsToday)} vs hoje
+                            {p.foreign ? `estimativa, sem IR · ${i.fxRate ? usd(p.gross / i.fxRate, 0) : ''}` : p.exempt ? 'isento' : `bruto ${brl(p.gross)}`} · {p.gainVsToday >= 0 ? '+' : ''}{brl(p.gainVsToday)} vs hoje
                             {p.amortized && <div title="O valor de hoje está bem abaixo da curva: juros ou parte do principal já voltaram para a conta.">já pagou juros ou amortização: projetado do valor de hoje</div>}
                           </div>
                         </>

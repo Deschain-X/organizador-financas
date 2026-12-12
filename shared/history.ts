@@ -88,12 +88,14 @@ export function maturityProjection(i: Investment, today: string, r: RateAssumpti
   const start = fromPurchase ? i.purchaseDate! : today;
   if (!(base > 0)) return null;
   const gross = base * (1 + rate / 100) ** (days(start, i.dueDate) / 365);
-  const exempt = isTaxExempt(i);
-  const taxRate = exempt ? 0 : incomeTaxRate(days(i.purchaseDate ?? today, i.dueDate));
+  // Bond no exterior: valor em reais ao dólar de hoje e sem IR calculado (lá são 15% sobre o ganho, Lei 14.754).
+  const foreign = i.currency === 'USD';
+  const exempt = !foreign && isTaxExempt(i);
+  const taxRate = exempt || foreign ? 0 : incomeTaxRate(days(i.purchaseDate ?? today, i.dueDate));
   // IR incide sobre o ganho em relação ao que foi aplicado (proporcional, se já houve amortização).
   const invested = fromPurchase ? base : amortized ? i.balance / (1 + rate / 100) ** (days(i.purchaseDate!, today) / 365) : i.amountOriginal ?? base;
   const net = gross - Math.max(0, gross - invested) * (taxRate / 100);
-  return { annualRate: rate, gross, net, taxRate, exempt, fromPurchase, amortized, gainVsToday: net - i.balance };
+  return { annualRate: rate, gross, net, taxRate, exempt, foreign, fromPurchase, amortized, gainVsToday: net - i.balance };
 }
 
 /** Ativo em dólar: ganho do ativo em US$, variação do dólar desde a compra e o total em reais. */
@@ -198,7 +200,7 @@ export function netWorthByMonth(input: HistoryInput): NetWorthMonth[] {
         if (i.currency === 'USD') {
           // Exterior: preço do mês em dólar (se houver) × dólar do mês; antes de hoje, sem compras/vendas registradas.
           if (k === 0) return s + i.balance;
-          const px = (i.code ? input.closes?.[i.code]?.[month] : 1) ?? i.price ?? 1;
+          const px = (i.code ? input.closes?.[i.code]?.[month] : i.price) ?? i.price ?? 1;
           const fx = fxMonth ?? i.fxRate ?? 0;
           return s + (i.quantity ?? 0) * px * fx;
         }

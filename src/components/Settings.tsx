@@ -15,6 +15,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const foreign = data.investments.filter((i) => i.currency === 'USD');
+  const [fKind, setFKind] = useState('ticker');
 
   useEffect(() => {
     void api.settings().then((s) => {
@@ -109,36 +110,61 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       <div className="card">
         <h2><Ic icon={Globe} tone="gold" size="sm" />Conta internacional (XP Global)</h2>
         <p className="muted">
-          Ela não vem pelo Open Finance: cadastre cada ativo uma vez e atualize quando comprar ou vender. Ações, ETFs e REITs pelo ticker dos EUA e
-          quantidade de cotas (o app busca o preço em dólar e converte pela cotação do dia). Dinheiro parado: deixe o ticker vazio e informe o valor em
-          US$. Para atualizar uma posição, cadastre de novo o mesmo ticker.
+          Ela não vem pelo Open Finance: cadastre cada ativo uma vez. Ações, ETFs e REITs pelo ticker e quantidade: o preço em dólar se atualiza
+          sozinho. Bonds e fundos pelo saldo e valor aplicado que aparecem no app da XP: atualize de vez em quando salvando de novo com o mesmo nome.
+          Tudo é convertido para reais pela cotação do dólar do dia.
         </p>
         <form
           className="inline"
           onSubmit={(e) => {
             const o = formObj(e);
             const n = (v: unknown) => (v === '' || v === undefined ? null : Number(v));
-            void run(
-              () => api.saveForeignPosition({ ticker: String(o.ticker || ''), quantity: Number(o.quantity), avgPrice: n(o.avgPrice), purchaseFx: n(o.purchaseFx) }),
-              'Posição salva.',
-            );
+            const kind = String(o.kind);
+            const body =
+              kind === 'ticker'
+                ? { ticker: String(o.ticker || ''), quantity: Number(o.quantity), avgPrice: n(o.avgPrice), purchaseFx: n(o.purchaseFx) }
+                : kind === 'cash'
+                  ? { value: Number(o.value) }
+                  : { kind, name: String(o.name || ''), value: Number(o.value), invested: n(o.invested), rate: n(o.rate), dueDate: String(o.dueDate || '') || undefined, purchaseFx: n(o.purchaseFx) };
+            void run(() => api.saveForeignPosition(body), 'Posição salva.');
           }}
         >
-          <label>Ticker (vazio = caixa)<input name="ticker" placeholder="VOO" style={{ width: 100 }} /></label>
-          <label>Cotas ou valor em US$<input type="number" name="quantity" step="any" min="0" required /></label>
-          <label>Preço médio (US$)<input type="number" name="avgPrice" step="any" min="0" /></label>
-          <label>Dólar na compra (R$)<input type="number" name="purchaseFx" step="any" min="0" /></label>
+          <label>Tipo
+            <select name="kind" value={fKind} onChange={(e) => setFKind(e.target.value)}>
+              <option value="ticker">Ação, ETF ou REIT</option>
+              <option value="bond">Bond (renda fixa)</option>
+              <option value="fund">Fundo</option>
+              <option value="cash">Caixa em US$</option>
+            </select>
+          </label>
+          {fKind === 'ticker' && (
+            <>
+              <label>Ticker<input name="ticker" placeholder="VOO" required style={{ width: 90 }} /></label>
+              <label>Cotas<input type="number" name="quantity" step="any" min="0" required style={{ width: 110 }} /></label>
+              <label>Preço médio (US$)<input type="number" name="avgPrice" step="any" min="0" style={{ width: 110 }} /></label>
+            </>
+          )}
+          {(fKind === 'bond' || fKind === 'fund') && <label>Nome<input name="name" required placeholder={fKind === 'bond' ? 'Klabin SA' : 'JP Morgan Global High Yield'} /></label>}
+          {fKind !== 'ticker' && <label>Saldo hoje (US$)<input type="number" name="value" step="any" min="0" required style={{ width: 110 }} /></label>}
+          {(fKind === 'bond' || fKind === 'fund') && <label>Valor aplicado (US$)<input type="number" name="invested" step="any" min="0" style={{ width: 110 }} /></label>}
+          {fKind === 'bond' && (
+            <>
+              <label>Rentab. anual mínima (%)<input type="number" name="rate" step="any" style={{ width: 80 }} /></label>
+              <label>Vencimento<input type="date" name="dueDate" required /></label>
+            </>
+          )}
+          {fKind !== 'cash' && <label>Dólar na compra (R$)<input type="number" name="purchaseFx" step="any" min="0" style={{ width: 90 }} /></label>}
           <button className="btn primary">Salvar</button>
         </form>
         {foreign.length > 0 && (
           <table style={{ marginTop: 12 }}>
-            <thead><tr><th>Ativo</th><th className="num">Cotas / US$</th><th className="num">Preço (US$)</th><th className="num">Valor (US$)</th><th className="num">Valor (R$)</th><th /></tr></thead>
+            <thead><tr><th>Ativo</th><th className="num">Cotas / aplicado</th><th className="num">Preço (US$)</th><th className="num">Valor (US$)</th><th className="num">Valor (R$)</th><th /></tr></thead>
             <tbody>
               {foreign.map((i) => (
                 <tr key={i.id}>
                   <td>{i.code ?? i.name}</td>
                   <td className="num">{i.quantity?.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}</td>
-                  <td className="num">{i.code ? usd(i.price ?? 0) : '—'}</td>
+                  <td className="num">{i.code ? usd(i.price ?? 0) : i.dueDate ? `vence ${i.dueDate.split('-').reverse().join('/')}` : '—'}</td>
                   <td className="num">{usd((i.quantity ?? 0) * (i.price ?? 1))}</td>
                   <td className="num">{brl(i.balance)}</td>
                   <td><button className="btn link" onClick={() => remove('investments', i.id)}>Excluir</button></td>
