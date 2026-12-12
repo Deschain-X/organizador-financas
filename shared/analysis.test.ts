@@ -58,6 +58,11 @@ describe('categorize', () => {
     expect(categorize('GROWTH SUPPLEMENTS', -180)).toBe('Mercado');
     expect(categorize('ABASTECEDORA X', -300, 'Utilities')).toBe('Carro');
     expect(categorize('TAKTO*CREMERS', -1119)).toBe('Consultório');
+    expect(categorize('CLEANWHEY', -1277)).toBe('Mercado');
+    expect(categorize('Pix para MERCADO PAGO', -4450)).toBe('Compras');
+    expect(categorize('CINESCAPE', -40)).toBe('Lazer');
+    expect(categorize('BLIZZARD ENTERTAINMENT BATTLE.NET', -100)).toBe('Lazer');
+    expect(categorize('BATTLE.NET', -100)).toBe('Lazer');
     expect(categorize('UBER *TRIP', -30)).toBe('Transporte');
     expect(categorize('A. MELLO ESPORTES LTDA', -120)).toBe('Esporte');
     expect(categorize('Porto Seguro Auto', -300)).toBe('Carro');
