@@ -10,7 +10,7 @@ export function normalize(text: string): string {
 // Regras por palavra-chave na descrição. A primeira que casar vence.
 const KEYWORD_RULES: [RegExp, Category][] = [
   [/pagamento (de )?fatura|pgto fatura|pagamento recebido/, 'Pagamento de fatura'],
-  [/aplicacao|resgate|tesouro direto|\bcdb\b|\blci\b|\blca\b|corretora|xp invest|rico invest/, 'Investimentos'],
+  [/aplicacao|resgate|tesouro direto|\bcdb\b|\blci\b|\blca\b|\bdeb\b|debenture|\bcri\b|\bcra\b|\bntn|\blft\b|\bltn\b|cessao de cotas|cotas? de fundo|securitizadora|feeder|compra de titulo|corretora|xp invest|rico invest/, 'Investimentos'],
   [/salario|proventos|folha de pag|pro labore|rendimento|dividend/, 'Salário e renda'],
   [/financiamento|habitacional|aluguel|condominio|iptu/, 'Moradia'],
   [/energia|\blight\b|enel|cemig|copel|ceee|\brge\b|equatorial|cpfl|sabesp|corsan|dmae|agua|vivo|claro|\btim\b|oi fibra|internet|net servicos|gas natural|comgas/, 'Contas da casa'],

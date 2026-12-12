@@ -68,7 +68,8 @@ export function mapInvestment(i: PInvestment, fallbackInstitution: string, now: 
     source: 'pluggy',
     institution: i.institution?.name ?? fallbackInstitution,
     name: i.name,
-    code: i.code && /^[A-Z]{4}\d{1,2}$/.test(i.code) ? i.code : null,
+    // Só ativos de bolsa têm ticker cotável; debêntures, CRIs etc. trazem códigos que não estão na B3 à vista.
+    code: i.code && /^[A-Z]{4}\d{1,2}$/.test(i.code) && (i.type === 'EQUITY' || i.type === 'ETF') ? i.code : null,
     assetClass: assetClassFromPluggy(i.type, i.subtype, i.name),
     quantity: i.quantity,
     price: i.value,

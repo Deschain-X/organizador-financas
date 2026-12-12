@@ -36,7 +36,8 @@ const BRAPI_MONTHLY_BUDGET = 950;
 
 /** Atualiza preço e saldo de todos os investimentos com ticker. */
 export async function refreshQuotes(db: DB, fetcher: Fetcher = fetch) {
-  const withCode = db.investments().filter((i) => i.code && i.quantity);
+  const quotable = new Set(['Ações', 'FIIs', 'Exterior']);
+  const withCode = db.investments().filter((i) => i.code && i.quantity && quotable.has(i.assetClass));
   const usingBrapi = Boolean(process.env.BRAPI_TOKEN);
   const month = new Date().toISOString().slice(0, 7);
   const usage = db.getSetting<{ month: string; count: number }>('brapiUsage', { month, count: 0 });

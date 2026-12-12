@@ -46,6 +46,10 @@ describe('categorize', () => {
     expect(categorize('Anuidade cartão', -40)).toBe('Tarifas e juros');
     expect(categorize('Prestação financiamento habitacional', -2500)).toBe('Moradia');
     expect(categorize('Pagamento de fatura', -1500)).toBe('Pagamento de fatura');
+    // Compras de renda fixa na XP não são gasto
+    for (const d of ['COMPRA DEB CELPE CEPEB8', 'COMPRA DEB COELBA CEEBD1', 'COMPRA DEB MOVIDA MOVI37', 'COMPRA NTN-B MAI/2033', 'COMPRA CRI MRV SET/2032', 'Cessão de cotas BGR Galpões Logísticos I Feeder FI', 'COMPRA DEB VERT SECURITIZADORA'])
+      expect(categorize(d, -30000)).toBe('Investimentos');
+    expect(categorize('Débito automático', -100)).not.toBe('Investimentos');
   });
   it('trata entradas como renda e usa a categoria do Pluggy quando não há palavra-chave', () => {
     expect(categorize('Estorno Netflix', 55.9)).toBe('Salário e renda');
