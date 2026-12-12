@@ -61,7 +61,7 @@ describe('categorize', () => {
     expect(categorize('TICKET SPORTS*MARATONA POA', -180)).toBe('Esporte');
     expect(categorize('Garmin Brasil', -2500)).toBe('Esporte');
     expect(categorize('Pix para GREMIO NAUTICO UNIAO', -13155)).toBe('Esporte');
-    expect(categorize('GREMIO NAUTICO UNIAO', -42, 'Hospital clinics')).toBe('Esporte');
+    expect(categorize('GREMIO NAUTICO UNIAO', -42, 'Hospital clinics', true)).toBe('Restaurantes e delivery');
     for (const d of ['Ticketsports', 'A. MELLO ESPORTES LTDA', 'TOP SPORTS CLUB', 'PROFIT PORTO ALEGRE LT'])
       expect(categorize(d, -150, 'Wellness and fitness')).toBe('Esporte');
     expect(categorize('Loja XYZ', -80, 'Gym and fitness centers')).toBe('Esporte');
