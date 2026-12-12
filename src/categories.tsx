@@ -3,24 +3,24 @@ import { ArrowLeftRight, Briefcase, Building2, Bus, Car, CircleDollarSign, Dumbb
 import type { Category } from '../shared/types';
 
 export const CATEGORY_META: Record<Category, { icon: LucideIcon; color: string }> = {
-  Moradia: { icon: House, color: '#2453d6' },
-  'Contas da casa': { icon: Zap, color: '#0e7490' },
-  Faxina: { icon: SprayCan, color: '#2453d6' },
-  Mercado: { icon: ShoppingBasket, color: '#15803d' },
-  'Restaurantes e delivery': { icon: Utensils, color: '#ea580c' },
-  Carro: { icon: Car, color: '#2453d6' },
-  Transporte: { icon: Bus, color: '#4f46e5' },
-  Saúde: { icon: HeartPulse, color: '#e11d48' },
-  Educação: { icon: GraduationCap, color: '#7c3aed' },
-  Lazer: { icon: Film, color: '#db2777' },
-  Esporte: { icon: Dumbbell, color: '#059669' },
-  Assinaturas: { icon: Repeat, color: '#9333ea' },
-  Compras: { icon: ShoppingBag, color: '#cf9c18' },
-  Viagem: { icon: Plane, color: '#0284c7' },
-  'Tarifas e juros': { icon: Receipt, color: '#b91c1c' },
-  Impostos: { icon: Landmark, color: '#57534e' },
-  Consultório: { icon: Briefcase, color: '#1e3a8a' },
-  'Outros gastos': { icon: Tag, color: '#64748b' },
+  Moradia: { icon: House, color: '#2b4fc7' },
+  'Contas da casa': { icon: Zap, color: '#0f7c8c' },
+  Faxina: { icon: SprayCan, color: '#5b8def' },
+  Mercado: { icon: ShoppingBasket, color: '#3f8f5a' },
+  'Restaurantes e delivery': { icon: Utensils, color: '#d0702c' },
+  Carro: { icon: Car, color: '#1d3a8a' },
+  Transporte: { icon: Bus, color: '#6a5fd0' },
+  Saúde: { icon: HeartPulse, color: '#c94a5e' },
+  Educação: { icon: GraduationCap, color: '#7b52b8' },
+  Lazer: { icon: Film, color: '#c0558f' },
+  Esporte: { icon: Dumbbell, color: '#2f9a86' },
+  Assinaturas: { icon: Repeat, color: '#9a5ac2' },
+  Compras: { icon: ShoppingBag, color: '#c99a1c' },
+  Viagem: { icon: Plane, color: '#2a8fc4' },
+  'Tarifas e juros': { icon: Receipt, color: '#b0413e' },
+  Impostos: { icon: Landmark, color: '#6b6157' },
+  Consultório: { icon: Briefcase, color: '#8a6d1e' },
+  'Outros gastos': { icon: Tag, color: '#7a8499' },
   'Salário e renda': { icon: CircleDollarSign, color: '#15803d' },
   Atendimentos: { icon: Stethoscope, color: '#a27712' },
   Transferências: { icon: ArrowLeftRight, color: '#64748b' },
@@ -28,6 +28,15 @@ export const CATEGORY_META: Record<Category, { icon: LucideIcon; color: string }
   'Pagamento de fatura': { icon: Wallet, color: '#64748b' },
   Ignorado: { icon: EyeOff, color: '#94a3b8' },
 };
+
+/** Grupos de gasto, para ver o mês em blocos (essencial, estilo de vida...). */
+export const CATEGORY_GROUPS: { label: string; categories: Category[] }[] = [
+  { label: 'Essenciais', categories: ['Moradia', 'Contas da casa', 'Faxina', 'Mercado', 'Saúde', 'Educação'] },
+  { label: 'Carro e transporte', categories: ['Carro', 'Transporte'] },
+  { label: 'Estilo de vida', categories: ['Restaurantes e delivery', 'Lazer', 'Esporte', 'Assinaturas', 'Compras', 'Viagem'] },
+  { label: 'Trabalho e impostos', categories: ['Consultório', 'Impostos', 'Tarifas e juros'] },
+];
+export const groupOf = (c: Category) => CATEGORY_GROUPS.find((g) => g.categories.includes(c))?.label ?? 'Outros';
 
 export const ACCOUNT_ICON = { conta: Landmark, poupanca: Landmark, cartao: Building2, bem: House } as const;
 

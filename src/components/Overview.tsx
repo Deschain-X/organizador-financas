@@ -28,7 +28,7 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
           <button className="btn link" onClick={() => goTo('settings')}>Contas e ajustes</button>.
         </div>
       )}
-      <div className="grid">
+      <div className="kpis">
         <div className="card tile hero">
           <div className="hero-head"><div className="label"><Ic icon={Gem} />Patrimônio líquido</div>{Math.abs(delta) > 10 && <ValuationToggle curve={curve} onChange={setValuation} light />}</div>
           <div className={`value ${nw.netWorth < 0 ? 'neg' : ''}`}><Money value={nw.netWorth} /></div>

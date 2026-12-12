@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useValuation, valuedView } from './components/Valuation';
 import type { Dashboard } from '../shared/types';
 import { api } from './api';
@@ -12,7 +12,7 @@ import { Projection } from './components/Projection';
 import { MonthlyCost } from './components/MonthlyCost';
 import { Subscriptions } from './components/Subscriptions';
 import { NetWorthTab } from './components/NetWorthTab';
-import { ChartPie, CreditCard, Gem, House, Lightbulb, Receipt, RefreshCw, Repeat, Settings2, ShoppingCart, Telescope } from 'lucide-react';
+import { ChartPie, CreditCard, Gem, House, Lightbulb, Menu, Receipt, RefreshCw, Repeat, Settings2, ShoppingCart, Telescope, TriangleAlert } from 'lucide-react';
 import { Logo } from './components/Logo';
 
 const TABS = [
@@ -28,6 +28,29 @@ const TABS = [
   ['settings', 'Ajustes', Settings2],
 ] as const;
 type Tab = (typeof TABS)[number][0];
+
+/** Grupos do menu lateral (abas sem grupo ficam no fim). */
+const GROUP_OF: Partial<Record<Tab, string>> = {
+  overview: 'Resumo', networth: 'Resumo',
+  spending: 'Dia a dia', cards: 'Dia a dia', subs: 'Dia a dia', cost: 'Dia a dia',
+  portfolio: 'Investimentos', projection: 'Investimentos',
+};
+const GROUPS = [{ label: 'Resumo' }, { label: 'Dia a dia' }, { label: 'Investimentos' }, { label: '' }];
+const DESCRIPTIONS: Partial<Record<Tab, string>> = {
+  overview: 'Tudo o que importa, num relance.',
+  networth: 'O que você tem, o que deve e como isso evolui.',
+  spending: 'Para onde o dinheiro foi, por categoria e por dia.',
+  cost: 'Quanto custa o seu mês e quanto entra.',
+  subs: 'Cobranças que se repetem todo mês.',
+  cards: 'Faturas, limites e compras de cada cartão.',
+  portfolio: 'Seus investimentos, classe por classe.',
+  projection: 'Para onde o seu patrimônio pode ir.',
+  suggestions: 'O que dá para melhorar agora.',
+  settings: 'Bancos, contas, metas e orçamento.',
+};
+/** Abas fixas na barra de baixo do celular; o resto fica em "Mais". */
+const MOBILE_MAIN: readonly Tab[] = ['overview', 'spending', 'cards', 'portfolio'];
+const SHORT: Partial<Record<Tab, string>> = { overview: 'Início' };
 
 const greeting = () => {
   const now = new Date();
@@ -52,19 +75,7 @@ export function App() {
   const view = useMemo(() => (data ? valuedView(data, curve) : null), [data, curve]);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
-  const navRef = useRef<HTMLElement>(null);
-  const [ind, setInd] = useState<CSSProperties>({ opacity: 0 });
-
-  // Posiciona o destaque da aba ativa, que desliza de uma aba para outra.
-  useLayoutEffect(() => {
-    const place = () => {
-      const el = navRef.current?.querySelector<HTMLElement>(`[data-tab="${tab}"]`);
-      if (el) setInd({ width: el.offsetWidth, transform: `translateX(${el.offsetLeft}px)`, opacity: 1 });
-    };
-    place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
-  }, [tab, data?.suggestions.length]);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -94,60 +105,102 @@ export function App() {
     }
   };
 
+  const current = TABS.find(([id]) => id === tab)!;
+  const go = (id: Tab) => { setTab(id); setMoreOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const syncLine = data ? `Bancos ${ago(data.lastSync.pluggy)} · Cotações ${ago(data.lastSync.quotes)}` : '';
+  const navButton = ([id, label, Icon]: (typeof TABS)[number]) => (
+    <button key={id} role="tab" aria-selected={tab === id} data-tab={id} onClick={() => go(id)}>
+      <Icon size={18} strokeWidth={1.8} aria-hidden />
+      <span>{label}</span>
+      {id === 'suggestions' && data && data.suggestions.length > 0 && <span className="count">{data.suggestions.length}</span>}
+    </button>
+  );
+
   return (
-    <div className="layout">
-      <header className="top">
-        <div className="brand">
-          <span className="logo" aria-hidden><Logo /></span>
+    <div className="app">
+      <aside className="side">
+        <div className="side-brand">
+          <Logo size={36} />
           <div>
-            <div className="tagline">{greeting()}</div>
-            <h1>Organizador de finanças</h1>
+            <b>Organizador</b>
+            <small>de finanças</small>
           </div>
         </div>
-        <div className="sync">
-          <button className="sync-btn" onClick={syncNow} disabled={syncing}>
-            <span className="sync-ico"><RefreshCw size={16} strokeWidth={2} className={syncing ? 'spin' : ''} /></span>
-            <span className="sync-txt">
-              <b>{syncing ? 'Atualizando…' : 'Atualizar agora'}</b>
-              {data && (
-                <small>
-                  <span className={`dot ${data.lastSync.error ? 'warn' : ''}`} />
-                  Bancos {ago(data.lastSync.pluggy)} · Cotações {ago(data.lastSync.quotes)}
-                </small>
-              )}
-            </span>
-          </button>
-        </div>
-      </header>
-      {data?.lastSync.error && <p className="error">Última atualização falhou: {data.lastSync.error}</p>}
-      {error && <p className="error">{error}</p>}
+        <nav className="side-nav tabs" role="tablist" aria-label="Seções">
+          {GROUPS.map((g) => (
+            <div key={g.label} className="side-group">
+              {g.label && <div className="side-label">{g.label}</div>}
+              {TABS.filter(([id]) => (GROUP_OF[id] ?? '') === g.label).map(navButton)}
+            </div>
+          ))}
+        </nav>
+        <button className="side-sync" onClick={syncNow} disabled={syncing}>
+          <RefreshCw size={16} strokeWidth={2} className={syncing ? 'spin' : ''} />
+          <span>
+            <b>{syncing ? 'Atualizando…' : 'Atualizar agora'}</b>
+            {data && <small><span className={`dot ${data.lastSync.error ? 'warn' : ''}`} />{syncLine}</small>}
+          </span>
+        </button>
+      </aside>
 
-      <nav className="tabs" role="tablist" ref={navRef}>
-        <span className="tab-ind" style={ind} aria-hidden />
-        {TABS.map(([id, label, Icon]) => (
-          <button key={id} role="tab" aria-selected={tab === id} data-tab={id} onClick={() => setTab(id)}>
-            <span className="ico" aria-hidden><Icon size={16} strokeWidth={1.9} /></span>
-            {label}
-            {id === 'suggestions' && data && data.suggestions.length > 0 && <span className="count">{data.suggestions.length}</span>}
+      <main className="main">
+        <header className="page-head">
+          <div className="page-title">
+            <div className="eyebrow">{greeting()}</div>
+            <h1>{current[1]}</h1>
+            <p>{DESCRIPTIONS[tab]}</p>
+          </div>
+          <button className="btn sync-mobile" onClick={syncNow} disabled={syncing} aria-label="Atualizar agora">
+            <RefreshCw size={16} strokeWidth={2} className={syncing ? 'spin' : ''} />
+            <span>{syncing ? 'Atualizando…' : 'Atualizar'}</span>
+          </button>
+        </header>
+        {data?.lastSync.error && (
+          <div className="alert" role="status"><TriangleAlert size={16} /><span><b>A última atualização não terminou.</b> {data.lastSync.error}</span></div>
+        )}
+        {error && <div className="alert" role="alert"><TriangleAlert size={16} /><span>{error}</span></div>}
+
+        {!data ? (
+          <div className="loading"><RefreshCw size={16} className="spin" /> Carregando seus dados…</div>
+        ) : (
+          <div className="page" key={tab}>
+            {tab === 'overview' && <Overview data={view!} goTo={go} />}
+            {tab === 'spending' && <Spending data={data} reload={reload} />}
+            {tab === 'cost' && <MonthlyCost data={view!} reload={reload} />}
+            {tab === 'networth' && <NetWorthTab data={view!} />}
+            {tab === 'subs' && <Subscriptions data={data} reload={reload} />}
+            {tab === 'cards' && <Cards data={data} />}
+            {tab === 'portfolio' && <Portfolio data={view!} />}
+            {tab === 'projection' && <Projection data={view!} />}
+            {tab === 'suggestions' && <Suggestions data={data} />}
+            {tab === 'settings' && <Settings data={data} reload={reload} />}
+          </div>
+        )}
+      </main>
+
+      <nav className="bottom-nav" aria-label="Seções">
+        {TABS.filter(([id]) => MOBILE_MAIN.includes(id)).map(([id, label, Icon]) => (
+          <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}>
+            <Icon size={20} strokeWidth={1.8} aria-hidden /><span>{SHORT[id] ?? label}</span>
           </button>
         ))}
+        <button aria-current={!MOBILE_MAIN.includes(tab) ? 'page' : undefined} aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+          <Menu size={20} strokeWidth={1.8} aria-hidden /><span>Mais</span>
+        </button>
       </nav>
-
-      {!data ? (
-        <p className="muted" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><RefreshCw size={15} className="spin" /> Carregando…</p>
-      ) : (
-        <>
-          {tab === 'overview' && <Overview data={view!} goTo={setTab} />}
-          {tab === 'spending' && <Spending data={data} reload={reload} />}
-          {tab === 'cost' && <MonthlyCost data={view!} reload={reload} />}
-          {tab === 'networth' && <NetWorthTab data={view!} />}
-          {tab === 'subs' && <Subscriptions data={data} reload={reload} />}
-          {tab === 'cards' && <Cards data={data} />}
-          {tab === 'portfolio' && <Portfolio data={view!} />}
-          {tab === 'projection' && <Projection data={view!} />}
-          {tab === 'suggestions' && <Suggestions data={data} />}
-          {tab === 'settings' && <Settings data={data} reload={reload} />}
-        </>
+      {moreOpen && (
+        <div className="sheet-backdrop" onClick={() => setMoreOpen(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-grab" />
+            <div className="sheet-grid">
+              {TABS.filter(([id]) => !MOBILE_MAIN.includes(id)).map(([id, label, Icon]) => (
+                <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}>
+                  <Icon size={22} strokeWidth={1.8} aria-hidden /><span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

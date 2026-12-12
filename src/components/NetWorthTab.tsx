@@ -51,7 +51,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
 
   return (
     <>
-      <div className="grid">
+      <div className="kpis">
         <div className="card tile hero">
           <div className="hero-head"><div className="label"><Ic icon={Gem} />Patrimônio hoje</div><ValuationToggle curve={curve} onChange={setValuation} light /></div>
           <div className="value"><Money value={last.netWorth + (curve ? delta : 0)} /></div>

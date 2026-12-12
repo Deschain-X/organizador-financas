@@ -4,7 +4,7 @@ import { ArrowDownRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, 
 import { CATEGORIES, NON_SPENDING, type Category, type Dashboard } from '../../shared/types';
 import { isSpending, monthOf } from '../../shared/analysis';
 import { api, brl, dateBr, monthLabel, pct } from '../api';
-import { CATEGORY_META, CatIcon } from '../categories';
+import { CATEGORY_GROUPS, CATEGORY_META, CatIcon, groupOf } from '../categories';
 import { axis, compact } from './Charts';
 import { Ic } from './Ic';
 import { Money } from './Money';
@@ -51,6 +51,14 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
   const total = [...cur.values()].reduce((a, b) => a + b, 0);
   const prevTotal = [...prev.values()].reduce((a, b) => a + b, 0);
   const cats = [...cur.entries()].sort((a, b) => b[1] - a[1]);
+  const [grp, setGrp] = useState('');
+  const groupTotals = [...CATEGORY_GROUPS.map((g) => g.label), 'Outros']
+    .map((label) => {
+      const items = cats.filter(([c]) => groupOf(c) === label);
+      return { label, items, total: items.reduce((t, [, v]) => t + v, 0) };
+    })
+    .filter((g) => g.total > 0)
+    .sort((a, b) => b.total - a.total);
   const today = new Date().toISOString().slice(0, 10);
   const isCurrent = yearly ? year === data.month.slice(0, 4) : month === data.month;
   const daysSoFar = month === data.month ? Number(today.slice(8, 10)) : daysIn(month);
@@ -95,7 +103,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
   }, [scoped, month, cat, daysSoFar]);
 
   const txs = scoped
-    .filter((t) => inP(t.date, period) && (!cat || t.category === cat) && (!q || t.description.toLowerCase().includes(q.toLowerCase())))
+    .filter((t) => inP(t.date, period) && (!cat || t.category === cat) && (cat || !grp || groupOf(t.category) === grp) && (!q || t.description.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => (a.date < b.date ? 1 : -1));
   const groups: [string, typeof txs][] = [];
   for (const t of txs.slice(0, limit)) {
@@ -147,7 +155,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
         </div>
       </div>
 
-      <div className="grid">
+      <div className="kpis">
         <div className="card tile hero">
           <div className="label">{cat ? <CatIcon category={cat} size={32} /> : <Ic icon={Layers} />}{cat || `Gasto no ${unit}`}</div>
           <div className="value"><Money value={catTotal} /></div>
@@ -170,32 +178,66 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2><Ic icon={Layers} size="sm" />Por categoria <span className="muted" style={{ fontWeight: 500 }}>· toque para filtrar</span></h2>
+        <div className="card-head">
+          <h2><Ic icon={Layers} size="sm" />Para onde foi o dinheiro</h2>
+          <span className="muted">Toque numa categoria para ver as compras dela</span>
+        </div>
         {cats.length === 0 ? (
           <p className="muted">Sem gastos neste {unit}{account ? ' nesta conta' : ''}.</p>
         ) : (
-          <div className="cat-grid">
-            {cats.map(([c, v]) => {
-              const budget = yearly ? null : budgets.get(c) ?? null;
-              const p = prev.get(c) ?? 0;
-              const over = budget !== null && v > budget;
-              const color = CATEGORY_META[c]?.color ?? '#64748b';
-              return (
-                <button key={c} className={`cat-tile ${cat === c ? 'on' : ''}`} style={{ '--c': color } as React.CSSProperties} onClick={() => setCat(cat === c ? '' : c)}>
-                  <div className="top">
-                    <CatIcon category={c} size={36} />
-                    <span className="share">{pct((v / Math.max(1, total)) * 100)}</span>
-                  </div>
-                  <div className="name">{c}</div>
-                  <div className="amt">{brl(v)}</div>
-                  <div className="meter"><i style={{ width: `${Math.min(100, budget ? (v / budget) * 100 : (v / cats[0][1]) * 100)}%` }} /></div>
-                  <div className={`foot ${over ? 'neg' : ''}`}>
-                    {yearly && !hasPrev ? `${brl(v / Math.max(1, monthsWithData))} por mês, em média` : budget !== null ? `${over ? 'Passou de' : 'De'} ${brl(budget)} no orçamento` : p > 0 ? (Math.abs(v - p) < 1 ? `Igual ao ${unit} anterior` : `${v > p ? '▲' : '▼'} ${brl(Math.abs(v - p))} vs ${yearly ? prevPeriod : `${unit} anterior`}`) : `Novo neste ${unit}`}
-                  </div>
+          <>
+            <div className={`comp ${cat || grp ? 'filtered' : ''}`} role="list">
+              {cats.map(([c, v]) => (
+                <button key={c} role="listitem" title={`${c}: ${brl(v)} (${pct((v / Math.max(1, total)) * 100)})`}
+                  className={cat === c || (!cat && grp === groupOf(c)) ? 'on' : ''}
+                  style={{ '--c': CATEGORY_META[c]?.color, flexGrow: v } as React.CSSProperties}
+                  onClick={() => { setCat(cat === c ? '' : c); setGrp(''); }} />
+              ))}
+            </div>
+            <div className="groups-sum">
+              {groupTotals.map((g) => (
+                <button key={g.label} className="group-pill" aria-pressed={grp === g.label} onClick={() => { setGrp(grp === g.label ? '' : g.label); setCat(''); }}>
+                  <small>{g.label}</small>
+                  <b>{brl(g.total)}</b>
+                  <em>{pct((g.total / Math.max(1, total)) * 100)} do {unit}</em>
                 </button>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+            <div className="cat-list">
+              {groupTotals.filter((g) => !grp || g.label === grp).map((g) => (
+                <div key={g.label}>
+                  <div className="cat-group-h"><span>{g.label}</span><span>{brl(g.total)}</span></div>
+                  {g.items.map(([c, v]) => {
+                    const budget = yearly ? null : budgets.get(c) ?? null;
+                    const p = prev.get(c) ?? 0;
+                    const over = budget !== null && v > budget;
+                    const max = cats[0][1];
+                    const d = v - p;
+                    const delta = yearly && !hasPrev
+                      ? { cls: '', txt: `${brl(v / Math.max(1, monthsWithData))}/mês` }
+                      : budget !== null
+                        ? { cls: over ? 'warn' : '', txt: over ? `${brl(v - budget)} acima do orçamento` : `${brl(budget - v)} livre no orçamento` }
+                        : p > 0
+                          ? Math.abs(d) < 1 ? { cls: '', txt: `igual ao ${unit} anterior` } : { cls: d > 0 ? 'up' : 'down', txt: `${d > 0 ? '+' : '−'}${brl(Math.abs(d))} vs ${yearly ? prevPeriod : 'anterior'}` }
+                          : { cls: '', txt: `novo neste ${unit}` };
+                    return (
+                      <button key={c} className={`cat-line ${cat === c ? 'on' : ''}`} style={{ '--c': CATEGORY_META[c]?.color } as React.CSSProperties} onClick={() => setCat(cat === c ? '' : c)}>
+                        <CatIcon category={c} size={30} />
+                        <span className="nm">{c}</span>
+                        <span className="bar">
+                          <i style={{ width: `${(v / max) * 100}%` }} />
+                          {budget !== null && budget <= max && <em style={{ left: `${(budget / max) * 100}%` }} title={`Orçamento ${brl(budget)}`} />}
+                        </span>
+                        <span className="amt">{brl(v)}</span>
+                        <span className="pc">{pct((v / Math.max(1, total)) * 100)}</span>
+                        <span className={`delta ${delta.cls}`}>{delta.txt}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
 
