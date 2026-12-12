@@ -23,7 +23,7 @@ export function carGroup(description: string): CarGroup {
 /** Gastos do carro e de transporte: tudo em Transporte, mais IPVA/licenciamento lançados em outra categoria. */
 export function carTransactions(transactions: Transaction[]): (Transaction & { group: CarGroup })[] {
   return transactions
-    .filter((t) => t.category === 'Transporte' || (/ipva|licenciamento|detran/.test(normalize(t.description)) && t.category !== 'Ignorado'))
+    .filter((t) => t.category === 'Carro' || t.category === 'Transporte' || (/ipva|licenciamento|detran/.test(normalize(t.description)) && t.category !== 'Ignorado'))
     .map((t) => ({ ...t, group: carGroup(t.description) }));
 }
 

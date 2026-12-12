@@ -11,8 +11,7 @@ import { Projection } from './components/Projection';
 import { MonthlyCost } from './components/MonthlyCost';
 import { Subscriptions } from './components/Subscriptions';
 import { NetWorthTab } from './components/NetWorthTab';
-import { CarTab } from './components/CarTab';
-import { ChartPie, Car, CreditCard, Gem, House, Lightbulb, Receipt, RefreshCw, Repeat, Settings2, ShoppingCart, Telescope } from 'lucide-react';
+import { ChartPie, CreditCard, Gem, House, Lightbulb, Receipt, RefreshCw, Repeat, Settings2, ShoppingCart, Telescope } from 'lucide-react';
 import { Logo } from './components/Logo';
 
 const TABS = [
@@ -21,7 +20,6 @@ const TABS = [
   ['spending', 'Gastos', ShoppingCart],
   ['cost', 'Custo e ganhos', Receipt],
   ['subs', 'Assinaturas', Repeat],
-  ['car', 'Carro', Car],
   ['cards', 'Cartões', CreditCard],
   ['portfolio', 'Carteira', ChartPie],
   ['projection', 'Projeções', Telescope],
@@ -141,7 +139,6 @@ export function App() {
           {tab === 'cost' && <MonthlyCost data={data} reload={reload} />}
           {tab === 'networth' && <NetWorthTab data={data} />}
           {tab === 'subs' && <Subscriptions data={data} reload={reload} />}
-          {tab === 'car' && <CarTab data={data} />}
           {tab === 'cards' && <Cards data={data} />}
           {tab === 'portfolio' && <Portfolio data={data} />}
           {tab === 'projection' && <Projection data={data} />}

@@ -63,6 +63,7 @@ export const CATEGORIES = [
   'Faxina',
   'Mercado',
   'Restaurantes e delivery',
+  'Carro',
   'Transporte',
   'Saúde',
   'Educação',

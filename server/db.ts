@@ -69,6 +69,24 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
   const setSetting = (key: string, value: unknown) =>
     db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
 
+  // Uma vez: a categoria Carro (combustível, seguro, oficina, IPVA, estacionamento) saiu de Transporte.
+  // Fica em Transporte só o que é Uber, táxi, 99 e metrô.
+  if (!getSetting('migratedCarro', false)) {
+    const transit = /uber|\b99\b|99app|99 pop|99\*|cabify|taxi|metro|trensurb|onibus|passagem/;
+    const migrate = db.transaction(() => {
+      const rows = db.prepare("SELECT id, description FROM transactions WHERE category = 'Transporte'").all() as { id: string; description: string }[];
+      const upd = db.prepare("UPDATE transactions SET category = 'Carro' WHERE id = ?");
+      for (const r of rows) if (!transit.test(normalize(r.description))) upd.run(r.id);
+      const rules = getSetting<Record<string, string>>('categoryRules', {});
+      for (const [k, v] of Object.entries(rules)) if (v === 'Transporte' && !transit.test(k)) rules[k] = 'Carro';
+      setSetting('categoryRules', rules);
+      const fixed = getSetting<FixedExpense[]>('fixedExpenses', []);
+      setSetting('fixedExpenses', fixed.map((f) => (f.category === 'Transporte' && !transit.test(normalize(f.description)) ? { ...f, category: 'Carro' } : f)));
+      setSetting('migratedCarro', true);
+    });
+    migrate();
+  }
+
   return {
     raw: db,
     getSetting,

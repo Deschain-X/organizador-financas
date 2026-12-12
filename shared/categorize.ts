@@ -19,16 +19,18 @@ const KEYWORD_RULES: [RegExp, Category][] = [
   [/\b040 ?assess|smart ?fit|academia|gympass|wellhub|bluefit|jim\.com|\btenis\b|beach tennis|centauro|decathlon|crossfit|pilates|natacao|quadra|corrida|maratona|ticket ?sports|ativo\.com|esportes?\b|sports? club|\bprofit porto|minhas inscricoes|strava|garmin|asics|mizuno|olympikus/, 'Esporte'],
   [/ifood|rappi|ze delivery|restaurante|lanchonete|padaria|burger|mcdonald|pizza|\bbar\b|cafe|starbucks/, 'Restaurantes e delivery'],
   [/\bgrowth\b|supermercado|mercado(?! ?(livre|pago))|zaffari|carrefour|assai|atacadao|pao de acucar|hortifruti|bourbon/, 'Mercado'],
-  [/onix ?distrib|sigapay|via ?costeira|via ?sul|\bestac\b|franquia|\bmello\b|\bwagner\b|uber|99app|99 pop|99\*|cabify|posto|combustivel|shell|ipiranga|petrobras|estacionamento|sem parar|veloe|conectcar|pedagio|metro|trensurb/, 'Transporte'],
+  // Carro: combustível, oficina (Mello, Wagner, Turbo), estacionamento, pedágio, IPVA. Uber, táxi e metrô ficam em Transporte.
+  [/onix ?distrib|sigapay|via ?costeira|via ?sul|\bestac\b|shop moinhos|franquia|\bmello mechanic|\bmello\b(?! esportes)|\bwagner\b|\bturbo\b|posto|combustivel|shell|ipiranga|petrobras|estacionamento|sem parar|veloe|conectcar|pedagio|ipva|licenciamento|detran|oficina|auto ?pecas|pneu/, 'Carro'],
+  [/uber|99app|99 pop|99\*|cabify|taxi|metro|trensurb/, 'Transporte'],
   [/farmacia|drogaria|panvel|raia|drogasil|pague menos|unimed|hospital|clinica|laborat|medic|odonto|dentist|psicolog/, 'Saúde'],
   [/escola|faculdade|universidade|curso|udemy|alura|livraria/, 'Educação'],
   [/cinema|ingresso|sympla|show|teatro|steam|playstation|xbox|nintendo/, 'Lazer'],
   [/latam|gol linhas|azul linhas|hotel|airbnb|booking|decolar|123milhas/, 'Viagem'],
   [/tarifa|anuidade|juros|\biof\b|multa|encargo|cesta de servicos|mensalidade pacote/, 'Tarifas e juros'],
-  [/darf|imposto|ipva|receita federal|detran|licenciamento/, 'Impostos'],
+  [/darf|imposto|receita federal/, 'Impostos'],
   [/amazon|mercado ?livre|mercadolivre|shopee|aliexpress|magalu|magazine|americanas|renner|riachuelo|c&a|zara|shein|leroy/, 'Compras'],
   // Seguro do carro (no cartão Nubank aparece só como "bradesco").
-  [/bradesco|seguro auto|porto seguro|azul seguros|tokio marine|seguro (do )?carro/, 'Transporte'],
+  [/bradesco|seguro auto|porto seguro|azul seguros|tokio marine|seguro (do )?carro/, 'Carro'],
   [/\bpix\b|transferencia|\bted\b|\bdoc\b|transf/, 'Transferências'],
 ];
 
@@ -47,7 +49,8 @@ const PLUGGY_RULES: [RegExp, Category][] = [
   [/streaming|digital services|software|subscription/, 'Assinaturas'],
   [/eating out|food delivery|restaurant/, 'Restaurantes e delivery'],
   [/groceries|supermarket/, 'Mercado'],
-  [/transport|gas station|taxi|ride|parking|tolls|automotive|vehicle/, 'Transporte'],
+  [/gas station|parking|tolls|automotive|vehicle/, 'Carro'],
+  [/transport|taxi|ride/, 'Transporte'],
   [/health|pharmacy|hospital|dentist|optometry|wellness/, 'Saúde'],
   [/education|school|university|courses|books/, 'Educação'],
   [/leisure|entertainment|tickets|games|culture/, 'Lazer'],

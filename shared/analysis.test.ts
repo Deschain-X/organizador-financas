@@ -51,12 +51,14 @@ describe('categorize', () => {
       expect(categorize(d, -30000)).toBe('Investimentos');
     expect(categorize('Débito automático', -100)).not.toBe('Investimentos');
   });
-  it('seguro do carro é transporte; juros de títulos são renda, amortização e resgate não', () => {
-    expect(categorize('bradesco', -1200)).toBe('Transporte');
-    expect(categorize('ONIX DISTRIBUIDORA', -250)).toBe('Transporte');
-    expect(categorize('Wagner', -150)).toBe('Transporte');
+  it('seguro do carro é Carro; juros de títulos são renda, amortização e resgate não', () => {
+    expect(categorize('bradesco', -1200)).toBe('Carro');
+    expect(categorize('ONIX DISTRIBUIDORA', -250)).toBe('Carro');
+    expect(categorize('Wagner', -150)).toBe('Carro');
     expect(categorize('GROWTH SUPPLEMENTS', -180)).toBe('Mercado');
-    expect(categorize('Porto Seguro Auto', -300)).toBe('Transporte');
+    expect(categorize('UBER *TRIP', -30)).toBe('Transporte');
+    expect(categorize('A. MELLO ESPORTES LTDA', -120)).toBe('Esporte');
+    expect(categorize('Porto Seguro Auto', -300)).toBe('Carro');
     expect(categorize('JIM.COM RAFAELA PINTO DE PORTO ALEGRE BR (parcela 2/3)', -1500)).toBe('Esporte');
     expect(categorize('Aula de tênis', -200)).toBe('Esporte');
     expect(categorize('Smart Fit mensalidade', -120)).toBe('Esporte');
