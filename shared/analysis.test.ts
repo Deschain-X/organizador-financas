@@ -51,6 +51,22 @@ describe('categorize', () => {
       expect(categorize(d, -30000)).toBe('Investimentos');
     expect(categorize('Débito automático', -100)).not.toBe('Investimentos');
   });
+  it('seguro do carro é transporte; juros de títulos são renda, amortização e resgate não', () => {
+    expect(categorize('bradesco', -1200)).toBe('Transporte');
+    expect(categorize('Porto Seguro Auto', -300)).toBe('Transporte');
+    expect(categorize('JIM.COM RAFAELA PINTO DE PORTO ALEGRE BR (parcela 2/3)', -1500)).toBe('Esporte');
+    expect(categorize('Aula de tênis', -200)).toBe('Esporte');
+    expect(categorize('Smart Fit mensalidade', -120)).toBe('Esporte');
+    expect(categorize('Decathlon', -300)).toBe('Esporte');
+    expect(categorize('TICKET SPORTS*MARATONA POA', -180)).toBe('Esporte');
+    expect(categorize('Garmin Brasil', -2500)).toBe('Esporte');
+    expect(categorize('Loja XYZ', -80, 'Gym and fitness centers')).toBe('Esporte');
+    expect(categorize('Pgto Juros 21K0914380 | CRI BEACH PARK - NOV/2028', 150)).toBe('Salário e renda');
+    expect(categorize('RENDIMENTO FUNDO FECHADO BALCÃO AZ-AXS', 230)).toBe('Salário e renda');
+    expect(categorize('Pgto Amortização 24I1419236 | CRI MRV FLEX', 300)).toBe('Investimentos');
+    expect(categorize('RESGATE ARX Fuji FIC de FIF RF CP RL', 240000)).toBe('Investimentos');
+    expect(categorize('Juros do rotativo', -80)).toBe('Tarifas e juros');
+  });
   it('trata entradas como renda e usa a categoria do Pluggy quando não há palavra-chave', () => {
     expect(categorize('Estorno Netflix', 55.9)).toBe('Salário e renda');
     expect(categorize('Loja XYZ', -80, 'Clothing')).toBe('Compras');

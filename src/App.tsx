@@ -4,12 +4,14 @@ import { api } from './api';
 import { Overview } from './components/Overview';
 import { Spending } from './components/Spending';
 import { Portfolio } from './components/Portfolio';
+import { Cards } from './components/Cards';
 import { Suggestions } from './components/Suggestions';
 import { Settings } from './components/Settings';
 
 const TABS = [
   ['overview', 'Visão geral'],
   ['spending', 'Gastos'],
+  ['cards', 'Cartões'],
   ['portfolio', 'Carteira'],
   ['suggestions', 'Sugestões'],
   ['settings', 'Contas e ajustes'],
@@ -92,6 +94,7 @@ export function App() {
         <>
           {tab === 'overview' && <Overview data={data} goTo={setTab} />}
           {tab === 'spending' && <Spending data={data} reload={reload} />}
+          {tab === 'cards' && <Cards data={data} />}
           {tab === 'portfolio' && <Portfolio data={data} />}
           {tab === 'suggestions' && <Suggestions data={data} />}
           {tab === 'settings' && <Settings data={data} reload={reload} />}

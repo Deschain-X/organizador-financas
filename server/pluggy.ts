@@ -1,7 +1,14 @@
 import { PluggyClient } from 'pluggy-sdk';
-import type { Account as PAccount, Investment as PInvestment, Loan, Transaction as PTransaction } from 'pluggy-sdk';
+import type {
+  Account as PAccount,
+  CreditCardBills,
+  Investment as PInvestment,
+  InvestmentTransaction,
+  Loan,
+  Transaction as PTransaction,
+} from 'pluggy-sdk';
 import { assetClassFromPluggy, categorize } from '../shared/categorize';
-import type { Account, Investment, Liability, Transaction } from '../shared/types';
+import type { Account, CardBill, Investment, Liability, Transaction } from '../shared/types';
 import type { DB } from './db';
 
 /** Só o que usamos do cliente do Pluggy (facilita testar com um falso). */
@@ -11,6 +18,8 @@ export interface PluggyLike {
   fetchAllTransactions(accountId: string, options?: { dateFrom?: string }): Promise<PTransaction[]>;
   fetchInvestments(itemId: string): Promise<{ results: PInvestment[] }>;
   fetchLoans(itemId: string): Promise<{ results: Loan[] }>;
+  fetchCreditCardBills?(accountId: string): Promise<{ results: CreditCardBills[] }>;
+  fetchInvestmentTransactions?(investmentId: string): Promise<{ results: InvestmentTransaction[] }>;
   createConnectToken?(itemId?: string): Promise<{ accessToken: string }>;
 }
 
@@ -33,9 +42,13 @@ export function allItemIds(db: DB): string[] {
 }
 
 const isoDate = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
+const isoOrNull = (d: Date | string | null | undefined) => (d ? isoDate(d) : null);
 
 export function mapAccount(a: PAccount, institution: string, now: string): Account {
   const kind = a.type === 'CREDIT' ? 'cartao' : a.subtype === 'SAVINGS_ACCOUNT' ? 'poupanca' : 'conta';
+  const cd = a.creditData;
+  // Alguns bancos só informam o limite na lista detalhada do Open Finance.
+  const total = cd?.disaggregatedCreditLimits?.find((l) => l.creditLineLimitType === 'LIMITE_CREDITO_TOTAL') ?? cd?.disaggregatedCreditLimits?.[0];
   return {
     id: `pluggy:${a.id}`,
     source: 'pluggy',
@@ -45,16 +58,28 @@ export function mapAccount(a: PAccount, institution: string, now: string): Accou
     // No cartão o saldo do Pluggy é a fatura em aberto (valor positivo = dívida).
     balance: kind === 'cartao' ? Math.abs(a.balance) : a.balance,
     updatedAt: now,
+    creditLimit: cd?.creditLimit ?? total?.limitAmount ?? null,
+    availableLimit: cd?.availableCreditLimit ?? total?.availableAmount ?? null,
+    dueDate: isoOrNull(cd?.balanceDueDate),
+    minimumPayment: cd?.minimumPayment ?? null,
   };
+}
+
+export function mapBill(b: CreditCardBills, accountId: string): CardBill {
+  return { id: `pluggy:${b.id}`, accountId: `pluggy:${accountId}`, dueDate: isoDate(b.dueDate), total: b.totalAmount, minimum: b.minimumPaymentAmount };
 }
 
 export function mapTransaction(t: PTransaction): Transaction {
   const amount = t.type === 'DEBIT' ? -Math.abs(t.amount) : Math.abs(t.amount);
-  const description = t.merchant?.name || t.description;
+  const cc = t.creditCardMetadata;
+  // Compra parcelada: cada parcela conta no mês em que entra na fatura, não no dia da compra.
+  const installments = cc?.totalInstallments && cc.totalInstallments > 1 ? cc : null;
+  const base = t.merchant?.name || t.description;
+  const description = installments ? `${base} (parcela ${installments.installmentNumber ?? '?'}/${installments.totalInstallments})` : base;
   return {
     id: `pluggy:${t.id}`,
     accountId: `pluggy:${t.accountId}`,
-    date: isoDate(t.creditCardMetadata?.purchaseDate ?? t.date),
+    date: isoDate(installments ? t.date : cc?.purchaseDate ?? t.date),
     description,
     amount,
     category: categorize(`${description} ${t.description}`, amount, t.category),
@@ -75,7 +100,26 @@ export function mapInvestment(i: PInvestment, fallbackInstitution: string, now: 
     price: i.value,
     balance: i.balance,
     updatedAt: now,
+    amountOriginal: i.amountOriginal ?? null,
+    purchaseDate: isoOrNull(i.purchaseDate),
+    dueDate: isoOrNull(i.dueDate),
+    rateType: i.rateType ?? null,
+    rate: i.rate ?? null,
+    fixedRate: i.fixedAnnualRate ?? null,
+    twelveMonthRate: i.lastTwelveMonthsRate ?? i.annualRate ?? null,
+    status: i.status === 'TOTAL_WITHDRAWAL' ? 'withdrawn' : 'active',
+    withdrawnDate: null,
+    withdrawnAmount: null,
   };
+}
+
+/** Data e valor do resgate total, pelas movimentações do investimento (a última venda). */
+export function withdrawalFrom(txs: InvestmentTransaction[]): { date: string; amount: number } | null {
+  const sells = txs.filter((t) => t.type === 'SELL' || (!t.type && t.movementType === 'DEBIT')).sort((a, b) => +new Date(b.date) - +new Date(a.date));
+  if (!sells.length) return null;
+  const last = isoDate(sells[0].date);
+  const amount = sells.filter((t) => isoDate(t.date) === last).reduce((s, t) => s + Math.abs(t.netAmount ?? t.amount ?? 0), 0);
+  return { date: last, amount };
 }
 
 /** Converte a taxa do contrato para % ao ano (o Open Finance pode mandar fração e/ou taxa mensal). */
@@ -124,16 +168,30 @@ export async function syncPluggy(db: DB, client: PluggyLike, itemIds: string[], 
         db.upsertTransaction(mapTransaction(t));
         counts.transactions++;
       }
+      if (a.type === 'CREDIT' && client.fetchCreditCardBills) {
+        try {
+          for (const b of (await client.fetchCreditCardBills(a.id)).results) db.upsertCardBill(mapBill(b, a.id));
+        } catch (e) {
+          console.warn(`[pluggy] faturas indisponíveis para ${a.marketingName ?? a.name}:`, (e as Error).message);
+        }
+      }
     }
 
     // Investimentos e empréstimos são opcionais: nem todo banco libera esses produtos.
     try {
+      const known = new Map(db.withdrawnInvestments().map((w) => [w.id, w]));
       for (const i of (await client.fetchInvestments(itemId)).results) {
-        if (i.status === 'TOTAL_WITHDRAWAL') {
-          db.remove('investments', `pluggy:${i.id}`);
+        const inv = mapInvestment(i, institution, now);
+        if (inv.status === 'withdrawn') {
+          // Resgatado: guarda quando e quanto saiu, para a evolução do patrimônio. Busca só uma vez.
+          if (!known.get(inv.id)?.withdrawnDate && client.fetchInvestmentTransactions) {
+            const w = withdrawalFrom((await client.fetchInvestmentTransactions(i.id).catch(() => ({ results: [] }))).results);
+            if (w) Object.assign(inv, { withdrawnDate: w.date, withdrawnAmount: w.amount });
+          }
+          db.upsertInvestment(inv);
           continue;
         }
-        db.upsertInvestment(mapInvestment(i, institution, now));
+        db.upsertInvestment(inv);
         counts.investments++;
       }
     } catch (e) {

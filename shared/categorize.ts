@@ -14,7 +14,9 @@ const KEYWORD_RULES: [RegExp, Category][] = [
   [/salario|proventos|folha de pag|pro labore|rendimento|dividend/, 'Salário e renda'],
   [/financiamento|habitacional|aluguel|condominio|iptu/, 'Moradia'],
   [/energia|\blight\b|enel|cemig|copel|ceee|\brge\b|equatorial|cpfl|sabesp|corsan|dmae|agua|vivo|claro|\btim\b|oi fibra|internet|net servicos|gas natural|comgas/, 'Contas da casa'],
-  [/netflix|spotify|disney|hbo|max\.com|prime video|amazon prime|youtube premium|apple\.com|icloud|google one|deezer|globoplay|paramount|chatgpt|openai|claude|anthropic|microsoft|adobe|smart ?fit|academia|gympass|wellhub/, 'Assinaturas'],
+  [/netflix|spotify|disney|hbo|max\.com|prime video|amazon prime|youtube premium|apple\.com|icloud|google one|deezer|globoplay|paramount|chatgpt|openai|claude|anthropic|microsoft|adobe/, 'Assinaturas'],
+  // Esporte: academia, aulas de tênis (JIM.COM, semestre parcelado no cartão) e lojas de artigos esportivos.
+  [/smart ?fit|academia|gympass|wellhub|bluefit|jim\.com|\btenis\b|beach tennis|centauro|decathlon|crossfit|pilates|natacao|quadra|corrida|maratona|ticket sports|ativo\.com|minhas inscricoes|strava|garmin|asics|mizuno|olympikus/, 'Esporte'],
   [/ifood|rappi|ze delivery|restaurante|lanchonete|padaria|burger|mcdonald|pizza|\bbar\b|cafe|starbucks/, 'Restaurantes e delivery'],
   [/supermercado|mercado(?! ?(livre|pago))|zaffari|carrefour|assai|atacadao|pao de acucar|hortifruti|bourbon/, 'Mercado'],
   [/uber|99app|99 pop|99\*|cabify|posto|combustivel|shell|ipiranga|petrobras|estacionamento|sem parar|veloe|conectcar|pedagio|metro|trensurb/, 'Transporte'],
@@ -25,8 +27,14 @@ const KEYWORD_RULES: [RegExp, Category][] = [
   [/tarifa|anuidade|juros|\biof\b|multa|encargo|cesta de servicos|mensalidade pacote/, 'Tarifas e juros'],
   [/darf|imposto|ipva|receita federal|detran|licenciamento/, 'Impostos'],
   [/amazon|mercado ?livre|mercadolivre|shopee|aliexpress|magalu|magazine|americanas|renner|riachuelo|c&a|zara|shein|leroy/, 'Compras'],
+  // Seguro do carro (no cartão Nubank aparece só como "bradesco").
+  [/bradesco|seguro auto|porto seguro|azul seguros|tokio marine|seguro (do )?carro/, 'Transporte'],
   [/\bpix\b|transferencia|\bted\b|\bdoc\b|transf/, 'Transferências'],
 ];
+
+// Juros, cupons e rendimentos pagos por títulos e fundos são renda (o principal continua aplicado).
+// Amortização, resgate e vencimento devolvem o próprio dinheiro aplicado: continuam como Investimentos.
+const INVESTMENT_INCOME = /pgto juros|pagamento de juros|juros (de )?(deb|cri|cra)|cupom|rendimento|dividend|\bjcp\b|juros sobre capital/;
 
 // Categorias do Pluggy (em inglês) para as nossas.
 const PLUGGY_RULES: [RegExp, Category][] = [
@@ -35,13 +43,14 @@ const PLUGGY_RULES: [RegExp, Category][] = [
   [/salary|income|retirement|government aid|non-recurring income|interests received|dividends/, 'Salário e renda'],
   [/rent|housing|mortgage|condominium|home financing/, 'Moradia'],
   [/electricity|water|utilities|gas|telecommunication|internet|mobile|landline|tv/, 'Contas da casa'],
-  [/streaming|digital services|software|gym|subscription/, 'Assinaturas'],
+  [/gym|sports/, 'Esporte'],
+  [/streaming|digital services|software|subscription/, 'Assinaturas'],
   [/eating out|food delivery|restaurant/, 'Restaurantes e delivery'],
   [/groceries|supermarket/, 'Mercado'],
   [/transport|gas station|taxi|ride|parking|tolls|automotive|vehicle/, 'Transporte'],
   [/health|pharmacy|hospital|dentist|optometry|wellness/, 'Saúde'],
   [/education|school|university|courses|books/, 'Educação'],
-  [/leisure|entertainment|tickets|games|sports|culture/, 'Lazer'],
+  [/leisure|entertainment|tickets|games|culture/, 'Lazer'],
   [/travel|accommodation|airport|airlines|tourism/, 'Viagem'],
   [/bank fees|interests charged|late payment|account fees|credit card fees/, 'Tarifas e juros'],
   [/taxes|tax on|income taxes|vehicle tax/, 'Impostos'],
@@ -51,6 +60,7 @@ const PLUGGY_RULES: [RegExp, Category][] = [
 
 export function categorize(description: string, amount: number, providerCategory?: string | null): Category {
   const desc = normalize(description);
+  if (amount > 0 && INVESTMENT_INCOME.test(desc)) return 'Salário e renda';
   for (const [re, cat] of KEYWORD_RULES) if (re.test(desc)) return fixDirection(cat, amount);
   if (providerCategory) {
     const pc = normalize(providerCategory);

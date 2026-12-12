@@ -38,6 +38,13 @@ describe('pluggy', () => {
     expect(mapTransaction({ ...(base as object), type: 'DEBIT' } as never).amount).toBe(-30);
     expect(mapTransaction({ ...(base as object), type: 'CREDIT' } as never).amount).toBe(30);
   });
+  it('compra parcelada cai no mês de cada parcela; à vista fica na data da compra', () => {
+    const base = { id: '1', accountId: 'k', date: new Date('2026-12-03'), description: 'JIM.COM', amount: 1500, type: 'DEBIT', category: null } as never;
+    const parcela = mapTransaction({ ...(base as object), creditCardMetadata: { purchaseDate: new Date('2026-10-24'), installmentNumber: 2, totalInstallments: 3 } } as never);
+    expect(parcela).toMatchObject({ date: '2026-12-03', description: 'JIM.COM (parcela 2/3)' });
+    const avista = mapTransaction({ ...(base as object), creditCardMetadata: { purchaseDate: new Date('2026-11-28'), totalInstallments: 1 } } as never);
+    expect(avista).toMatchObject({ date: '2026-11-28', description: 'JIM.COM' });
+  });
   it('normaliza taxa do financiamento', () => {
     expect(loanAnnualRate({ interestRates: [{ preFixedRate: 0.0899, taxPeriodicity: 'YEARLY' }], CET: null } as never)).toBeCloseTo(8.99);
     expect(loanAnnualRate({ interestRates: [{ preFixedRate: 1, taxPeriodicity: 'MONTHLY' }], CET: null } as never)).toBeCloseTo(12.68, 1);
@@ -68,6 +75,46 @@ describe('pluggy', () => {
     expect(db.accounts().find((a) => a.kind === 'cartao')!.balance).toBe(900);
     expect(db.investments()[0].assetClass).toBe('Tesouro Direto');
     expect(db.liabilities()[0]).toMatchObject({ outstanding: 250000, remainingInstallments: 280, annualRate: 10 });
+  });
+  it('guarda taxa e valor aplicado, resgates, faturas e limite do cartão', async () => {
+    const { db, app } = setup();
+    const fake: PluggyLike = {
+      fetchItem: async () => ({ connector: { name: 'MeuPluggy' } }),
+      fetchAccounts: async () => ({
+        results: [
+          {
+            id: 'k1', type: 'CREDIT', subtype: 'CREDIT_CARD', balance: 900, name: 'Cartão', marketingName: 'Nu ultravioleta',
+            creditData: { balanceDueDate: new Date('2026-12-20'), minimumPayment: 90, creditLimit: null, availableCreditLimit: null,
+              disaggregatedCreditLimits: [{ creditLineLimitType: 'LIMITE_CREDITO_TOTAL', limitAmount: 10000, availableAmount: 9100 }] },
+          },
+        ] as never,
+      }),
+      fetchAllTransactions: async () => [],
+      fetchCreditCardBills: async () => ({ results: [{ id: 'b1', dueDate: new Date('2026-11-20'), totalAmount: 1500, minimumPaymentAmount: 150 }] as never }),
+      fetchInvestments: async () => ({
+        results: [
+          { id: 'i1', name: 'CDB Banco X', code: null, type: 'FIXED_INCOME', subtype: 'CDB', balance: 11000, quantity: 1, value: 11000, status: 'ACTIVE',
+            institution: null, amountOriginal: 10000, purchaseDate: new Date('2025-12-01'), dueDate: new Date('2028-12-01'), rateType: 'CDI', rate: 110, fixedAnnualRate: null },
+          { id: 'i2', name: 'Fundo Y', code: null, type: 'MUTUAL_FUND', subtype: 'STOCK_FUND', balance: 0, quantity: 0, value: 0, status: 'TOTAL_WITHDRAWAL',
+            institution: null, lastTwelveMonthsRate: 12 },
+        ] as never,
+      }),
+      fetchInvestmentTransactions: async () => ({ results: [{ type: 'SELL', movementType: 'DEBIT', date: new Date('2026-06-10'), amount: 5000, netAmount: 4900 }] as never }),
+      fetchLoans: async () => ({ results: [] }),
+    };
+    const counts = await syncPluggy(db, fake, ['item1']);
+    expect(counts.investments).toBe(1);
+    expect(db.investments()).toHaveLength(1);
+    expect(db.investments()[0]).toMatchObject({ amountOriginal: 10000, purchaseDate: '2025-12-01', dueDate: '2028-12-01', rateType: 'CDI', rate: 110 });
+    expect(db.withdrawnInvestments()[0]).toMatchObject({ withdrawnDate: '2026-06-10', withdrawnAmount: 4900 });
+    expect(db.accounts()[0]).toMatchObject({ creditLimit: 10000, availableLimit: 9100, dueDate: '2026-12-20', minimumPayment: 90 });
+
+    const d = (await request(app).get('/api/dashboard').expect(200)).body;
+    expect(d.cards[0]).toMatchObject({ openBill: 900, creditLimit: 10000, bills: [{ dueDate: '2026-11-20', total: 1500 }] });
+    expect(d.netWorthMonthly).toHaveLength(12);
+    // Em junho o fundo resgatado ainda existia; em dezembro só o CDB.
+    expect(d.netWorthMonthly.find((r: { month: string }) => r.month === '2026-05').invested).toBeGreaterThan(14000);
+    expect(d.netWorthMonthly.at(-1).invested).toBe(11000);
   });
 });
 

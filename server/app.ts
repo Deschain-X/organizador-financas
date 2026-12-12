@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { allocation, categoryReport, monthTotals, netWorth, suggestions, addMonths, splitContribution } from '../shared/analysis';
 import { assetClassFromTicker, categorize } from '../shared/categorize';
+import { cardSummaries, netWorthByMonth } from '../shared/history';
 import { ASSET_CLASSES, CATEGORIES, type Dashboard, type Investment, type Liability, type Account } from '../shared/types';
 import type { DB } from './db';
 import { parseStatement } from './importers';
@@ -46,6 +47,16 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     month,
     netWorth: netWorth(accounts, investments, liabilities),
     history: db.snapshots(),
+    netWorthMonthly: netWorthByMonth({
+      today,
+      accounts,
+      investments,
+      withdrawn: db.withdrawnInvestments(),
+      liabilities,
+      transactions,
+      closes: db.getSetting<Record<string, Record<string, number>>>('monthlyCloses', {}),
+    }),
+    cards: cardSummaries(accounts, db.cardBills(), transactions, today),
     spending: {
       income,
       expenses,

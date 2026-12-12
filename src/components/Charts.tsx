@@ -36,6 +36,45 @@ export function NetWorthChart({ history }: { history: Dashboard['history'] }) {
   );
 }
 
+export function NetWorthMonthlyChart({ rows }: { rows: Dashboard['netWorthMonthly'] }) {
+  if (rows.length === 0) return <p className="muted">Sem dados ainda.</p>;
+  return (
+    <>
+      <div style={{ height: 240 }}>
+        <ResponsiveContainer>
+          <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <XAxis dataKey="month" tickFormatter={monthLabel} {...axis} minTickGap={12} />
+            <YAxis tickFormatter={compact} {...axis} width={64} domain={['auto', 'auto']} />
+            <Tooltip
+              cursor={{ stroke: 'var(--text-secondary)', strokeDasharray: '3 3' }}
+              content={({ active, payload }) => {
+                if (!active || !payload?.[0]) return null;
+                const r = payload[0].payload as Dashboard['netWorthMonthly'][number];
+                return (
+                  <div className="chart-tip">
+                    <div className="k">{monthLabel(r.month)} (estimativa)</div>
+                    <div>Patrimônio líquido: {brl(r.netWorth)}</div>
+                    <div>Investido: {brl(r.invested)}</div>
+                    <div>Em conta: {brl(r.cash)}</div>
+                    {r.liabilities > 0 && <div>Dívidas e faturas: {brl(r.liabilities)}</div>}
+                  </div>
+                );
+              }}
+            />
+            <Line type="monotone" dataKey="netWorth" stroke="var(--series-1)" strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+            <Line type="monotone" dataKey="invested" stroke="var(--series-2)" strokeWidth={1.5} dot={false} />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="legend">
+        <span><i style={{ background: 'var(--series-1)' }} />Patrimônio líquido</span>
+        <span><i style={{ background: 'var(--series-2)' }} />Investido</span>
+      </div>
+    </>
+  );
+}
+
 export function IncomeExpenseChart({ monthly }: { monthly: Dashboard['spending']['monthly'] }) {
   const rows = monthly.filter((m, i) => m.income > 0 || m.expenses > 0 || i === monthly.length - 1);
   if (rows.length === 0) return <p className="muted">Sem movimentações ainda.</p>;

@@ -65,3 +65,37 @@ export async function refreshQuotes(db: DB, fetcher: Fetcher = fetch) {
   if (usingBrapi) db.setSetting('brapiUsage', usage);
   return { updated, total: withCode.length, errors };
 }
+
+/** Fechamento de cada mês do último ano (Yahoo Finance), por mês YYYY-MM. */
+export async function fetchMonthlyCloses(code: string, fetcher: Fetcher = fetch): Promise<Record<string, number>> {
+  const res = await fetcher(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(code)}.SA?interval=1mo&range=1y`, {
+    headers: { 'User-Agent': 'Mozilla/5.0 organizador-financas' },
+  });
+  if (!res.ok) throw new Error(`yahoo ${res.status}`);
+  const body = (await res.json()) as { chart?: { result?: { timestamp?: number[]; indicators?: { quote?: { close?: (number | null)[] }[] } }[] } };
+  const r = body.chart?.result?.[0];
+  const closes = r?.indicators?.quote?.[0]?.close ?? [];
+  const out: Record<string, number> = {};
+  (r?.timestamp ?? []).forEach((ts, idx) => {
+    const c = closes[idx];
+    if (c) out[new Date(ts * 1000).toISOString().slice(0, 7)] = c;
+  });
+  return out;
+}
+
+/** Guarda os fechamentos mensais dos ativos de bolsa (uma vez por dia), usados na evolução do patrimônio. */
+export async function refreshMonthlyCloses(db: DB, fetcher: Fetcher = fetch, today = new Date().toISOString().slice(0, 10)) {
+  if (db.getSetting<string>('monthlyClosesDate', '') === today) return;
+  const quotable = new Set(['Ações', 'FIIs', 'Exterior']);
+  const codes = [...new Set(db.investments().filter((i) => i.code && quotable.has(i.assetClass)).map((i) => i.code!))];
+  const all = db.getSetting<Record<string, Record<string, number>>>('monthlyCloses', {});
+  for (const code of codes) {
+    try {
+      all[code] = await fetchMonthlyCloses(code, fetcher);
+    } catch (e) {
+      console.warn('[cotações] fechamento mensal', code, (e as Error).message);
+    }
+  }
+  db.setSetting('monthlyCloses', all);
+  db.setSetting('monthlyClosesDate', today);
+}
