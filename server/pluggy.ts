@@ -119,7 +119,10 @@ export function classifyTransfer(t: PTransaction, ownerDoc: string | null, amoun
 export function mapTransaction(t: PTransaction, isCard = false, ownerDoc: string | null = null, ownerName: string | null = null): Transaction {
   // Alguns cartões (XP) mandam o estorno da anuidade como débito; estorno é sempre crédito.
   const isRefund = isCard && /^est\b|estorno/i.test(t.description.trim());
-  const amount = t.type === 'DEBIT' && !isRefund ? -Math.abs(t.amount) : Math.abs(t.amount);
+  // Compra em moeda estrangeira: amount vem em dólar; o valor em reais está em amountInAccountCurrency.
+  const foreign = !!t.currencyCode && t.currencyCode !== 'BRL' && !!t.amountInAccountCurrency;
+  const value = foreign ? t.amountInAccountCurrency! : t.amount;
+  const amount = t.type === 'DEBIT' && !isRefund ? -Math.abs(value) : Math.abs(value);
   const cc = t.creditCardMetadata;
   // Compra parcelada: cada parcela conta no mês em que entra na fatura, não no dia da compra.
   const installments = cc?.totalInstallments && cc.totalInstallments > 1 ? cc : null;

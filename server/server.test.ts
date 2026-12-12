@@ -411,3 +411,12 @@ describe('Transferência Recebida|NOME (sem dados do Pix)', () => {
     expect(tx('Transferência enviada pelo Pix|Padaria Pao Bom', -40).category).not.toBe('Transferências');
   });
 });
+
+describe('compra em dólar', () => {
+  it('usa o valor em reais (amountInAccountCurrency), não o valor em dólar', () => {
+    const t = mapTransaction({ id: 'u', accountId: 'nu', date: new Date('2026-09-10T12:00:00Z'), description: '1Password', amount: 71.88, amountInAccountCurrency: 402.5, currencyCode: 'USD', type: 'DEBIT' } as never, true);
+    expect(t.amount).toBe(-402.5);
+    const b = mapTransaction({ id: 'b', accountId: 'nu', date: new Date('2026-09-10T12:00:00Z'), description: 'Padaria', amount: 20, amountInAccountCurrency: null, currencyCode: 'BRL', type: 'DEBIT' } as never, true);
+    expect(b.amount).toBe(-20);
+  });
+});
