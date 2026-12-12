@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { cardSummaries, investmentGain, investmentValueAt, monthEnd, netWorthByMonth, rateLabel } from './history';
+import type { Account, Investment, Transaction } from './types';
+
+const inv = (o: Partial<Investment>): Investment => ({
+  id: 'i', source: 'pluggy', institution: 'XP', name: 'CDB', code: null, assetClass: 'Renda fixa', quantity: 1, price: null,
+  balance: 0, updatedAt: '', status: 'active', ...o,
+});
+const tx = (accountId: string, date: string, amount: number, category: Transaction['category'] = 'Compras'): Transaction => ({
+  id: `${accountId}${date}${amount}`, accountId, date, description: 'x', amount, category, source: 'pluggy',
+});
+
+describe('rateLabel', () => {
+  it('descreve as taxas como o investidor fala', () => {
+    expect(rateLabel({ rateType: 'CDI', rate: 110, fixedRate: null })).toBe('110% do CDI');
+    expect(rateLabel({ rateType: 'CDI', rate: 100, fixedRate: 1.5 })).toBe('CDI + 1,5% a.a.');
+    expect(rateLabel({ rateType: 'IPCA', rate: 100, fixedRate: 6.5 })).toBe('IPCA + 6,5% a.a.');
+    expect(rateLabel({ rateType: null, rate: null, fixedRate: 13.43 })).toBe('13,43% a.a. (pré)');
+    expect(rateLabel({ rateType: null, rate: null, fixedRate: null, twelveMonthRate: 18.2 })).toBe('18,2% em 12 meses');
+    expect(rateLabel({ rateType: null, rate: null, fixedRate: null })).toBeNull();
+  });
+});
+
+describe('investimentos', () => {
+  it('calcula o ganho total e ao ano', () => {
+    const g = investmentGain(inv({ amountOriginal: 1000, balance: 1210, purchaseDate: '2024-12-12' }), '2026-12-12')!;
+    expect(g.gain).toBe(210);
+    expect(g.totalPct).toBeCloseTo(21);
+    expect(g.annualPct!).toBeCloseTo(10, 0);
+    expect(investmentGain(inv({ balance: 500 }), '2026-12-12')).toBeNull();
+  });
+  it('estima o valor no passado', () => {
+    const today = '2026-12-31';
+    const cdb = inv({ amountOriginal: 1000, balance: 1210, purchaseDate: '2024-12-31' });
+    expect(investmentValueAt(cdb, '2024-06-30', today)).toBe(0); // ainda não comprado
+    expect(investmentValueAt(cdb, '2025-12-31', today)).toBeCloseTo(1100, -1); // metade do caminho, juros compostos
+    expect(investmentValueAt(cdb, today, today)).toBe(1210);
+    const fundo = inv({ balance: 1100, twelveMonthRate: 10 });
+    expect(investmentValueAt(fundo, '2025-12-31', today)).toBeCloseTo(1000, 0);
+    const resgatado = inv({ status: 'withdrawn', amountOriginal: 1000, purchaseDate: '2025-12-31', withdrawnDate: '2026-06-30', withdrawnAmount: 1050 });
+    expect(investmentValueAt(resgatado, '2026-03-31', today)).toBeGreaterThan(1000);
+    expect(investmentValueAt(resgatado, '2026-07-31', today)).toBe(0);
+    const acao = inv({ code: 'PETR4', quantity: 100, balance: 4000, assetClass: 'Ações' });
+    expect(investmentValueAt(acao, '2026-06-30', today, { '2026-06': 35 })).toBe(3500);
+  });
+});
+
+describe('netWorthByMonth', () => {
+  it('reconstrói contas, cartão e aplicações de trás para frente', () => {
+    const accounts: Account[] = [
+      { id: 'c', source: 'pluggy', institution: 'Nu', name: 'Conta', kind: 'conta', balance: 5000, updatedAt: '' },
+      { id: 'k', source: 'pluggy', institution: 'Nu', name: 'Cartão', kind: 'cartao', balance: 800, updatedAt: '' },
+    ];
+    const transactions = [
+      tx('c', '2026-12-05', 6000, 'Salário e renda'),
+      tx('c', '2026-11-20', -10000, 'Investimentos'), // compra do CDB
+      tx('k', '2026-12-03', -800),
+      tx('k', '2026-12-10', 1200, 'Pagamento de fatura'),
+    ];
+    const cdb = inv({ amountOriginal: 10000, balance: 10100, purchaseDate: '2026-11-20' });
+    const rows = netWorthByMonth({ today: '2026-12-12', accounts, investments: [cdb], withdrawn: [], liabilities: [], transactions, months: 3 });
+    expect(rows.map((r) => r.month)).toEqual(['2026-10', '2026-11', '2026-12']);
+    const [oct, nov, dec] = rows;
+    expect(dec).toMatchObject({ cash: 5000, invested: 10100, cardDebt: 800, netWorth: 14300 });
+    expect(nov.cash).toBe(-1000); // 5000 - 6000 de salário que ainda não tinha entrado
+    expect(nov.cardDebt).toBe(1200); // 800 + 800 de compra - 1200 de pagamento, invertidos
+    expect(nov.invested).toBeGreaterThan(10000);
+    expect(oct.cash).toBe(9000); // antes da compra do CDB
+    expect(oct.invested).toBe(0);
+  });
+  it('conta como aplicado, antes do resgate, um fundo que o banco não lista mais', () => {
+    const accounts: Account[] = [{ id: 'c', source: 'pluggy', institution: 'XP', name: 'XP', kind: 'conta', balance: 240000, updatedAt: '' }];
+    const transactions = [
+      { ...tx('c', '2026-12-05', 240000, 'Investimentos'), description: 'RESGATE ARX Fuji FIC de FIF RF CP RL' },
+      { ...tx('c', '2026-12-06', 50, 'Investimentos'), description: 'Resgate de Cashback' },
+    ];
+    const known = inv({ name: 'Fundo 24 Horas FIRF RL', balance: 0 });
+    const rows = netWorthByMonth({ today: '2026-12-12', accounts, investments: [known], withdrawn: [], liabilities: [], transactions, months: 2 });
+    expect(rows[0]).toMatchObject({ month: '2026-11', cash: -50, invested: 240000 });
+    expect(rows[0].netWorth).toBe(240000 - 50); // só o cashback "aparece" como ganho do mês
+    expect(rows[1].netWorth).toBe(240000);
+  });
+  it('desfaz resgates parciais de um fundo sem valor de compra', () => {
+    const accounts: Account[] = [{ id: 'c', source: 'pluggy', institution: 'XP', name: 'XP', kind: 'conta', balance: 1000, updatedAt: '' }];
+    const fundo = inv({ name: 'ARX Fuji FIC de FIF RF CP RL', assetClass: 'Fundos', balance: 174000 });
+    const transactions = [{ ...tx('c', '2026-12-05', 1000, 'Investimentos'), description: 'RESGATE ARX Fuji FIC de FIF RF CP RL' }];
+    const [nov, dec] = netWorthByMonth({ today: '2026-12-12', accounts, investments: [fundo], withdrawn: [], liabilities: [], transactions, months: 2 });
+    expect(nov).toMatchObject({ cash: 0, invested: 175000, netWorth: 175000 });
+    expect(dec.netWorth).toBe(175000);
+  });
+  it('calcula o fim do mês', () => {
+    expect(monthEnd('2026-02')).toBe('2026-02-28');
+    expect(monthEnd('2026-12')).toBe('2026-12-31');
+  });
+});
+
+describe('cartões', () => {
+  it('resume fatura, limite e gastos do mês', () => {
+    const accounts: Account[] = [{ id: 'k', source: 'pluggy', institution: 'Nu', name: 'Ultravioleta', kind: 'cartao', balance: 900, updatedAt: '', creditLimit: 5000, availableLimit: null }];
+    const bills = [
+      { id: 'b2', accountId: 'k', dueDate: '2026-11-03', total: 1500, minimum: null },
+      { id: 'b1', accountId: 'k', dueDate: '2026-10-03', total: 1200, minimum: null },
+    ];
+    const [c] = cardSummaries(accounts, bills, [tx('k', '2026-12-02', -300), tx('k', '2026-11-15', -200), tx('k', '2026-12-04', 900, 'Pagamento de fatura')], '2026-12-12');
+    expect(c).toMatchObject({ openBill: 900, availableLimit: 4100, spentThisMonth: 300, spentLastMonth: 200 });
+    expect(c.bills.map((b) => b.dueDate)).toEqual(['2026-10-03', '2026-11-03']);
+  });
+});

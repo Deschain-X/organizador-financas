@@ -63,6 +63,54 @@ export function NetWorthChart({ history }: { history: Dashboard['history'] }) {
   );
 }
 
+export function NetWorthMonthlyChart({ rows }: { rows: Dashboard['netWorthMonthly'] }) {
+  if (rows.length === 0) return <p className="muted">Sem dados ainda.</p>;
+  return (
+    <>
+      <div style={{ height: 240 }}>
+        <ResponsiveContainer>
+          <AreaChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <defs>
+              <linearGradient id="nwm-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--series-1)" stopOpacity={0.5} />
+                <stop offset="75%" stopColor="var(--series-2)" stopOpacity={0.14} />
+                <stop offset="100%" stopColor="var(--series-2)" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="var(--grid)" strokeDasharray="4 6" />
+            <XAxis dataKey="month" tickFormatter={monthLabel} {...axis} minTickGap={12} />
+            <YAxis tickFormatter={compact} {...axis} width={64} domain={['auto', 'auto']} />
+            <Tooltip
+              cursor={{ stroke: 'var(--series-2)', strokeWidth: 2, strokeDasharray: '4 4' }}
+              content={({ active, payload }) => {
+                if (!active || !payload?.[0]) return null;
+                const r = payload[0].payload as Dashboard['netWorthMonthly'][number];
+                return (
+                  <div className="chart-tip">
+                    <div className="k"><CalendarDays size={13} />{monthLabel(r.month)} (estimativa)</div>
+                    <div className="row"><i style={{ background: 'var(--series-1)' }} />Patrimônio líquido <b>{brl(r.netWorth)}</b></div>
+                    <div className="row"><i style={{ background: 'var(--series-2)' }} />Investido <b>{brl(r.invested)}</b></div>
+                    <div className="row"><i style={{ background: 'var(--series-3)' }} />Em conta <b>{brl(r.cash)}</b></div>
+                    {r.liabilities > 0 && <div className="row"><i style={{ background: 'var(--critical)' }} />Dívidas e faturas <b>{brl(r.liabilities)}</b></div>}
+                  </div>
+                );
+              }}
+            />
+            <Area type="monotone" dataKey="netWorth" stroke="var(--series-1)" strokeWidth={3} fill="url(#nwm-fill)"
+              dot={{ r: 3, fill: 'var(--surface-1)', stroke: 'var(--series-1)', strokeWidth: 2 }}
+              activeDot={{ r: 7, fill: 'var(--series-2)', stroke: '#fff', strokeWidth: 3 }} animationDuration={1400} />
+            <Area type="monotone" dataKey="invested" stroke="var(--series-2)" strokeWidth={2} strokeDasharray="6 4" fill="none" animationDuration={1400} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="legend">
+        <span><i style={{ background: 'var(--series-1)' }} />Patrimônio líquido</span>
+        <span><i style={{ background: 'var(--series-2)' }} />Investido</span>
+      </div>
+    </>
+  );
+}
+
 export function IncomeExpenseChart({ monthly }: { monthly: Dashboard['spending']['monthly'] }) {
   const rows = monthly.filter((m, i) => m.income > 0 || m.expenses > 0 || i === monthly.length - 1);
   if (rows.length === 0) return <p className="muted">Sem movimentações ainda.</p>;

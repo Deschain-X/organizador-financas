@@ -14,6 +14,35 @@ export interface Account {
   /** Para cartão: valor da fatura em aberto (positivo = dívida). */
   balance: number;
   updatedAt: string;
+  /** Só cartão: limite total e disponível, vencimento e pagamento mínimo da fatura atual. */
+  creditLimit?: number | null;
+  availableLimit?: number | null;
+  dueDate?: string | null;
+  minimumPayment?: number | null;
+}
+
+export interface CardBill {
+  id: string;
+  accountId: string;
+  /** YYYY-MM-DD */
+  dueDate: string;
+  total: number;
+  minimum: number | null;
+}
+
+export interface CardSummary {
+  id: string;
+  name: string;
+  institution: string;
+  /** Fatura em aberto (positivo = dívida). */
+  openBill: number;
+  creditLimit: number | null;
+  availableLimit: number | null;
+  dueDate: string | null;
+  minimumPayment: number | null;
+  spentThisMonth: number;
+  spentLastMonth: number;
+  bills: { dueDate: string; total: number }[];
 }
 
 export interface Transaction {
@@ -37,6 +66,7 @@ export const CATEGORIES = [
   'Saúde',
   'Educação',
   'Lazer',
+  'Esporte',
   'Assinaturas',
   'Compras',
   'Viagem',
@@ -82,6 +112,23 @@ export interface Investment {
   price: number | null;
   balance: number;
   updatedAt: string;
+  /** Valor aplicado na compra. */
+  amountOriginal?: number | null;
+  /** YYYY-MM-DD */
+  purchaseDate?: string | null;
+  dueDate?: string | null;
+  /** Indexador (CDI, IPCA, ...) e taxas como o banco informa. */
+  rateType?: string | null;
+  /** % do indexador (ex.: 110 = 110% do CDI). */
+  rate?: number | null;
+  /** Taxa fixa ao ano em % (pré ou spread sobre o indexador). */
+  fixedRate?: number | null;
+  /** Rentabilidade dos últimos 12 meses em % (fundos). */
+  twelveMonthRate?: number | null;
+  /** 'withdrawn' = resgatado por completo (só entra na evolução do patrimônio). */
+  status?: 'active' | 'withdrawn';
+  withdrawnDate?: string | null;
+  withdrawnAmount?: number | null;
 }
 
 export interface Liability {
@@ -103,7 +150,19 @@ export interface Snapshot {
   netWorth: number;
 }
 
-export type Targets = Partial<Record<AssetClass, number>>;
+export interface NetWorthMonth {
+  month: string;
+  cash: number;
+  invested: number;
+  property: number;
+  cardDebt: number;
+  loans: number;
+  assets: number;
+  liabilities: number;
+  netWorth: number;
+}
+
+export type Targets =Partial<Record<AssetClass, number>>;
 export type Budgets = Partial<Record<Category, number>>;
 
 export type SuggestionKind = 'gasto' | 'carteira' | 'reserva' | 'divida';
@@ -136,6 +195,9 @@ export interface Dashboard {
   month: string;
   netWorth: { assets: number; liabilities: number; netWorth: number; cash: number; invested: number; property: number };
   history: Snapshot[];
+  /** Patrimônio no fim de cada um dos últimos 12 meses (estimativa reconstruída). */
+  netWorthMonthly: NetWorthMonth[];
+  cards: CardSummary[];
   spending: {
     income: number;
     expenses: number;

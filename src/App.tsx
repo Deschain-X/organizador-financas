@@ -4,15 +4,17 @@ import { api } from './api';
 import { Overview } from './components/Overview';
 import { Spending } from './components/Spending';
 import { Portfolio } from './components/Portfolio';
+import { Cards } from './components/Cards';
 import { Suggestions } from './components/Suggestions';
 import { Settings } from './components/Settings';
 import { Projection } from './components/Projection';
-import { ChartPie, House, Lightbulb, RefreshCw, Settings2, ShoppingCart, Telescope } from 'lucide-react';
+import { ChartPie, CreditCard, House, Lightbulb, RefreshCw, Settings2, ShoppingCart, Telescope } from 'lucide-react';
 import { Logo } from './components/Logo';
 
 const TABS = [
   ['overview', 'Visão geral', House],
   ['spending', 'Gastos', ShoppingCart],
+  ['cards', 'Cartões', CreditCard],
   ['portfolio', 'Carteira', ChartPie],
   ['projection', 'Projeções', Telescope],
   ['suggestions', 'Sugestões', Lightbulb],
@@ -105,6 +107,7 @@ export function App() {
         <>
           {tab === 'overview' && <Overview data={data} goTo={setTab} />}
           {tab === 'spending' && <Spending data={data} reload={reload} />}
+          {tab === 'cards' && <Cards data={data} />}
           {tab === 'portfolio' && <Portfolio data={data} />}
           {tab === 'projection' && <Projection data={data} />}
           {tab === 'suggestions' && <Suggestions data={data} />}

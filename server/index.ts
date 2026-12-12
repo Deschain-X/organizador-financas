@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { createApp, recordSnapshot, type SyncStatus } from './app';
 import { openDb } from './db';
 import { allItemIds, pluggyFromEnv, syncPluggy } from './pluggy';
-import { marketOpen, refreshQuotes } from './quotes';
+import { marketOpen, refreshMonthlyCloses, refreshQuotes } from './quotes';
 
 const db = openDb();
 const status: SyncStatus = { pluggy: null, quotes: null, error: null };
@@ -37,6 +37,7 @@ async function syncQuotes() {
 async function runAll() {
   const banks = await syncBanks().catch((e) => ({ error: (e as Error).message }));
   const quotes = await syncQuotes();
+  await refreshMonthlyCloses(db).catch(() => {});
   recordSnapshot(db);
   return { banks, quotes };
 }
