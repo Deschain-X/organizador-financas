@@ -260,3 +260,30 @@ describe('API', () => {
     await request(app).get('/api/dashboard').auth('andre', 'segredo').expect(200);
   });
 });
+
+describe('Pix na conta', () => {
+  const me = { documentNumber: { type: 'CPF', value: '111.222.333-44' }, name: 'Andre' };
+  const pix = (amount: number, other: Record<string, unknown> | null, description = 'Transferência enviada pelo Pix') => mapTransaction({
+    id: 'p', accountId: 'a', date: new Date('2026-11-10T12:00:00Z'), description, amount: Math.abs(amount),
+    type: amount < 0 ? 'DEBIT' : 'CREDIT', operationType: 'PIX', category: 'Transfers',
+    paymentData: other ? (amount < 0 ? { payer: me, receiver: other } : { payer: other, receiver: me }) : null,
+  } as never, false, '11122233344');
+
+  it('compra por Pix para empresa conta como gasto', () => {
+    const t = pix(-80, { documentNumber: { type: 'CNPJ', value: '12.345.678/0001-90' }, name: 'Padaria Pao Bom' });
+    expect(t.description).toBe('Pix para Padaria Pao Bom');
+    expect(['Transferências', 'Salário e renda']).not.toContain(t.category);
+  });
+  it('Pix para outra pessoa conta como gasto', () => {
+    expect(pix(-150, { documentNumber: { type: 'CPF', value: '999.888.777-66' }, name: 'Joao Silva' }).category).toBe('Outros gastos');
+  });
+  it('Pix entre contas suas não é gasto', () => {
+    expect(pix(-5000, { documentNumber: { type: 'CPF', value: '11122233344' }, name: 'Andre' }).category).toBe('Transferências');
+  });
+  it('Pix para a corretora não é gasto', () => {
+    expect(pix(-10000, { documentNumber: { type: 'CNPJ', value: '02.332.886/0001-04' }, name: 'XP Investimentos CCTVM' }).category).toBe('Transferências');
+  });
+  it('Pix recebido não é renda nem gasto', () => {
+    expect(pix(200, { documentNumber: { type: 'CPF', value: '999.888.777-66' }, name: 'Joao Silva' }).category).toBe('Transferências');
+  });
+});

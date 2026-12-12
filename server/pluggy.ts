@@ -74,7 +74,37 @@ export function mapBill(b: CreditCardBills, accountId: string): CardBill {
   return { id: `pluggy:${b.id}`, accountId: `pluggy:${accountId}`, dueDate: isoDate(b.dueDate), total: b.totalAmount, minimum: b.minimumPaymentAmount };
 }
 
-export function mapTransaction(t: PTransaction): Transaction {
+const onlyDigits = (s?: string | null) => (s ?? '').replace(/\D/g, '');
+const OWN_INSTITUTIONS = /\bxp\b|nu ?pagamentos|nubank|banco do brasil|caixa economica|\bcef\b|corretora|investimentos/i;
+
+/**
+ * Pix e transferências: entre contas suas não é gasto; para empresa ou outra pessoa é gasto (compra por Pix,
+ * pagamento de serviço). Devolve null quando não é transferência.
+ */
+export function classifyTransfer(t: PTransaction, ownerDoc: string | null, amount: number): { category: Transaction['category']; description: string } | null {
+  const isTransfer = /\bpix\b|transfer|\bted\b|\bdoc\b/i.test(`${t.description} ${t.operationType ?? ''}`) || t.operationType === 'PIX';
+  if (!isTransfer) return null;
+  const pd = t.paymentData;
+  const other = amount < 0 ? pd?.receiver : pd?.payer;
+  const me = amount < 0 ? pd?.payer : pd?.receiver;
+  const otherDoc = onlyDigits(other?.documentNumber?.value);
+  const myDoc = onlyDigits(me?.documentNumber?.value) || onlyDigits(ownerDoc);
+  const name = other?.name?.trim();
+  const sameOwner = (otherDoc && myDoc && otherDoc === myDoc) || /mesma titularidade|same person|entre contas/i.test(`${t.description} ${t.category ?? ''}`);
+  if (sameOwner || amount > 0) {
+    return { category: 'Transferências', description: name ? `${amount < 0 ? 'Pix para' : 'Pix de'} ${name}` : t.description };
+  }
+  // Saída para terceiros
+  const label = name ? `Pix para ${name}` : t.description;
+  if ((other?.documentNumber?.type === 'CNPJ' && name && OWN_INSTITUTIONS.test(name)) || (!name && OWN_INSTITUTIONS.test(t.description))) {
+    return { category: 'Transferências', description: label }; // aporte em corretora/banco
+  }
+  const byName = name ? categorize(name, amount) : 'Outros gastos';
+  const category = byName === 'Transferências' || byName === 'Salário e renda' ? 'Outros gastos' : byName;
+  return { category, description: label };
+}
+
+export function mapTransaction(t: PTransaction, isCard = false, ownerDoc: string | null = null): Transaction {
   const amount = t.type === 'DEBIT' ? -Math.abs(t.amount) : Math.abs(t.amount);
   const cc = t.creditCardMetadata;
   // Compra parcelada: cada parcela conta no mês em que entra na fatura, não no dia da compra.
@@ -94,9 +124,14 @@ export function mapTransaction(t: PTransaction): Transaction {
     id: `pluggy:${t.id}`,
     accountId: `pluggy:${t.accountId}`,
     date: futureInstallment ? isoDate(billPost!) : isoDate(installments ? t.date : cc?.purchaseDate ?? t.date),
-    description,
+    ...(() => {
+      const transfer = isCard ? null : classifyTransfer(t, ownerDoc, amount);
+      // Compras de renda fixa/pagamento de fatura têm prioridade sobre a regra de Pix.
+      const byText = categorize(`${description} ${t.description}`, amount, t.category, isCard);
+      if (transfer && !['Investimentos', 'Pagamento de fatura'].includes(byText)) return transfer;
+      return { description, category: byText };
+    })(),
     amount,
-    category: categorize(`${description} ${t.description}`, amount, t.category),
     source: 'pluggy',
   };
 }
@@ -179,7 +214,7 @@ export async function syncPluggy(db: DB, client: PluggyLike, itemIds: string[], 
       counts.accounts++;
       const txs = await client.fetchAllTransactions(a.id, { dateFrom });
       for (const t of txs) {
-        db.upsertTransaction(mapTransaction(t));
+        db.upsertTransaction(mapTransaction(t, a.type === 'CREDIT', a.taxNumber ?? null));
         counts.transactions++;
       }
       if (a.type === 'CREDIT' && client.fetchCreditCardBills) {
