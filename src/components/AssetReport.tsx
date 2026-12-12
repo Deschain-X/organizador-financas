@@ -25,10 +25,10 @@ export function AssetReport({ i, all, cdiIndex, today, curve }: { i: Investment;
   perf.push(['Valor hoje (a mercado)', brl(m.market)]);
   if (m.taxEstimate > 1) perf.push(['Bruto, antes do IR', <>{brl(m.gross)}<small> IR estimado {brl(m.taxEstimate)}</small></>]);
   if (Math.abs(curve - m.market) > 10) perf.push(['Na curva (taxa contratada)', <>{brl(curve)}<small> {signed((curve / m.market - 1) * 100)} sobre o valor a mercado</small></>]);
-  if (m.gain !== null) perf.push(['Ganho bruto desde a compra', <span className={m.gain < 0 ? 'neg' : 'pos'}>{brl(m.gain)} ({signed(m.totalPct!)})</span>]);
+  if (m.gain !== null) perf.push([m.paysCoupons ? 'Valor de hoje × aplicado' : 'Ganho bruto desde a compra', <><span className={m.gain < 0 ? 'neg' : 'pos'}>{brl(m.gain)} ({signed(m.totalPct!)})</span>{m.paysCoupons && <small>sem somar juros e amortizações já pagos</small>}</>]);
   if (m.heldDays !== null) perf.push(['Tempo aplicado', period(m.heldDays)]);
-  if (m.annualPct !== null) perf.push(['Rentabilidade ao ano', signed(m.annualPct)]);
-  if (m.cdiPct !== null) perf.push(['CDI no mesmo período', <>{signed(m.cdiPct)}{m.atCdi && <small> a 100% do CDI seria {brl(m.atCdi)}</small>}</>]);
+  if (m.annualPct !== null && !m.paysCoupons) perf.push(['Rentabilidade ao ano', signed(m.annualPct)]);
+  if (m.cdiPct !== null && !m.cdiNote) perf.push(['CDI no mesmo período', <>{signed(m.cdiPct)}{m.atCdi && <small> a 100% do CDI seria {brl(m.atCdi)}</small>}</>]);
   if (m.pctOfCdi !== null) perf.push(['Contra o CDI', <b className={m.pctOfCdi < 100 ? 'neg' : 'pos'}>{pct(m.pctOfCdi)} do CDI</b>]);
   if (i.twelveMonthRate != null) perf.push(['Últimos 12 meses', signed(i.twelveMonthRate)]);
   if (i.dueDate && m.daysToMaturity !== null) perf.push(['Vencimento', <>{dateBr(i.dueDate)}<small> {m.daysToMaturity > 0 ? `faltam ${period(m.daysToMaturity)}` : 'vencido'}</small></>]);
@@ -47,6 +47,7 @@ export function AssetReport({ i, all, cdiIndex, today, curve }: { i: Investment;
       <section>
         <h4>Desempenho</h4>
         <dl>{perf.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        {m.cdiNote && <p className="muted">{m.cdiNote}</p>}
         {m.cdiPct === null && i.purchaseDate && i.currency !== 'USD' && <p className="muted">A comparação com o CDI aparece depois da próxima atualização (série oficial do Banco Central).</p>}
         {i.currency === 'USD' && <p className="muted">Ativo em dólar: o ganho em reais inclui a variação do câmbio; não comparamos com o CDI.</p>}
       </section>

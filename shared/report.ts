@@ -36,6 +36,9 @@ export function cdiBetween(index: [string, number][], from: string, to: string):
 /** Aplicações cobertas pelo FGC (até R$ 250 mil por CPF por instituição). */
 export const FGC_ELIGIBLE = /\b(cdb|rdb|lci|lca|lc|lh|lig|dpge|poupan[cç]a|conta)\b/i;
 
+/** CRI, CRA, debêntures e Tesouro com cupom em geral pagam juros e/ou amortizam ao longo do prazo. */
+export const COUPON_PAYERS = /\b(cri|cra|deb|debenture|debênture|ntn-?b|ntn-?f|bond)\b/i;
+
 export interface AssetMetrics {
   applied: number | null;
   market: number;
@@ -49,6 +52,10 @@ export interface AssetMetrics {
   /** CDI no mesmo período, em %, e o retorno bruto como % do CDI. */
   cdiPct: number | null;
   pctOfCdi: number | null;
+  /** Por que a comparação com o CDI ficou de fora, quando ficou. */
+  cdiNote: string | null;
+  /** Papel que costuma pagar juros/amortizar: o valor de hoje não inclui o que já caiu na conta. */
+  paysCoupons: boolean;
   /** O que o mesmo dinheiro teria virado a 100% do CDI. */
   atCdi: number | null;
   daysToMaturity: number | null;
@@ -65,8 +72,12 @@ export function assetMetrics(i: Investment, all: Investment[], cdiIndex: [string
   const gain = applied ? gross - applied : null;
   const totalPct = applied ? (gross / applied - 1) * 100 : null;
   const annualPct = applied && heldDays && heldDays >= 60 && gross > 0 ? ((gross / applied) ** (365 / heldDays) - 1) * 100 : null;
+  const paysCoupons = COUPON_PAYERS.test(i.name) || i.assetClass === 'Tesouro Direto';
   const cdiPct = i.purchaseDate && i.currency !== 'USD' ? cdiBetween(cdiIndex, i.purchaseDate, today) : null;
-  const pctOfCdi = cdiPct !== null && totalPct !== null && cdiPct > 0.5 ? (totalPct / cdiPct) * 100 : null;
+  let cdiNote: string | null = null;
+  if (cdiPct !== null && paysCoupons) cdiNote = 'Este tipo de papel costuma pagar juros ou amortizar: o valor de hoje não inclui o que já caiu na conta, então a comparação com o CDI não seria justa.';
+  else if (cdiPct !== null && heldDays !== null && heldDays < 180) cdiNote = 'Comprado há menos de 6 meses: a oscilação do preço de mercado ainda pesa mais que o rendimento.';
+  const pctOfCdi = !cdiNote && cdiPct !== null && totalPct !== null && cdiPct > 0.5 ? (totalPct / cdiPct) * 100 : null;
   const atCdi = cdiPct !== null && applied ? applied * (1 + cdiPct / 100) : null;
   const active = all.filter((x) => x.status !== 'withdrawn');
   const total = active.reduce((s, x) => s + x.balance, 0);
@@ -89,7 +100,9 @@ export function assetMetrics(i: Investment, all: Investment[], cdiIndex: [string
     annualPct,
     cdiPct,
     pctOfCdi,
-    atCdi,
+    atCdi: cdiNote ? null : atCdi,
+    cdiNote,
+    paysCoupons,
     daysToMaturity: i.dueDate ? days(today, i.dueDate) : null,
     portfolioPct: total > 0 ? (market / total) * 100 : 0,
     issuer,

@@ -17,12 +17,20 @@ describe('relatório por ativo', () => {
     expect(cdiBetween(idx, '2025-12-01', '2026-01-03')).toBeNull();
   });
 
+  it('esconde o CDI em papel que paga juros', () => {
+    const d = inv({ name: 'CRA ECO 2029', balance: 50, amountOriginal: 40, purchaseDate: '2026-01-01' });
+    const m = assetMetrics(d, [d], idx, '2026-01-03');
+    expect(m.pctOfCdi).toBeNull();
+    expect(m.cdiNote).toMatch(/juros/);
+  });
+
   it('compara com o CDI e soma o FGC por emissor', () => {
     const a = inv({ name: 'CDB C6 BANK', balance: 200_000, gross: 202_000, amountOriginal: 196_000, purchaseDate: '2026-01-02' });
     const b = inv({ name: 'LCA C6', balance: 100_000 });
     const c = inv({ name: 'DEB VAMOS', balance: 100_000 });
-    const m = assetMetrics(a, [a, b, c], idx, '2026-01-03');
-    expect(m.pctOfCdi).toBeCloseTo((202 / 196 - 1) * 100 / 2.01 * 100, 1);
+    const long: [string, number][] = [['2026-01-01', 1.01], ['2026-01-02', 1.0201], ['2026-12-01', 1.0302]];
+    const m = assetMetrics(a, [a, b, c], long, '2026-12-01');
+    expect(m.pctOfCdi).toBeCloseTo((202 / 196 - 1) * 100 / (1.0302 / 1.01 - 1) / 100 * 100, 1);
     expect(m.issuer?.fgcTotal).toBe(302_000);
     expect(m.issuer?.count).toBe(2);
     expect(m.taxEstimate).toBe(2000);
