@@ -72,7 +72,9 @@ export function assetMetrics(i: Investment, all: Investment[], cdiIndex: [string
   const gain = applied ? gross - applied : null;
   const totalPct = applied ? (gross / applied - 1) * 100 : null;
   const annualPct = applied && heldDays && heldDays >= 60 && gross > 0 ? ((gross / applied) ** (365 / heldDays) - 1) * 100 : null;
-  const paysCoupons = COUPON_PAYERS.test(i.name) || i.assetClass === 'Tesouro Direto';
+  // Só CDB/LCI/LCA/RDB pagam tudo no vencimento com certeza; debêntures, CRI, CRA e Tesouro podem pagar juros ou amortizar.
+  const fixedIncome = i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto';
+  const paysCoupons = COUPON_PAYERS.test(i.name) || (fixedIncome && !FGC_ELIGIBLE.test(i.name));
   const cdiPct = i.purchaseDate && i.currency !== 'USD' ? cdiBetween(cdiIndex, i.purchaseDate, today) : null;
   let cdiNote: string | null = null;
   if (cdiPct !== null && paysCoupons) cdiNote = 'Este tipo de papel costuma pagar juros ou amortizar: o valor de hoje não inclui o que já caiu na conta, então a comparação com o CDI não seria justa.';

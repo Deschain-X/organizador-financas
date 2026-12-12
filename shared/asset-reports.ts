@@ -333,7 +333,7 @@ export const ISSUER_PROFILES: IssuerProfile[] = [
   },
   {
     id: 'bradesco',
-    match: /bradesco/i,
+    match: /bradesco|\bbrades\b/i,
     issuer: 'Banco Bradesco (bond no exterior)',
     kind: 'Banco grande',
     sector: 'Banco de varejo',

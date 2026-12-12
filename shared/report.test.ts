@@ -42,3 +42,11 @@ describe('relatório por ativo', () => {
     expect(issuerProfile(inv({ name: 'Tesouro IPCA+ 2033', id: 'manual:ntnb-2033' }))?.id).toBe('tesouro');
   });
 });
+
+describe('debênture sem o tipo no nome', () => {
+  it('não mostra % do CDI (pode pagar juros ou amortizar)', () => {
+    const d = inv({ name: 'VBRR11', balance: 50, amountOriginal: 40, purchaseDate: '2025-01-01' });
+    expect(assetMetrics(d, [d], [['2025-01-01', 1], ['2026-12-01', 1.3]], '2026-12-01').pctOfCdi).toBeNull();
+    expect(issuerProfile(inv({ name: 'BRADES 6.5 22/01/30' }))?.id).toBe('bradesco');
+  });
+});
