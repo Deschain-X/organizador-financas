@@ -72,7 +72,9 @@ export function assetMetrics(i: Investment, all: Investment[], cdiIndex: [string
   const gross = Math.max(i.gross ?? market, market);
   const applied = i.amountOriginal && i.amountOriginal > 0 ? i.amountOriginal : null;
   const heldDays = i.purchaseDate ? days(i.purchaseDate, today) : null;
-  const paid = rec ? rec.interest + rec.amortization : 0;
+  // Só juros/rendimentos entram no ganho. A amortização devolve principal e a corretora já abate do valor aplicado
+  // que informa (o custo passa a ser o que sobrou), então somá-la contaria o mesmo dinheiro duas vezes.
+  const paid = rec ? rec.interest : 0;
   const end = gross + paid;
   const gain = applied ? end - applied : null;
   const totalPct = applied ? (end / applied - 1) * 100 : null;
@@ -111,7 +113,7 @@ export function assetMetrics(i: Investment, all: Investment[], cdiIndex: [string
     atCdi: cdiNote ? null : atCdi,
     cdiNote,
     paysCoupons: paysCoupons && !fullHistory,
-    received: rec && paid > 0.5 ? { interest: rec.interest, amortization: rec.amortization, complete: rec.complete, since: rec.since } : null,
+    received: rec && rec.interest + rec.amortization > 0.5 ? { interest: rec.interest, amortization: rec.amortization, complete: rec.complete, since: rec.since } : null,
     daysToMaturity: i.dueDate ? days(today, i.dueDate) : null,
     portfolioPct: total > 0 ? (market / total) * 100 : 0,
     issuer,

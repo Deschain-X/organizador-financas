@@ -39,7 +39,7 @@ export function matchPayment(desc: string, investments: Investment[]): Investmen
   const d = norm(desc);
   const byRef = investments.filter((i) => i.ref && i.ref.length >= 5 && d.includes(norm(i.ref)));
   if (byRef.length) return byRef;
-  const ntn = d.match(/ntn-?b\s+([a-z]{3})\/(\d{4})/);
+  const ntn = d.match(/ntn-?b[\s|\-]*([a-z]{3})\/(\d{4})/);
   if (ntn) {
     const ym = `${ntn[2]}-${String(MONTHS.indexOf(ntn[1]) + 1).padStart(2, '0')}`;
     return investments.filter((i) => i.dueDate?.startsWith(ym) && /ntn|tesouro|ipca/i.test(`${i.name} ${i.id}`));

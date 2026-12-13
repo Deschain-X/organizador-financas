@@ -21,7 +21,8 @@ export function Portfolio({ data }: { data: Dashboard }) {
   const today = new Date().toLocaleDateString('sv-SE');
   // Juros, rendimentos e amortizações que já caíram na conta entram no ganho de cada aplicação.
   const received = useMemo(() => receivedByInvestment(data.valuation?.market ?? data.investments, data.recentTransactions), [data.valuation?.market, data.investments, data.recentTransactions]);
-  const paidOf = (id: string) => { const r = received.get(id); return r ? r.interest + r.amortization : 0; };
+  // Só juros/rendimentos: a amortização já sai do valor aplicado que a corretora informa.
+  const paidOf = (id: string) => received.get(id)?.interest ?? 0;
   const gainOf = (i: (typeof data.investments)[number]) => investmentGain({ ...i, balance: i.balance + paidOf(i.id) }, today);
   const receivedSince = [...received.values()][0]?.since ?? null;
   const withOrig = data.investments.filter((i) => i.amountOriginal && i.amountOriginal > 0);
@@ -339,7 +340,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
           </table>
         </div>
         <p className="muted">
-          Ganho = valor atual + juros, rendimentos e amortizações que já caíram na conta − aplicado; "a.a." é o ganho convertido para o ano.
+          Ganho = valor atual + juros e rendimentos que já caíram na conta − aplicado (amortizações já saem do aplicado); "a.a." é o ganho convertido para o ano.
           {receivedSince && ` O extrato começa em ${dateBr(receivedSince)}: pagamentos anteriores não entram, então títulos mais antigos que pagam juros ainda aparecem com ganho menor.`}
         </p>
       </div>

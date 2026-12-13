@@ -28,10 +28,10 @@ export function AssetReport({ i, all, cdiIndex, today, curve, received }: { i: I
   if (Math.abs(curve - m.market) > 10) perf.push(['Na curva (taxa contratada)', <>{brl(curve)}<small> {signed((curve / m.market - 1) * 100)} sobre o valor a mercado</small></>]);
   if (m.received) {
     if (m.received.interest > 0.5) perf.push(['Juros e rendimentos recebidos', <>{brl(m.received.interest)}<small>{m.received.complete ? 'desde a compra' : `desde ${dateBr(m.received.since!)} (início do extrato)`}</small></>]);
-    if (m.received.amortization > 0.5) perf.push(['Amortizações recebidas', <>{brl(m.received.amortization)}<small>parte do valor aplicado que já voltou</small></>]);
+    if (m.received.amortization > 0.5) perf.push(['Amortizações recebidas', <>{brl(m.received.amortization)}<small>principal que já voltou; a corretora já abate do valor aplicado</small></>]);
   }
   if (m.gain !== null) {
-    const label = m.received ? 'Ganho total (hoje + recebido − aplicado)' : m.paysCoupons ? 'Valor de hoje × aplicado' : 'Ganho bruto desde a compra';
+    const label = m.received ? 'Ganho total (hoje + juros recebidos − aplicado)' : m.paysCoupons ? 'Valor de hoje × aplicado' : 'Ganho bruto desde a compra';
     const note = m.paysCoupons ? (m.received ? 'pagamentos de antes do extrato não entram' : 'sem somar juros e amortizações já pagos') : null;
     perf.push([label, <><span className={m.gain < 0 ? 'neg' : 'pos'}>{brl(m.gain)} ({signed(m.totalPct!)})</span>{note && <small>{note}</small>}</>]);
   }

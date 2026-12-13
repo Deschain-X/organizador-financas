@@ -21,7 +21,7 @@ describe('pagamentos recebidos por aplicação', () => {
     tx('2026-07-15', 'Pgto Juros CRA022006BU CRA CARAMURU JUL/2029', 400),
     tx('2026-07-15', 'Pgto Amortização CRA022006BU CRA CARAMURU JUL/2029', 800),
     tx('2026-12-07', 'RENDIMENTO FUNDO FECHADO BALCÃO BGR GALPOES', 345.37),
-    tx('2026-11-16', 'Pgto Juros 760199 NTN-B MAI/2033', 1200),
+    tx('2026-11-16', 'Pgto Juros 760199 | NTN-B - MAI/2033', 1200),
     tx('2026-09-30', 'RESGATE ARX FUJI', 100000),
     tx('2026-06-01', 'Rendimento automático', 0.3),
   ];
@@ -41,8 +41,9 @@ describe('pagamentos recebidos por aplicação', () => {
   });
   it('ganho soma o recebido e, com extrato completo, compara com o CDI', () => {
     const m = assetMetrics(caramuruA, [caramuruA], [['2025-12-05', 1], ['2026-12-12', 1.12]], '2026-12-12', r.get(caramuruA.id));
-    expect(m.gain).toBeCloseTo(900);
+    // Amortização não soma (já sai do aplicado); só os juros de 300.
+    expect(m.gain).toBeCloseTo(300);
     expect(m.cdiNote).toBeNull();
-    expect(m.pctOfCdi).toBeCloseTo((900 / 3000) * 100 / 12 * 100, 0);
+    expect(m.pctOfCdi).toBeCloseTo((300 / 3000) * 100 / 12 * 100, 0);
   });
 });
