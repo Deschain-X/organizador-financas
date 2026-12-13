@@ -234,6 +234,6 @@ describe('curveValue', () => {
     expect(curveValue({ ...mrv, source: 'manual', balance: 41178.69 }, '2026-12-12', r)).toBe(41178.69);
     // Menos da metade do aplicado: perda real, fica a mercado.
     expect(curveValue({ ...mrv, name: 'Debêntures CVC', balance: 4921, amountOriginal: 10801 }, '2026-12-12', r)).toBe(4921);
-    expect(curveValue({ ...base, name: 'Fundo', assetClass: 'Fundos', balance: 100, gross: 101 }, '2026-12-12', r)).toBe(101);
+    expect(curveValue({ ...base, name: 'Fundo', assetClass: 'Fundos', balance: 100, gross: 101 }, '2026-12-12', r)).toBe(100); // fundo não tem curva: igual a mercado
   });
 });

@@ -37,7 +37,8 @@ function simulate(start: number, monthly: number, annualRate: number, years: num
 const realRate = (nominal: number, real: boolean) => (real ? ((1 + nominal / 100) / (1 + INFLATION / 100) - 1) * 100 : nominal);
 
 export function Projection({ data }: { data: Dashboard }) {
-  const start = Math.max(0, data.netWorth.invested + data.netWorth.cash);
+  // Parte do patrimônio líquido de hoje (mesmo número do placar), sem o imóvel: só o dinheiro que rende.
+  const start = Math.max(0, data.netWorth.netWorth - data.netWorth.property);
   const recent = data.spending.monthly.filter((m) => m.income > 0 || m.expenses > 0).slice(-4, -1);
   const avgLeft = recent.length ? recent.reduce((t, m) => t + m.income - m.expenses, 0) / recent.length : 0;
   const avgExpenses = recent.length ? recent.reduce((t, m) => t + m.expenses, 0) / recent.length : data.spending.expenses;
@@ -48,7 +49,7 @@ export function Projection({ data }: { data: Dashboard }) {
   // Mesma taxa da aba Carteira: vem da base única (taxa contratada na curva; a mercado, a que o preço de hoje dá até o vencimento).
   const known = (data.model?.positions ?? []).map((p) => ({ b: p.value, r: p.expectedRate })).filter((x) => x.r !== null);
   const knownSum = known.reduce((s, x) => s + x.b, 0);
-  const carteiraRate = knownSum > 0 ? Math.round((known.reduce((s, x) => s + x.b * x.r!, 0) / knownSum) * 2) / 2 : null;
+  const carteiraRate = knownSum > 0 ? Math.round((known.reduce((s, x) => s + x.b * x.r!, 0) / knownSum) * 10) / 10 : null;
   const [rate, setRate] = useState(carteiraRate ?? 11);
   // Ao trocar entre a mercado e na curva, a taxa da carteira muda; o controle acompanha.
   useEffect(() => { if (carteiraRate !== null) setRate(carteiraRate); }, [carteiraRate]);
@@ -144,7 +145,7 @@ export function Projection({ data }: { data: Dashboard }) {
           <label>
             <span>Rendimento ao ano <b>{pct(rate)}</b></span>
             <input
-              type="range" min={2} max={20} step={0.5} value={rate}
+              type="range" min={2} max={20} step={0.1} value={rate}
               style={{ '--p': `${((rate - 2) / 18) * 100}%` } as React.CSSProperties}
               onChange={(e) => setRate(Number(e.target.value))}
             />

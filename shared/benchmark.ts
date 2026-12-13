@@ -153,7 +153,8 @@ export function benchmark(model: Model, cdiIndex: [string, number][], ipcaIndex:
       totalPct,
       cdiPct,
       ipcaPct,
-      pctOfCdi: cdiPct > 0.5 ? (totalPct / cdiPct) * 100 : null,
+      // Menos de 6 meses: a oscilação do preço pesa mais que o rendimento (mesma regra da ficha); entra só na soma.
+      pctOfCdi: cdiPct > 0.5 && (pos.heldDays ?? 0) >= 180 ? (totalPct / cdiPct) * 100 : null,
       realPct: (value / atIpca - 1) * 100,
     };
     assets.push(a);

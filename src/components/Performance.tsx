@@ -67,9 +67,9 @@ export function Performance({ data }: { data: Dashboard }) {
           <div className="sub">só corrigido pelo IPCA seriam {brl(t.ipca)}</div>
         </div>
         <div className="card tile">
-          <div className="label"><Ic icon={Scale} tone="gold" />Entrou na conta</div>
+          <div className="label"><Ic icon={Scale} tone="gold" />Parte da carteira comparada</div>
           <div className="value">{pct(b.coverage.pct)}</div>
-          <div className="sub">{b.coverage.count} {b.coverage.count === 1 ? 'aplicação' : 'aplicações'} · {brl(b.coverage.value)} da carteira</div>
+          <div className="sub">{b.coverage.count} {b.coverage.count === 1 ? 'aplicação' : 'aplicações'} ({brl(b.coverage.value)}) têm valor e data de compra para comparar</div>
         </div>
       </div>
 
@@ -126,7 +126,7 @@ export function Performance({ data }: { data: Dashboard }) {
       <div className="card">
         <div className="card-head">
           <h2><Ic icon={Trophy} tone="gold" size="sm" />Cada aplicação contra o CDI</h2>
-          <span className="muted">{above} de {ranked.length} no CDI ou acima</span>
+          <span className="muted">{above} de {ranked.filter((a) => a.pctOfCdi !== null).length} no CDI ou acima (com 6+ meses)</span>
         </div>
         <div className="rows">
           {ranked.map((a) => {
@@ -156,6 +156,7 @@ export function Performance({ data }: { data: Dashboard }) {
                 </div>
                 <div className="row-amt">
                   <b>{p === null ? '—' : `${pct(p)} do CDI`}</b>
+                  {p === null && <small className="muted">menos de 6 meses</small>}
                   <small>{brl(a.value)} hoje</small>
                 </div>
               </div>

@@ -112,8 +112,9 @@ export function maturityProjection(i: Investment, today: string, r: RateAssumpti
  * IPCA e CDI usam a projeção atual, então o valor é aproximado.
  */
 export function curveValue(i: Investment, today: string, r: RateAssumptions): number {
+  // Fundos, ações e exterior não têm taxa contratada: na curva valem o mesmo que a mercado.
+  if (i.assetClass !== 'Renda fixa' && i.assetClass !== 'Tesouro Direto') return i.balance;
   const market = Math.max(i.balance, i.gross ?? 0);
-  if (i.assetClass !== 'Renda fixa' && i.assetClass !== 'Tesouro Direto') return market;
   // Lançado à mão: o valor informado já é o da corretora.
   if (i.source === 'manual') return market;
   if (i.gross && i.gross - i.balance > 1) return i.gross;

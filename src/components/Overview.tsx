@@ -131,7 +131,7 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
                   <BrandLogo text={s.name} category={s.category} size={40} />
                   <div>
                     <b>{displayName(s.name)}</b>
-                    <small>{d <= 0 ? 'hoje' : d === 1 ? 'amanhã' : `em ${d} dias`} · {new Date(`${s.nextCharge}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}</small>
+                    <small>{d < 0 ? 'atrasada' : d === 0 ? 'hoje' : d === 1 ? 'amanhã' : `em ${d} dias`} · {new Date(`${s.nextCharge}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}</small>
                   </div>
                   <span className="up-amt">{brl(s.amount, 2)}</span>
                 </div>
