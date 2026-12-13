@@ -92,5 +92,37 @@ db.setSetting('goals', [
   { id: 'g2', name: 'Reserva de 12 meses', kind: 'reserva', target: 200_000, deadline: null, investmentIds: ['i14'], startValue: 92_000, startDate: `${addMonths(month, -9)}-01` },
   { id: 'g3', name: 'Quitar o financiamento', kind: 'divida', target: 0, deadline: addMonths(month, 180), liabilityId: 'cx', startValue: 320_000, startDate: `${addMonths(month, -14)}-01` },
 ]);
+// Radar de produtos de exemplo (taxas fictícias), no mesmo formato das fontes reais.
+{
+  const { parseTesouro, parseAnbimaDebentures, parseInfoMoney } = await import('../server/radar');
+  const asOf = new Date().toISOString().slice(0, 10);
+  const tesouro = parseTesouro({ TesouroLegado: [
+    { treasuryBondName: 'Tesouro Selic 2031', investmentProfitabilityIndexerName: 'SELIC + 0,1121%', investmentBondMinimumValue: 204.05, maturityDate: '2031-03-01T00:00:00', lastMarketPricingDate: asOf },
+    { treasuryBondName: 'Tesouro Prefixado 2029', investmentProfitabilityIndexerName: '13,80%', investmentBondMinimumValue: 38.45, maturityDate: '2029-01-01T00:00:00', lastMarketPricingDate: asOf },
+    { treasuryBondName: 'Tesouro Prefixado 2032', investmentProfitabilityIndexerName: '14,31%', investmentBondMinimumValue: 35.77, maturityDate: '2032-01-01T00:00:00', lastMarketPricingDate: asOf },
+    { treasuryBondName: 'Tesouro IPCA+ 2032', investmentProfitabilityIndexerName: 'IPCA + 7,53%', investmentBondMinimumValue: 37.1, maturityDate: '2032-08-15T00:00:00', lastMarketPricingDate: asOf },
+    { treasuryBondName: 'Tesouro IPCA+ 2040', investmentProfitabilityIndexerName: 'IPCA + 7,16%', investmentBondMinimumValue: 36.4, maturityDate: '2040-08-15T00:00:00', lastMarketPricingDate: asOf },
+    { treasuryBondName: 'Tesouro Renda+ Aposentadoria Extra 2049', investmentProfitabilityIndexerName: 'IPCA + 7,10%', investmentBondMinimumValue: 33.2, maturityDate: '2068-12-15T00:00:00', lastMarketPricingDate: asOf },
+  ] });
+  const deb = parseAnbimaDebentures([
+    'AALM12@AURA ALMAS MINERACAO (*)@02/10/2030@DI + 1,6%@1,02@0,75@0,8781@@@@1041@101@485@@',
+    'ACOV15@ACO VERDE DO BRASIL@10/06/2032@DI + 1,1%@2@1,65@1,8004@@@@1000@100@900@@',
+    'ENGI39@ENERGISA S.A. (*)@15/05/2034@IPCA + 6,5%@7,1@6,9@7,0123@@@@1200@98@1500@@',
+    'RAIZ24@RAIZEN ENERGIA (*)@15/03/2031@IPCA + 5,9%@8,4@8,1@8,2100@@@@980@95@1100@@',
+    'VALE38@VALE S.A.@15/09/2029@107% do DI@108@107@105,5@@@@1000@100@600@@',
+    'RUIM11@EMPRESA EM RECUPERACAO@15/05/2029@DI + 3%@40@38@39,20@@@@300@30@600@@',
+  ].join('\n'), asOf);
+  const xp = parseInfoMoney('<p>CDBs prefixados pagam até 14,70% a.a. para prazos acima de 12 meses.</p><p>LCAs pós-fixadas chegam até 86,15% do CDI.</p><p>CDB BANCO XP<br>Taxa: IPCA+ 7,400%<br>Vencimento: dezembro/2031</p><p>LCA RABOBANK<br>Taxa: 86,15% do CDI<br>Vencimento: dezembro/2029</p><p>CDB OMNI<br>Taxa: 106,5% do CDI<br>Vencimento: dezembro/2029</p><p>LCI BTG PACTUAL<br>Taxa: 10,60% a.a.<br>Vencimento: dezembro/2027</p>', asOf);
+  db.setSetting('radar', {
+    updatedAt: new Date().toISOString(),
+    sources: [
+      { name: 'Tesouro Direto', url: '', ok: true, asOf, count: tesouro.length },
+      { name: 'ANBIMA debêntures', url: '', ok: true, asOf, count: deb.length },
+      { name: 'XP · Renda Fixa Hoje (InfoMoney)', url: '', ok: true, asOf, count: xp.items.length },
+    ],
+    items: [...tesouro, ...deb, ...xp.items],
+    highlights: xp.highlights,
+  });
+}
 db.raw.close();
 await import('../server/index');

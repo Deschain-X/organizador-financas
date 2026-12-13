@@ -8,6 +8,8 @@ import { brandLogo } from './logos';
 import { buildIpcaIndex } from '../shared/benchmark';
 import { sanitizeGoals } from '../shared/goals';
 import { refreshVehicles, type Vehicle } from './fipe';
+import { refreshRadar } from './radar';
+import { EMPTY_RADAR, type Radar } from '../shared/radar';
 import { buildModel } from '../shared/model';
 import type { Fetcher } from './quotes';
 import { cardSummaries, netWorthByDay, netWorthByMonth, portfolioEarnings } from '../shared/history';
@@ -327,6 +329,23 @@ export function createApp({ db, status, runSync, password, today, pluggy, fetche
     }
     recordSnapshot(db);
     res.status(201).json({ id, vehicle: db.getSetting<Vehicle[]>('vehicles', []).find((v) => v.accountId === id) });
+  });
+  // Radar de produtos: taxas do dia (Tesouro, debêntures ANBIMA, prateleira bancária da XP).
+  const radarPayload = (radar: Radar) => {
+    // Códigos de debênture que já estão na carteira (pelo nome, código ou ref do banco).
+    const text = db.investments().map((i) => `${i.name} ${i.code ?? ''} ${i.ref ?? ''}`.toUpperCase()).join(' ');
+    const owned = radar.items.filter((i) => i.code && new RegExp(`\\b${i.code}\\b`).test(text)).map((i) => i.id);
+    return { ...radar, owned, cdi: db.referenceRate(), ipca: db.ipcaProjection() };
+  };
+  api.get('/radar', (_req, res) => {
+    res.json(radarPayload(db.getSetting<Radar>('radar', EMPTY_RADAR)));
+  });
+  api.post('/radar/refresh', async (_req, res) => {
+    try {
+      res.json(radarPayload(await refreshRadar(db, fetcher ?? fetch, today?.() ?? todayBr(), true)));
+    } catch (e) {
+      res.status(502).json({ error: (e as Error).message });
+    }
   });
   api.delete('/accounts/:id', (req, res) => {
     db.remove('accounts', req.params.id);

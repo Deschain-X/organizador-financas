@@ -3,6 +3,7 @@ import { createApp, recordSnapshot, type SyncStatus } from './app';
 import { openDb } from './db';
 import { allItemIds, pluggyFromEnv, syncPluggy } from './pluggy';
 import { refreshVehicles } from './fipe';
+import { refreshRadar } from './radar';
 import { marketOpen, refreshCdi, refreshIpca, refreshMonthlyCloses, refreshQuotes } from './quotes';
 
 const db = openDb();
@@ -50,6 +51,7 @@ async function runAll() {
   await refreshCdi(db).catch((e) => console.warn('[cdi]', (e as Error).message));
   await refreshIpca(db).catch((e) => console.warn('[ipca]', (e as Error).message));
   await refreshVehicles(db).catch((e) => console.warn('[fipe]', (e as Error).message));
+  await refreshRadar(db).catch((e) => console.warn('[radar]', (e as Error).message));
   recordSnapshot(db);
   return { banks, quotes };
 }
@@ -78,6 +80,9 @@ function scheduleQuotes() {
   }, quotesInterval());
 }
 scheduleQuotes();
+
+// Radar de produtos: confere a cada 3 horas e busca de novo quando muda o dia (ou se alguma fonte falhou).
+setInterval(() => void refreshRadar(db).catch((e) => console.warn('[radar]', (e as Error).message)), 3 * 60 * 60_000);
 
 // Foto diária do patrimônio, mesmo sem mudanças.
 setInterval(() => recordSnapshot(db), 60 * 60_000);

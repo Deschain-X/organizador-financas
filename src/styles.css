@@ -1302,3 +1302,31 @@ input:focus, select:focus { border-color: var(--purple-500); box-shadow: 0 0 0 3
 .class-body .sub-head .sub-num small { font-size: 11px; color: var(--text-secondary); }
 /* Tabelas do Patrimônio: o total também fica sem a faixa lateral. */
 .month-table tfoot th:first-child, .bank-table tfoot th:first-child { background: var(--night) !important; }
+
+/* ---------- Radar de produtos ---------- */
+.radar .radar-tile { text-align: left; font: inherit; color: inherit; cursor: pointer; border: none; border-right: 1px solid var(--border); border-radius: 0; box-shadow: none; }
+.radar .radar-tile:active { transform: scale(0.99); }
+.radar .radar-tile.on { background: linear-gradient(160deg, var(--purple-100), transparent 70%); box-shadow: inset 0 -3px 0 var(--purple-500); }
+.radar .radar-tile .sub { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.radar-updated { font-weight: 400; font-size: 12px; }
+.radar-filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.radar-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
+.radar-search { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-1); color: var(--text-secondary); }
+.radar-search input { border: none; background: transparent; box-shadow: none; padding: 6px 0; width: 170px; outline: none; color: var(--text-primary, inherit); }
+.radar-table td { vertical-align: top; }
+.radar-table td b { font-weight: 600; }
+.radar-table td.num b { color: var(--purple-700); font-size: 14px; }
+.radar-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 12px; margin-top: 3px; }
+.badge.radar-owned { color: var(--purple-700); background: var(--purple-100); }
+.badge.radar-risk { color: var(--orange-700); background: var(--orange-100); }
+.badge.radar-ok { color: var(--purple-700); background: var(--purple-100); }
+.radar-highlights { margin: 0 0 10px; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; }
+.radar-sources { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 720px) {
+  .radar-search { margin-left: 0; width: 100%; }
+  .radar-search input { width: 100%; }
+  .radar-sep { display: none; }
+  .radar .card > h2 { flex-wrap: wrap; }
+  .radar-table th:first-child, .radar-table td:first-child { display: none; }
+}
+.table-scroll { overflow-x: auto; }

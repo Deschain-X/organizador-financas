@@ -1,4 +1,7 @@
 import type { Dashboard } from '../shared/types';
+import type { Radar } from '../shared/radar';
+
+export type RadarPayload = Radar & { owned: string[]; cdi: number; ipca: number };
 
 async function call<T>(method: string, url: string, body?: unknown, contentType = 'application/json'): Promise<T> {
   const res = await fetch(`/api${url}`, {
@@ -13,6 +16,8 @@ async function call<T>(method: string, url: string, body?: unknown, contentType 
 
 export const api = {
   dashboard: () => call<Dashboard>('GET', '/dashboard'),
+  radar: () => call<RadarPayload>('GET', '/radar'),
+  refreshRadar: () => call<RadarPayload>('POST', '/radar/refresh'),
   sync: () => call<{ ok: boolean }>('POST', '/sync'),
   settings: () =>
     call<{ targets: Record<string, number>; budgets: Record<string, number>; referenceRate: number; ipcaProjection: number }>('GET', '/settings'),

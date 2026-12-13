@@ -13,9 +13,10 @@ import { MonthlyCost } from './components/MonthlyCost';
 import { Subscriptions } from './components/Subscriptions';
 import { NetWorthTab } from './components/NetWorthTab';
 import { Maturities } from './components/Maturities';
+import { Radar } from './components/Radar';
 import { Performance } from './components/Performance';
 import { Goals } from './components/Goals';
-import { CalendarClock, ChartLine, ChartPie, CreditCard, Gem, Target, House, Lightbulb, Menu, Receipt, RefreshCw, Repeat, Settings2, ShoppingCart, Telescope, TriangleAlert } from 'lucide-react';
+import { CalendarClock, ChartLine, ChartPie, CreditCard, Gem, Target, House, Lightbulb, Menu, Radar as RadarIcon, Receipt, RefreshCw, Repeat, Settings2, ShoppingCart, Telescope, TriangleAlert } from 'lucide-react';
 import { Logo } from './components/Logo';
 import { SunDefs } from './components/Charts';
 
@@ -31,6 +32,7 @@ const TABS = [
   ['performance', 'Desempenho', ChartLine],
   ['maturities', 'Vencimentos', CalendarClock],
   ['projection', 'Projeções', Telescope],
+  ['radar', 'Radar de produtos', RadarIcon],
   ['suggestions', 'Sugestões', Lightbulb],
   ['settings', 'Ajustes', Settings2],
 ] as const;
@@ -40,7 +42,7 @@ type Tab = (typeof TABS)[number][0];
 const GROUP_OF: Partial<Record<Tab, string>> = {
   overview: 'Resumo', networth: 'Resumo', goals: 'Resumo',
   spending: 'Dia a dia', cards: 'Dia a dia', subs: 'Dia a dia', cost: 'Dia a dia',
-  portfolio: 'Investimentos', performance: 'Investimentos', maturities: 'Investimentos', projection: 'Investimentos',
+  portfolio: 'Investimentos', performance: 'Investimentos', maturities: 'Investimentos', projection: 'Investimentos', radar: 'Investimentos',
 };
 const GROUPS = [{ label: 'Resumo' }, { label: 'Dia a dia' }, { label: 'Investimentos' }, { label: '' }];
 const DESCRIPTIONS: Partial<Record<Tab, string>> = {
@@ -55,6 +57,7 @@ const DESCRIPTIONS: Partial<Record<Tab, string>> = {
   maturities: 'O que vence quando e quanto o FGC cobre em cada banco.',
   goals: 'Aonde você quer chegar e quanto já andou.',
   projection: 'Para onde o seu patrimônio pode ir.',
+  radar: 'Renda fixa disponível hoje, da maior para a menor rentabilidade líquida.',
   suggestions: 'O que dá para melhorar agora.',
   settings: 'Bancos, contas, metas e orçamento.',
 };
@@ -184,6 +187,7 @@ export function App() {
             {tab === 'portfolio' && <Portfolio data={view!} />}
             {tab === 'performance' && <Performance data={view!} />}
             {tab === 'maturities' && <Maturities data={view!} />}
+            {tab === 'radar' && <Radar />}
             {tab === 'goals' && <Goals data={view!} reload={reload} />}
             {tab === 'projection' && <Projection data={view!} />}
             {tab === 'suggestions' && <Suggestions data={data} />}
