@@ -149,6 +149,8 @@ export interface Investment {
   purchaseFx?: number | null;
   /** Instituição onde a aplicação está guardada (a conexão do banco/corretora), quando difere do emissor. */
   custody?: string | null;
+  /** Código do título como o banco informa (CETIP/ISIN/CNPJ); liga os pagamentos de juros e amortização ao ativo. */
+  ref?: string | null;
   /** Valor bruto, antes do IR estimado (como o banco mostra). */
   gross?: number | null;
 }

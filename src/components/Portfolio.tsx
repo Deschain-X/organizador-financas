@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { brandOf } from '../../shared/brands';
 import { BrandMark } from './BrandLogo';
 import type { Dashboard } from '../../shared/types';
@@ -10,6 +10,7 @@ import { Money } from './Money';
 import { Briefcase, Building2, ChartPie, ChevronDown, FileText, Sparkles, Target, Scale } from 'lucide-react';
 import { Ic } from './Ic';
 import { AssetReport } from './AssetReport';
+import { receivedByInvestment } from '../../shared/income';
 import { GlobalValuationToggle, rateAtValue } from './Valuation';
 
 const pctSigned = (v: number) => `${v > 0 ? '+' : ''}${pct(v)}`;
@@ -18,9 +19,14 @@ export function Portfolio({ data }: { data: Dashboard }) {
   const rows = data.allocation;
   const total = data.netWorth.invested;
   const today = new Date().toLocaleDateString('sv-SE');
+  // Juros, rendimentos e amortizações que já caíram na conta entram no ganho de cada aplicação.
+  const received = useMemo(() => receivedByInvestment(data.valuation?.market ?? data.investments, data.recentTransactions), [data.valuation?.market, data.investments, data.recentTransactions]);
+  const paidOf = (id: string) => { const r = received.get(id); return r ? r.interest + r.amortization : 0; };
+  const gainOf = (i: (typeof data.investments)[number]) => investmentGain({ ...i, balance: i.balance + paidOf(i.id) }, today);
+  const receivedSince = [...received.values()][0]?.since ?? null;
   const withOrig = data.investments.filter((i) => i.amountOriginal && i.amountOriginal > 0);
   const origSum = withOrig.reduce((s, i) => s + i.amountOriginal!, 0);
-  const balWithOrig = withOrig.reduce((s, i) => s + i.balance, 0);
+  const balWithOrig = withOrig.reduce((s, i) => s + i.balance + paidOf(i.id), 0);
   const curveMode = !!data.valuation?.curve;
   const marketOf = new Map((data.valuation?.market ?? data.investments).map((i) => [i.id, i]));
   const mkt = (i: (typeof data.investments)[number]) => marketOf.get(i.id)?.balance ?? i.balance;
@@ -120,7 +126,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
                   <div className="class-body">
                     {assets.map((i) => {
                       const er = expectedRate(i);
-                      const g = investmentGain(i, today);
+                      const g = gainOf(i);
                       return (
                         <div key={i.id} className="asset">
                           <span className="asset-name">
@@ -147,7 +153,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
                               <FileText size={13} strokeWidth={2} />{report === i.id ? 'Fechar relatório' : 'Relatório'}
                             </button>
                           </span>
-                          {report === i.id && <AssetReport i={marketOf.get(i.id) ?? i} all={data.valuation?.market ?? data.investments} cdiIndex={data.cdiIndex ?? []} today={today} curve={curveValue(marketOf.get(i.id) ?? i, today, data.rates)} />}
+                          {report === i.id && <AssetReport received={received.get(i.id)} i={marketOf.get(i.id) ?? i} all={data.valuation?.market ?? data.investments} cdiIndex={data.cdiIndex ?? []} today={today} curve={curveValue(marketOf.get(i.id) ?? i, today, data.rates)} />}
                         </div>
                       );
                     })}
@@ -260,7 +266,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
             </thead>
             <tbody>
               {data.investments.filter((i) => !classFilter || i.assetClass === classFilter).map((i) => {
-                const g = investmentGain(i, today);
+                const g = gainOf(i);
                 const p = proj.get(i.id);
                 const fg = foreignGain(i);
                 return (
@@ -333,8 +339,8 @@ export function Portfolio({ data }: { data: Dashboard }) {
           </table>
         </div>
         <p className="muted">
-          Ganho = valor atual contra o aplicado; "a.a." é o ganho convertido para o ano. Títulos que já pagaram juros ou amortizaram parte do valor
-          (comum em CRI, CRA e debêntures) aparecem com ganho menor ou negativo, porque esse dinheiro já voltou para a conta.
+          Ganho = valor atual + juros, rendimentos e amortizações que já caíram na conta − aplicado; "a.a." é o ganho convertido para o ano.
+          {receivedSince && ` O extrato começa em ${dateBr(receivedSince)}: pagamentos anteriores não entram, então títulos mais antigos que pagam juros ainda aparecem com ganho menor.`}
         </p>
       </div>
 

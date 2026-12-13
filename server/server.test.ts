@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createApp } from './app';
 import { openDb } from './db';
 import { parseStatement } from './importers';
-import { loanAnnualRate, mapTransaction, syncPluggy, type PluggyLike } from './pluggy';
+import { loanAnnualRate, mapTransaction, purchaseFrom, syncPluggy, type PluggyLike } from './pluggy';
 import { fetchQuote, refreshIpca, refreshQuotes } from './quotes';
 import { foreignGain, maturityProjection } from '../shared/history';
 
@@ -462,5 +462,16 @@ describe('metas e inflação', () => {
     expect(dash.ipcaIndex[0]).toEqual(['2026-09-30', 1]);
     expect(dash.ipcaIndex[2][1]).toBeCloseTo(1.005 * 1.004, 6);
     expect(dash.ipcaIndex).toHaveLength(4);
+  });
+});
+
+describe('compra do fundo pelas movimentações', () => {
+  it('soma compras menos vendas e pega a primeira data', () => {
+    const p = purchaseFrom([
+      { type: 'BUY', movementType: 'CREDIT', date: new Date('2026-02-24'), amount: 30000, netAmount: 30000 },
+      { type: 'BUY', movementType: 'CREDIT', date: new Date('2026-05-10'), amount: 5000, netAmount: 5000 },
+      { type: 'SELL', movementType: 'DEBIT', date: new Date('2026-08-01'), amount: 2000, netAmount: 2000 },
+    ] as never);
+    expect(p).toEqual({ date: '2026-02-24', amount: 33000 });
   });
 });

@@ -3,6 +3,7 @@
 // Só fatos e contas; nenhuma recomendação.
 import type { Investment } from './types';
 import { issuerProfile } from './asset-reports';
+import type { ReceivedSummary } from './income';
 
 const DAY = 86_400_000;
 const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
@@ -45,7 +46,9 @@ export interface AssetMetrics {
   gross: number;
   taxEstimate: number;
   heldDays: number | null;
-  /** Ganho bruto desde a compra (antes do IR), em R$ e %. */
+  /** Juros/rendimentos e amortizações que já caíram na conta (desde o início do extrato). */
+  received: { interest: number; amortization: number; complete: boolean; since: string | null } | null;
+  /** Ganho desde a compra: valor bruto de hoje + o que já foi pago na conta − aplicado. */
   gain: number | null;
   totalPct: number | null;
   annualPct: number | null;
@@ -64,20 +67,23 @@ export interface AssetMetrics {
   taxed: boolean | null;
 }
 
-export function assetMetrics(i: Investment, all: Investment[], cdiIndex: [string, number][], today: string): AssetMetrics {
+export function assetMetrics(i: Investment, all: Investment[], cdiIndex: [string, number][], today: string, rec?: ReceivedSummary): AssetMetrics {
   const market = i.balance;
   const gross = Math.max(i.gross ?? market, market);
   const applied = i.amountOriginal && i.amountOriginal > 0 ? i.amountOriginal : null;
   const heldDays = i.purchaseDate ? days(i.purchaseDate, today) : null;
-  const gain = applied ? gross - applied : null;
-  const totalPct = applied ? (gross / applied - 1) * 100 : null;
-  const annualPct = applied && heldDays && heldDays >= 60 && gross > 0 ? ((gross / applied) ** (365 / heldDays) - 1) * 100 : null;
+  const paid = rec ? rec.interest + rec.amortization : 0;
+  const end = gross + paid;
+  const gain = applied ? end - applied : null;
+  const totalPct = applied ? (end / applied - 1) * 100 : null;
+  const annualPct = applied && heldDays && heldDays >= 60 && end > 0 ? ((end / applied) ** (365 / heldDays) - 1) * 100 : null;
   // Só CDB/LCI/LCA/RDB pagam tudo no vencimento com certeza; debêntures, CRI, CRA e Tesouro podem pagar juros ou amortizar.
   const fixedIncome = i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto';
   const paysCoupons = COUPON_PAYERS.test(i.name) || (fixedIncome && !FGC_ELIGIBLE.test(i.name));
   const cdiPct = i.purchaseDate && i.currency !== 'USD' ? cdiBetween(cdiIndex, i.purchaseDate, today) : null;
   let cdiNote: string | null = null;
-  if (cdiPct !== null && paysCoupons) cdiNote = 'Este tipo de papel costuma pagar juros ou amortizar: o valor de hoje não inclui o que já caiu na conta, então a comparação com o CDI não seria justa.';
+  const fullHistory = !!rec?.complete;
+  if (cdiPct !== null && paysCoupons && !fullHistory) cdiNote = (rec?.since ? `Este papel paga juros ou amortiza e o extrato só começa em ${rec.since.split('-').reverse().join('/')}: os pagamentos de antes não entram, então a comparação com o CDI não seria justa.` : 'Este tipo de papel costuma pagar juros ou amortizar: o valor de hoje não inclui o que já caiu na conta, então a comparação com o CDI não seria justa.');
   else if (cdiPct !== null && heldDays !== null && heldDays < 180) cdiNote = 'Comprado há menos de 6 meses: a oscilação do preço de mercado ainda pesa mais que o rendimento.';
   const pctOfCdi = !cdiNote && cdiPct !== null && totalPct !== null && cdiPct > 0.5 ? (totalPct / cdiPct) * 100 : null;
   const atCdi = cdiPct !== null && applied ? applied * (1 + cdiPct / 100) : null;
@@ -104,7 +110,8 @@ export function assetMetrics(i: Investment, all: Investment[], cdiIndex: [string
     pctOfCdi,
     atCdi: cdiNote ? null : atCdi,
     cdiNote,
-    paysCoupons,
+    paysCoupons: paysCoupons && !fullHistory,
+    received: rec && paid > 0.5 ? { interest: rec.interest, amortization: rec.amortization, complete: rec.complete, since: rec.since } : null,
     daysToMaturity: i.dueDate ? days(today, i.dueDate) : null,
     portfolioPct: total > 0 ? (market / total) * 100 : 0,
     issuer,

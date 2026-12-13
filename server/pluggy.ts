@@ -162,6 +162,7 @@ export function mapInvestment(i: PInvestment, fallbackInstitution: string, now: 
     custody: fallbackInstitution,
     // Bruto antes do IR estimado (é o "saldo" que a XP mostra nos CDBs); balance é o líquido.
     gross: i.amount ?? null,
+    ref: i.code ?? null,
     name: i.name,
     // Só ativos de bolsa têm ticker cotável; debêntures, CRIs etc. trazem códigos que não estão na B3 à vista.
     code: i.code && /^[A-Z]{4}\d{1,2}$/.test(i.code) && (i.type === 'EQUITY' || i.type === 'ETF') ? i.code : null,
@@ -190,6 +191,17 @@ export function withdrawalFrom(txs: InvestmentTransaction[]): { date: string; am
   const last = isoDate(sells[0].date);
   const amount = sells.filter((t) => isoDate(t.date) === last).reduce((s, t) => s + Math.abs(t.netAmount ?? t.amount ?? 0), 0);
   return { date: last, amount };
+}
+
+/** Valor aplicado e data da primeira compra, pelas movimentações (para fundos que não informam). */
+export function purchaseFrom(txs: InvestmentTransaction[]): { date: string; amount: number } | null {
+  const buys = txs.filter((t) => t.type === 'BUY' || (!t.type && t.movementType === 'CREDIT'));
+  if (!buys.length) return null;
+  const sells = txs.filter((t) => t.type === 'SELL' || (!t.type && t.movementType === 'DEBIT'));
+  const sum = (l: InvestmentTransaction[]) => l.reduce((s, t) => s + Math.abs(t.netAmount ?? t.amount ?? 0), 0);
+  const amount = sum(buys) - sum(sells);
+  const date = buys.map((t) => isoDate(t.date)).sort()[0];
+  return amount > 0 ? { date, amount } : null;
 }
 
 /** Converte a taxa do contrato para % ao ano (o Open Finance pode mandar fração e/ou taxa mensal). */
@@ -260,6 +272,19 @@ export async function syncPluggy(db: DB, client: PluggyLike, itemIds: string[], 
           }
           db.upsertInvestment(inv);
           continue;
+        }
+        // Fundo sem valor aplicado/data de compra: busca as movimentações uma vez por mês e completa.
+        if ((!inv.amountOriginal || !inv.purchaseDate) && client.fetchInvestmentTransactions) {
+          const cache = db.getSetting<Record<string, { checked: string; date?: string; amount?: number }>>('investmentPurchases', {});
+          let c = cache[inv.id];
+          if (!c || c.checked < now.slice(0, 7)) {
+            const p = purchaseFrom((await client.fetchInvestmentTransactions(i.id).catch(() => ({ results: [] }))).results);
+            c = { checked: now.slice(0, 7), ...(p ?? {}) };
+            cache[inv.id] = c;
+            db.setSetting('investmentPurchases', cache);
+          }
+          if (c.amount && !inv.amountOriginal) inv.amountOriginal = c.amount;
+          if (c.date && !inv.purchaseDate) inv.purchaseDate = c.date;
         }
         db.upsertInvestment(inv);
         counts.investments++;

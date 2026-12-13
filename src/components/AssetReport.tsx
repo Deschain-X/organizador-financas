@@ -3,6 +3,7 @@ import { assetMetrics } from '../../shared/report';
 import { instrumentNotes, issuerProfile } from '../../shared/asset-reports';
 import { fundProfile } from '../../shared/funds';
 import { brl, dateBr, pct } from '../api';
+import type { ReceivedSummary } from '../../shared/income';
 
 const signed = (v: number) => `${v > 0 ? '+' : ''}${pct(v)}`;
 const FGC_LIMIT = 250_000;
@@ -14,8 +15,8 @@ function period(days: number) {
   return [y ? `${y} ${y === 1 ? 'ano' : 'anos'}` : '', m ? `${m} ${m === 1 ? 'mês' : 'meses'}` : ''].filter(Boolean).join(' e ');
 }
 
-export function AssetReport({ i, all, cdiIndex, today, curve }: { i: Investment; all: Investment[]; cdiIndex: [string, number][]; today: string; curve: number }) {
-  const m = assetMetrics(i, all, cdiIndex, today);
+export function AssetReport({ i, all, cdiIndex, today, curve, received }: { i: Investment; all: Investment[]; cdiIndex: [string, number][]; today: string; curve: number; received?: ReceivedSummary }) {
+  const m = assetMetrics(i, all, cdiIndex, today, received);
   const prof = issuerProfile(i);
   const fund = fundProfile(i);
   const notes = instrumentNotes(i);
@@ -25,7 +26,15 @@ export function AssetReport({ i, all, cdiIndex, today, curve }: { i: Investment;
   perf.push(['Valor hoje (a mercado)', brl(m.market)]);
   if (m.taxEstimate > 1) perf.push(['Bruto, antes do IR', <>{brl(m.gross)}<small> IR estimado {brl(m.taxEstimate)}</small></>]);
   if (Math.abs(curve - m.market) > 10) perf.push(['Na curva (taxa contratada)', <>{brl(curve)}<small> {signed((curve / m.market - 1) * 100)} sobre o valor a mercado</small></>]);
-  if (m.gain !== null) perf.push([m.paysCoupons ? 'Valor de hoje × aplicado' : 'Ganho bruto desde a compra', <><span className={m.gain < 0 ? 'neg' : 'pos'}>{brl(m.gain)} ({signed(m.totalPct!)})</span>{m.paysCoupons && <small>sem somar juros e amortizações já pagos</small>}</>]);
+  if (m.received) {
+    if (m.received.interest > 0.5) perf.push(['Juros e rendimentos recebidos', <>{brl(m.received.interest)}<small>{m.received.complete ? 'desde a compra' : `desde ${dateBr(m.received.since!)} (início do extrato)`}</small></>]);
+    if (m.received.amortization > 0.5) perf.push(['Amortizações recebidas', <>{brl(m.received.amortization)}<small>parte do valor aplicado que já voltou</small></>]);
+  }
+  if (m.gain !== null) {
+    const label = m.received ? 'Ganho total (hoje + recebido − aplicado)' : m.paysCoupons ? 'Valor de hoje × aplicado' : 'Ganho bruto desde a compra';
+    const note = m.paysCoupons ? (m.received ? 'pagamentos de antes do extrato não entram' : 'sem somar juros e amortizações já pagos') : null;
+    perf.push([label, <><span className={m.gain < 0 ? 'neg' : 'pos'}>{brl(m.gain)} ({signed(m.totalPct!)})</span>{note && <small>{note}</small>}</>]);
+  }
   if (m.heldDays !== null) perf.push(['Tempo aplicado', period(m.heldDays)]);
   if (m.annualPct !== null && !m.paysCoupons) perf.push(['Rentabilidade ao ano', signed(m.annualPct)]);
   if (m.cdiPct !== null && !m.cdiNote) perf.push(['CDI no mesmo período', <>{signed(m.cdiPct)}{m.atCdi && <small> a 100% do CDI seria {brl(m.atCdi)}</small>}</>]);
@@ -51,6 +60,16 @@ export function AssetReport({ i, all, cdiIndex, today, curve }: { i: Investment;
         {m.cdiPct === null && i.purchaseDate && i.currency !== 'USD' && <p className="muted">A comparação com o CDI aparece depois da próxima atualização (série oficial do Banco Central).</p>}
         {i.currency === 'USD' && <p className="muted">Ativo em dólar: o ganho em reais inclui a variação do câmbio; não comparamos com o CDI.</p>}
       </section>
+
+      {received && received.payments.length > 0 && (
+        <section>
+          <h4>Pagamentos na conta</h4>
+          <ul className="report-news">
+            {received.payments.slice(0, 8).map((p) => <li key={p.date + p.description}><b>{dateBr(p.date)}</b> {p.kind === 'juros' ? 'Juros/rendimento' : 'Amortização'} {brl(p.amount, 2)}</li>)}
+            {received.payments.length > 8 && <li className="muted">e mais {received.payments.length - 8} pagamentos</li>}
+          </ul>
+        </section>
+      )}
 
       {(prof || fund) && (
         <section>
