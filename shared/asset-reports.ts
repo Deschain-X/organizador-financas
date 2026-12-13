@@ -219,6 +219,7 @@ export const ISSUER_PROFILES: IssuerProfile[] = [
     facts: [
       { label: 'Plano', value: 'recuperação extrajudicial de R$ 4,5 bi homologada em 07/10/2026' },
       { label: 'Adesões', value: 'Opção A teve 88,4% dos créditos; Opção C tem deságio de 70% com pagamento em 2036' },
+      { label: 'Como as cotas chegaram', value: 'não foi compra em dinheiro: em 06/07/2026 o CRI GPA (23B0004401, venc. fev/2028) foi trocado por estas cotas. O "aplicado" é o valor de face do CRI; a diferença para o valor de hoje é a perda de marcação do crédito do GPA' },
     ],
     news: [{ date: '07/10/2026', text: 'Justiça homologa a recuperação extrajudicial do GPA.', source: 'Capital Aberto' }],
   },

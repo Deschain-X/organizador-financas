@@ -157,7 +157,8 @@ export function investmentGain(i: Investment, today: string) {
   const gain = i.balance - orig;
   const total = (i.balance / orig - 1) * 100;
   const d = i.purchaseDate ? days(i.purchaseDate, today) : 0;
-  const annual = d >= 60 && i.balance > 0 ? ((i.balance / orig) ** (365 / d) - 1) * 100 : null;
+  // Menos de 6 meses: a oscilação do preço pesa mais que o rendimento, e anualizar distorce.
+  const annual = d >= 180 && i.balance > 0 ? ((i.balance / orig) ** (365 / d) - 1) * 100 : null;
   return { gain, totalPct: total, annualPct: annual };
 }
 

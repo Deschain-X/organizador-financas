@@ -78,7 +78,7 @@ export function assetMetrics(i: Investment, all: Investment[], cdiIndex: [string
   const end = gross + paid;
   const gain = applied ? end - applied : null;
   const totalPct = applied ? (end / applied - 1) * 100 : null;
-  const annualPct = applied && heldDays && heldDays >= 60 && end > 0 ? ((end / applied) ** (365 / heldDays) - 1) * 100 : null;
+  const annualPct = applied && heldDays && heldDays >= 180 && end > 0 ? ((end / applied) ** (365 / heldDays) - 1) * 100 : null;
   // Só CDB/LCI/LCA/RDB pagam tudo no vencimento com certeza; debêntures, CRI, CRA e Tesouro podem pagar juros ou amortizar.
   const fixedIncome = i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto';
   const paysCoupons = COUPON_PAYERS.test(i.name) || (fixedIncome && !FGC_ELIGIBLE.test(i.name));
