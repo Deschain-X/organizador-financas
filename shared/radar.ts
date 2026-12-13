@@ -125,10 +125,10 @@ export const num = (s: string) => {
 
 /** Lê uma taxa escrita por extenso: "105% do CDI", "CDI + 1,2%", "DI + 1,6%", "IPCA + 7,40%", "14,35% a.a.", "SELIC + 0,11%". */
 export function parseRateText(text: string): { basis: RateBasis; rate: number } | null {
-  const t = text.replace(/\s+/g, ' ').trim().toUpperCase();
+  const t = text.replace(/\s+/g, ' ').trim().toUpperCase().replace(/IPC-A/g, 'IPCA').replace(/IGP-M/g, 'IGPM');
   const n = num(t);
   if (!Number.isFinite(n)) return null;
-  if (/IPCA|IGP/.test(t)) return { basis: 'ipca', rate: num(t.replace(/^.*?(IPCA|IGP-?M)\s*\+?/, '')) };
+  if (/IPCA|IGP/.test(t)) return { basis: 'ipca', rate: num(t.replace(/^.*?(IPCA|IGPM)\s*\+?/, '')) };
   if (/(CDI|DI|SELIC)\s*\+/.test(t)) return { basis: 'cdi_plus', rate: num(t.replace(/^.*?\+/, '')) };
   if (/%\s*(DO\s*)?(CDI|DI)\b/.test(t)) return { basis: 'cdi_pct', rate: n };
   return { basis: 'pre', rate: n };

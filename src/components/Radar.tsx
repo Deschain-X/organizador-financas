@@ -67,13 +67,13 @@ export function Radar() {
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return rows.filter(({ item, m }) =>
+    return rows.filter(({ item, m, owned }) =>
       (group === 'todos' || item.group === group) &&
       (kind === 'todos' || item.kind === kind) &&
       (basis === 'todos' || basisOf(item) === basis) &&
       (term === 'todos' || m.term === term) &&
       (!taxFree || item.taxFree) &&
-      (!hideRisky || !m.highSpread) &&
+      (!hideRisky || !m.highSpread || owned) &&
       (!needle || `${item.name} ${item.issuer} ${item.code ?? ''}`.toLowerCase().includes(needle)));
   }, [rows, group, kind, basis, term, taxFree, hideRisky, q]);
 

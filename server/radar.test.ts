@@ -65,6 +65,7 @@ describe('radar: leitura das fontes', () => {
     expect(parseRateText('CDI + 1,2%')).toEqual({ basis: 'cdi_plus', rate: 1.2 });
     expect(parseRateText('IPCA+ 7,400%')).toEqual({ basis: 'ipca', rate: 7.4 });
     expect(parseRateText('14,350% a.a.')).toEqual({ basis: 'pre', rate: 14.35 });
+    expect(parseRateText('IPC-A + 7,400%')).toEqual({ basis: 'ipca', rate: 7.4 });
   });
 });
 
