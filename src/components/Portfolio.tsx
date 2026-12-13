@@ -11,7 +11,6 @@ import { Briefcase, Building2, ChartPie, ChevronDown, FileText, Sparkles, Target
 import { Ic } from './Ic';
 import { AssetReport } from './AssetReport';
 import { otherModeTotal } from '../../shared/model';
-import { INDEXER_ORDER, SUBCLASS_ORDER } from '../../shared/subclass';
 import { GlobalValuationToggle } from './Valuation';
 
 const pctSigned = (v: number) => `${v > 0 ? '+' : ''}${pct(v)}`;
@@ -159,13 +158,14 @@ export function Portfolio({ data }: { data: Dashboard }) {
                       );
 };
                       // Grupos dentro da classe, lidos da base única (tipo ou indexador de cada aplicação).
-                      const byIndexer = groupMode === 'indexador' || r.assetClass === 'Tesouro Direto';
+                      const byIndexer = r.assetClass === 'Tesouro Direto' || (r.assetClass === 'Renda fixa' && groupMode === 'indexador');
                       const keyOf = (i: (typeof assets)[number]) => (byIndexer ? pos(i)?.indexer : pos(i)?.subclass) ?? null;
                       const keys = [...new Set(assets.map(keyOf))];
                       const canIndex = r.assetClass === 'Renda fixa';
                       if (keys.length <= 1 && !canIndex) return assets.map(renderAsset);
-                      const order = byIndexer ? INDEXER_ORDER : SUBCLASS_ORDER;
-                      keys.sort((x, y) => (order.indexOf(x ?? '') + 1 || 99) - (order.indexOf(y ?? '') + 1 || 99));
+                      // Maiores grupos primeiro.
+                      const total = (k: string | null) => assets.filter((i) => keyOf(i) === k).reduce((t, i) => t + i.balance, 0);
+                      keys.sort((x, y) => total(y) - total(x));
                       return (
                         <>
                           {canIndex && (

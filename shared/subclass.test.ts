@@ -37,3 +37,15 @@ describe('tipo e indexador de cada aplicação', () => {
     expect(indexerOf(inv({ name: 'Fundo', assetClass: 'Fundos' }))).toBeNull();
   });
 });
+
+import { sacSchedule } from './loans';
+describe('projeção do financiamento (SAC)', () => {
+  it('amortização fixa, parcela caindo e saldo zerando no fim', () => {
+    const rows = sacSchedule({ id: 'x', source: 'manual', institution: 'Caixa', name: 'F', outstanding: 236587.48, installment: 2496.03, remainingInstallments: 314, annualRate: null }, '2026-12')!;
+    expect(rows).toHaveLength(314);
+    expect(rows[0].payment).toBeCloseTo(2496.03, 2);
+    expect(rows[11].payment).toBeCloseTo(2434.98, 1);
+    expect(rows[313].balanceAfter).toBeCloseTo(0, 6);
+    expect(rows[313].month).toBe('2053-01');
+  });
+});
