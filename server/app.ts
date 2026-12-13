@@ -43,7 +43,11 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
   const month = today.slice(0, 7);
   const accounts = db.accounts();
   const costs = db.getSetting<Record<string, { date?: string; amount?: number; multi?: boolean }>>('investmentPurchases3', {});
+  // Data e valor de compra informados à mão (exterior, Inco...): completam o que o banco não manda e sobrevivem à sincronização.
+  const manualBuys = db.getSetting<Record<string, { date: string; amount: number }>>('purchaseOverrides', {});
   const investments = db.investments().map((i) => {
+    const m = manualBuys[i.id];
+    if (m && (!i.amountOriginal || !i.purchaseDate)) i = { ...i, amountOriginal: i.amountOriginal || m.amount, purchaseDate: i.purchaseDate ?? m.date };
     const c = costs[i.id];
     return c?.multi && !i.amountOriginal ? { ...i, costBasis: c.amount ?? null, costDate: c.date ?? null } : i;
   });
@@ -386,6 +390,19 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
     db.upsertInvestment(i);
     recordSnapshot(db);
     res.json(i);
+  });
+  // Data e valor de compra (em R$) de uma aplicação que o banco não informa. Em dólar: usd × câmbio do dia da compra.
+  api.post('/investments/:id/purchase', (req, res) => {
+    const b = req.body ?? {};
+    const id = String(req.params.id);
+    if (!db.investments().some((i) => i.id === id)) return void res.status(404).json({ error: 'Aplicação não encontrada.' });
+    const date = typeof b.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : null;
+    const amount = num(b.amount) ?? (num(b.usd) && num(b.fx) ? num(b.usd)! * num(b.fx)! : null);
+    if (!date || !amount || !(amount > 0)) return void res.status(400).json({ error: 'Informe a data (AAAA-MM-DD) e o valor aplicado em reais (ou usd e fx).' });
+    const all = db.getSetting<Record<string, { date: string; amount: number }>>('purchaseOverrides', {});
+    all[id] = { date, amount };
+    db.setSetting('purchaseOverrides', all);
+    res.json({ id, date, amount });
   });
   api.delete('/investments/:id', (req, res) => {
     db.remove('investments', req.params.id);

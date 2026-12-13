@@ -20,6 +20,8 @@ export interface ReceivedSummary {
   since: string | null;
   /** O extrato cobre todo o tempo desde a compra. */
   complete: boolean;
+  /** Quanto saiu da conta na compra (débito "COMPRA <código>"), com ágio e juros comprados: o custo de verdade. */
+  paid: number | null;
 }
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -58,10 +60,19 @@ export function receivedByInvestment(investments: Investment[], transactions: Tr
   const active = investments.filter((i) => i.status !== 'withdrawn');
   const since = transactions.reduce<string | null>((m, t) => (!m || t.date < m ? t.date : m), null);
   for (const i of active) {
-    out.set(i.id, { interest: 0, amortization: 0, payments: [], since, complete: !!since && !!(i.purchaseDate ?? i.costDate) && (i.purchaseDate ?? i.costDate)! >= since });
+    out.set(i.id, { interest: 0, amortization: 0, payments: [], since, complete: !!since && !!(i.purchaseDate ?? i.costDate) && (i.purchaseDate ?? i.costDate)! >= since, paid: null });
   }
   for (const t of transactions) {
-    if (t.amount <= 0) continue;
+    if (t.amount < 0) {
+      // Compra do título pelo código: só quando o código é de uma posição só (lotes iguais não dá para separar).
+      if (!/\b(compra|aplicacao)\b/.test(norm(t.description))) continue;
+      const byRef = active.filter((i) => i.ref && i.ref.length >= 5 && norm(t.description).includes(norm(i.ref)));
+      if (byRef.length !== 1) continue;
+      const r = out.get(byRef[0].id)!;
+      r.paid = (r.paid ?? 0) - t.amount;
+      continue;
+    }
+    if (t.amount === 0) continue;
     const d = norm(t.description);
     if (SKIP.test(d)) continue;
     const kind: PaymentKind | null = AMORT.test(d) ? 'amortizacao' : INCOME.test(d) ? 'juros' : null;

@@ -85,3 +85,21 @@ describe('base única: trocar o modo troca tudo junto', () => {
     expect(a.expectedRate!).toBeGreaterThan(b.expectedRate!);
   });
 });
+
+describe('custo pago e curva depois dos cupons', () => {
+  it('usa o débito da compra como custo e recomeça a curva no último pagamento', () => {
+    const lar = inv({ name: 'CRA LAR MAR/2031', ref: 'CRA026001JL', rateType: 'CDI', rate: 106.5, balance: 18421.45, gross: 18421.45, amountOriginal: 19139.97, purchaseDate: '2026-05-27', dueDate: '2031-03-17' });
+    const txs = [
+      tx('2025-12-05', 'x', -1),
+      tx('2026-05-27', 'COMPRA CRA026001JL CRA LAR', -19226.88),
+      tx('2026-10-15', 'Pgto Juros CRA026001JL CRA LAR', 217.7),
+      tx('2026-11-16', 'Pgto Juros CRA026001JL CRA LAR', 216.98),
+    ];
+    const m = buildModel({ investments: [lar], recentTransactions: txs, rates: { cdi: 14, ipca: 4.5 } }, 'curva', '2026-12-13');
+    const p = m.byId.get(lar.id)!;
+    expect(p.cost).toBeCloseTo(19226.88);
+    const rate = ((1 + ((1.14 ** (1 / 252) - 1) * 106.5) / 100) ** 252 - 1) * 100;
+    expect(p.curve).toBeCloseTo(19139.97 * (1 + rate / 100) ** (27 / 365), 1);
+    expect(p.gain).toBeCloseTo(p.curve + 434.68 - 19226.88, 1);
+  });
+});

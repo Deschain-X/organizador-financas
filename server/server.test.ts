@@ -479,3 +479,17 @@ describe('compra do fundo pelas movimentações', () => {
     expect(purchaseFrom([{ type: 'BUY', date: new Date('2026-01-01'), amount: 10 }, { type: 'SELL', date: new Date('2026-02-01'), amount: 5 }] as never, 3)).toBeNull();
   });
 });
+
+describe('compra informada à mão', () => {
+  it('completa data e valor de compra e sobrevive à sincronização', async () => {
+    const { app } = setup();
+    const created = (await request(app).post('/api/investments').send({ name: 'Inco Ideale', institution: 'Inco', assetClass: 'Renda fixa', balance: 4413 })).body;
+    await request(app).post(`/api/investments/${encodeURIComponent(created.id)}/purchase`).send({ date: '2025-03-10' }).expect(400);
+    await request(app).post('/api/investments/nao-existe/purchase').send({ date: '2025-03-10', amount: 4000 }).expect(404);
+    await request(app).post(`/api/investments/${encodeURIComponent(created.id)}/purchase`).send({ date: '2025-03-10', usd: 700, fx: 5.8 }).expect(200);
+    const dash = (await request(app).get('/api/dashboard')).body;
+    const i = dash.investments.find((x: { id: string }) => x.id === created.id);
+    expect(i.purchaseDate).toBe('2025-03-10');
+    expect(i.amountOriginal).toBeCloseTo(4060);
+  });
+});

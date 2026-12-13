@@ -72,6 +72,25 @@ export interface Model {
   statementSince: string | null;
 }
 
+/**
+ * Curva de papel que paga juros, com o último pagamento visto no extrato: os juros recomeçam do zero a cada pagamento.
+ * IPCA+: o principal segue corrigido pelo IPCA desde a compra; a parte fixa recomeça. CDI/pré: tudo recomeça.
+ * Sem pagamento no extrato, fica a estimativa geral (curveValue).
+ */
+function curveAfterCoupons(i: Investment, rec: ReceivedSummary, today: string, r: Dashboard['rates']): number | null {
+  if (!isFixedIncome(i) || i.source === 'manual' || !i.amountOriginal || !i.purchaseDate) return null;
+  if (i.gross && i.gross - i.balance > 1) return null;
+  const last = rec.payments.find((p) => p.kind === 'juros' && p.date >= i.purchaseDate!)?.date;
+  if (!last || rec.amortization > 0) return null;
+  const contracted = projectedAnnualRate(i, r);
+  if (contracted === null) return null;
+  const yrs = (a: string) => days(a, today) / 365;
+  const type = i.rateType?.toUpperCase() ?? '';
+  if (type && type !== 'CDI' && type !== 'SELIC' && i.fixedRate != null)
+    return i.amountOriginal * (1 + r.ipca / 100) ** yrs(i.purchaseDate) * (1 + i.fixedRate / 100) ** yrs(last);
+  return i.amountOriginal * (1 + contracted / 100) ** yrs(last);
+}
+
 const shiftYear = (d: string, n: number) => `${Number(d.slice(0, 4)) + n}${d.slice(4)}`;
 
 const isFixedIncome = (i: Investment) => i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto';
@@ -89,15 +108,18 @@ export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransact
   const received = receivedByInvestment(active, data.recentTransactions);
   const statementSince = data.recentTransactions.reduce<string | null>((m, t) => (!m || t.date < m ? t.date : m), null);
   const positions = active.map((i): Position => {
+    const rec = received.get(i.id) ?? { interest: 0, amortization: 0, payments: [], since: statementSince, complete: false, paid: null };
     const market = i.balance;
     const gross = Math.max(i.gross ?? market, market);
-    const curve = curveValue(i, today, data.rates);
+    const curve = curveAfterCoupons(i, rec, today, data.rates) ?? curveValue(i, today, data.rates);
     const value = mode === 'curva' ? curve : market;
     const grossValue = mode === 'curva' ? curve : gross;
-    const cost = i.amountOriginal && i.amountOriginal > 0 ? i.amountOriginal : i.costBasis && i.costBasis > 0 ? i.costBasis : null;
+    const listed = i.amountOriginal && i.amountOriginal > 0 ? i.amountOriginal : i.costBasis && i.costBasis > 0 ? i.costBasis : null;
+    // O que saiu da conta na compra (com ágio e juros comprados) vale mais que o aplicado "limpo" da corretora,
+    // desde que bata com ele (senão houve outra compra fora do extrato ou venda parcial).
+    const cost = listed && rec.paid && rec.paid >= listed * 0.9 && rec.paid <= listed * 1.2 ? rec.paid : listed;
     const boughtOn = i.purchaseDate ?? i.costDate ?? null;
     const heldDays = boughtOn ? days(boughtOn, today) : null;
-    const rec = received.get(i.id) ?? { interest: 0, amortization: 0, payments: [], since: statementSince, complete: false };
     const end = grossValue + rec.interest;
     const gain = cost ? end - cost : null;
     const gainPct = cost ? (end / cost - 1) * 100 : null;
