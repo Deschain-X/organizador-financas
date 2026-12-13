@@ -246,17 +246,16 @@ export function Portfolio({ data }: { data: Dashboard }) {
           ))}
         </div>
         <div style={{ overflowX: 'auto' }}>
-          <table>
+          <table className="apps-table">
             <thead>
               <tr>
                 <th>Ativo</th>
                 <th>Taxa</th>
                 <th className="hide-sm">Compra · vencimento</th>
                 <th className="num">Aplicado</th>
-                <th className="num">Hoje (mercado)</th>
+                <th className="num">Hoje ({curveMode ? 'na curva' : 'mercado'})</th>
                 <th className="num">Ganho</th>
                 <th className="num">No vencimento</th>
-                <th className="num hide-sm">% carteira</th>
               </tr>
             </thead>
             <tbody>
@@ -285,7 +284,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
                       {i.dueDate && <div className="muted">vence {dateBr(i.dueDate)}</div>}
                     </td>
                     <td className="num">{i.amountOriginal ? brl(i.amountOriginal) : '—'}</td>
-                    <td className="num">{brl(i.balance)}</td>
+                    <td className="num">{brl(i.balance)}{total > 0 && <div className="muted">{pct((i.balance / total) * 100)} da carteira</div>}</td>
                     <td className={`num ${g ? (g.gain < 0 ? 'neg' : 'pos') : fg?.usdPct != null ? (fg.usdPct < 0 ? 'neg' : 'pos') : ''}`}>
                       {fg && (fg.usdPct !== null || fg.fxPct !== null) ? (
                         <>
@@ -318,7 +317,6 @@ export function Portfolio({ data }: { data: Dashboard }) {
                         '—'
                       )}
                     </td>
-                    <td className="num hide-sm">{total > 0 ? pct((i.balance / total) * 100) : '—'}</td>
                   </tr>
                 );
               })}
@@ -330,7 +328,6 @@ export function Portfolio({ data }: { data: Dashboard }) {
                 <th className="num">{brl(total)}</th>
                 <th className={`num ${balWithOrig - origSum < 0 ? 'neg' : 'pos'}`}>{origSum > 0 ? pctSigned((balWithOrig / origSum - 1) * 100) : '—'}<div className="muted">{brl(balWithOrig - origSum)}</div></th>
                 <th className="num">{projected.length > 0 ? brl(fiNet) : '—'}</th>
-                <th className="hide-sm" />
               </tr>
             </tfoot>
           </table>

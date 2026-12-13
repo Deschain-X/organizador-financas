@@ -1096,3 +1096,7 @@ input[type='range']::-webkit-slider-thumb { border-color: var(--orange-500); }
   .sheet-grid button[aria-current='page'] { border-color: var(--orange-500); background: var(--orange-100); }
 }
 @media (max-width: 960px) and (prefers-color-scheme: dark) { .bottom-nav { background: rgb(20 19 46 / 0.92); } .bottom-nav button[aria-current='page'] { color: #fff; } .bottom-nav button[aria-current='page'] svg { color: var(--pink-300); } }
+
+/* Tabela de aplicações: os detalhes quebram linha em vez de alargar a tabela além do cartão. */
+.apps-table td .muted { white-space: normal; max-width: 210px; margin-left: auto; line-height: 1.35; }
+.apps-table td:first-child { min-width: 160px; }
