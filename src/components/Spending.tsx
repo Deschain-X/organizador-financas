@@ -1,6 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { BriefcaseBusiness, CarFront, Shapes, ShieldCheck, Sparkles, ArrowDownRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CreditCard, Landmark, Layers, PenLine, Plus, Search, X } from 'lucide-react';
+import { BriefcaseBusiness, CarFront, Shapes, ShieldCheck, Sparkles, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CreditCard, Landmark, Layers, PenLine, Plus, Search, X } from 'lucide-react';
 import { CATEGORIES, NON_SPENDING, type Category, type Dashboard } from '../../shared/types';
 import { isSpending, monthOf } from '../../shared/analysis';
 import { api, brl, dateBr, monthLabel, pct } from '../api';
@@ -46,6 +46,10 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
   const [account, setAccount] = useState<string>('');
   const [cat, setCat] = useState<Category | ''>('');
   const [q, setQ] = useState('');
+  const [who, setWho] = useState('');
+  const panelRef = useRef<HTMLElement>(null);
+  const leftRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const [limit, setLimit] = useState(80);
   const accounts = data.accounts.filter((a) => a.kind !== 'bem' && all.some((t) => t.accountId === a.id));
   const budgets = new Map(data.spending.byCategory.map((c) => [c.category, c.budget]));
@@ -57,9 +61,8 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
     return out;
   };
   const cur = sumBy(period);
-  const prev = sumBy(prevPeriod);
+  const prevTotal = [...sumBy(prevPeriod).values()].reduce((a, b) => a + b, 0);
   const total = [...cur.values()].reduce((a, b) => a + b, 0);
-  const prevTotal = [...prev.values()].reduce((a, b) => a + b, 0);
   const cats = [...cur.entries()].sort((a, b) => b[1] - a[1]);
   const [grp, setGrp] = useState('');
   const groupTotals = [...CATEGORY_GROUPS.map((g) => g.label), 'Outros']
@@ -72,10 +75,6 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
   const today = new Date().toISOString().slice(0, 10);
   const isCurrent = yearly ? year === data.month.slice(0, 4) : month === data.month;
   const daysSoFar = month === data.month ? Number(today.slice(8, 10)) : daysIn(month);
-  // No período em andamento, compara com o anterior até o mesmo dia (comparação justa).
-  const prevSameDay = scoped
-    .filter((t) => inP(t.date, prevPeriod) && isSpending(t) && (yearly ? t.date.slice(5) <= today.slice(5) : Number(t.date.slice(8, 10)) <= daysSoFar))
-    .reduce((s, t) => s - t.amount, 0);
   // No ano: média por mês com gasto (o primeiro ano pode começar no meio).
   const monthsWithData = new Set(scoped.filter((t) => inP(t.date, year) && isSpending(t)).map((t) => monthOf(t.date))).size;
   const sameDayLabel = yearly ? `${today.slice(8, 10)}/${today.slice(5, 7)}/${prevPeriod}` : `dia ${daysSoFar} de ${monthLabel(prevPeriod)}`;
@@ -83,20 +82,18 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
   // Ano: gasto de cada mês, este ano contra o anterior.
   const byMonth = useMemo(() => MONTHS_SHORT.map((label, i) => {
     const mm = String(i + 1).padStart(2, '0');
-    const sum = (y: string) => scoped.filter((t) => monthOf(t.date) === `${y}-${mm}` && isSpending(t) && (!cat || t.category === cat)).reduce((s, t) => s - t.amount, 0);
+    const sum = (y: string) => scoped.filter((t) => monthOf(t.date) === `${y}-${mm}` && isSpending(t) && (cat ? t.category === cat : !grp || groupOf(t.category) === grp)).reduce((s, t) => s - t.amount, 0);
     const future = `${year}-${mm}` > data.month;
     return { label, month: `${year}-${mm}`, now: future ? null : Math.round(sum(year)), before: Math.round(sum(String(Number(year) - 1))) };
-  }), [scoped, year, cat, data.month]);
+  }), [scoped, year, cat, grp, data.month]);
 
-  const base = isCurrent ? prevSameDay : prevTotal;
   const hasPrev = prevTotal > 0;
-  const change = base > 0 ? ((total - base) / base) * 100 : null;
 
   // Gasto acumulado dia a dia: este mês contra o anterior (no mesmo filtro de conta e categoria).
   const pace = useMemo(() => {
     const daily = (m: string) => {
       const arr = new Array(32).fill(0);
-      for (const t of scoped) if (monthOf(t.date) === m && isSpending(t) && (!cat || t.category === cat)) arr[Number(t.date.slice(8, 10))] += -t.amount;
+      for (const t of scoped) if (monthOf(t.date) === m && isSpending(t) && (cat ? t.category === cat : !grp || groupOf(t.category) === grp)) arr[Number(t.date.slice(8, 10))] += -t.amount;
       return arr;
     };
     const a = daily(month);
@@ -110,11 +107,14 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
       rows.push({ day: d, now: d <= daysSoFar && d <= daysIn(month) ? Math.round(ca) : null, before: d <= daysIn(prevMonth(month)) ? Math.round(cb) : null });
     }
     return rows;
-  }, [scoped, month, cat, daysSoFar]);
+  }, [scoped, month, cat, grp, daysSoFar]);
 
   const txs = scoped
-    .filter((t) => inP(t.date, period) && (!cat || t.category === cat) && (cat || !grp || groupOf(t.category) === grp) && (!q || t.description.toLowerCase().includes(q.toLowerCase())))
+    .filter((t) => inP(t.date, period) && (!cat || t.category === cat) && (cat || !grp || groupOf(t.category) === grp) && (!who || displayName(t.description) === who) && (!q || t.description.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => (a.date < b.date ? 1 : -1));
+  const shortDate = (d: string) => dateBr(d).slice(0, yearly ? 10 : 5);
+  const txFrom = shortDate(txs[txs.length - 1]?.date ?? `${month}-01`);
+  const txTo = shortDate(txs[0]?.date ?? `${month}-01`);
   const groups: [string, typeof txs][] = [];
   for (const t of txs.slice(0, limit)) {
     const g = groups[groups.length - 1];
@@ -143,7 +143,40 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
   const canPrev = yearly ? yi > 0 : mi > 0;
   const canNext = yearly ? yi < years.length - 1 : mi < months.length - 1;
   const switchMode = (m: PeriodMode) => { setMode(m); if (m === 'ano') setYear(month.slice(0, 4)); else if (!month.startsWith(year)) setMonth(months.filter((x) => x.startsWith(year)).pop() ?? month); };
-  const catTotal = cat ? cur.get(cat) ?? 0 : total;
+
+  // Seleção atual (tudo, um grupo ou uma categoria): é o que o painel da direita resume e lista.
+  const sel = cat || grp;
+  const inSel = (c: Category) => (cat ? c === cat : grp ? groupOf(c) === grp : true);
+  const selSpend = scoped.filter((t) => inP(t.date, period) && isSpending(t) && inSel(t.category));
+  const selTotal = selSpend.reduce((s, t) => s - t.amount, 0);
+  const selBase = scoped
+    .filter((t) => inP(t.date, prevPeriod) && isSpending(t) && inSel(t.category) && (!isCurrent || (yearly ? t.date.slice(5) <= today.slice(5) : Number(t.date.slice(8, 10)) <= daysSoFar)))
+    .reduce((s, t) => s - t.amount, 0);
+  const selChange = selBase > 0 ? ((selTotal - selBase) / selBase) * 100 : null;
+  const selCats = cats.filter(([c]) => inSel(c));
+  const selBudget = cat && !yearly ? budgets.get(cat) ?? null : null;
+  const biggest = selSpend.reduce<(typeof selSpend)[number] | null>((m, t) => (!m || t.amount < m.amount ? t : m), null);
+  const byWho = new Map<string, { name: string; sum: number; n: number; sample: string; category: Category }>();
+  for (const t of selSpend) {
+    const name = displayName(t.description);
+    const m = byWho.get(name) ?? { name, sum: 0, n: 0, sample: t.description, category: t.category };
+    m.sum -= t.amount;
+    m.n += 1;
+    byWho.set(name, m);
+  }
+  const merchants = [...byWho.values()].sort((x, y) => y.sum - x.sum);
+  const selFace = cat ? undefined : grp ? GROUP_FACE[grp] ?? GROUP_FACE.Outros : 'var(--brand)';
+  const SelIcon = grp ? GROUP_ICON[grp] ?? Shapes : Layers;
+  const narrow = () => window.matchMedia('(max-width: 1180px)').matches;
+  /** Escolhe um grupo ou uma categoria; em tela estreita, leva até o painel das movimentações. */
+  const pick = (c: Category | '', g: string) => {
+    setCat(c);
+    setGrp(g);
+    setWho('');
+    setLimit(80);
+    if (listRef.current) listRef.current.scrollTop = 0;
+    if ((c || g) && narrow()) requestAnimationFrame(() => panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
 
   return (
     <div className="stack">
@@ -165,111 +198,176 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
         </div>
       </div>
 
-      <div className="kpis">
-        <div className="card tile hero">
-          <div className="label">{cat ? <CatIcon category={cat} size={32} /> : <Ic icon={Layers} />}{cat || `Gasto no ${unit}`}</div>
-          <div className="value"><Money value={catTotal} /></div>
-          <div className="sub">
-            {cat
-              ? `${pct(total > 0 ? (catTotal / total) * 100 : 0)} dos gastos do ${unit}${yearly ? ` · ${brl(catTotal / Math.max(1, monthsWithData))} por mês` : ''}`
-              : yearly ? `${cats.length} categorias · média de ${brl(total / Math.max(1, monthsWithData))} por mês` : `${cats.length} categorias · ${brl(total / Math.max(1, daysSoFar))} por dia`}
+      <div className="spend-cols">
+        <section className="card spend-left" ref={leftRef} aria-label="Para onde foi o dinheiro">
+          <div className="sl-head">
+            <h2><Ic icon={Layers} size="sm" />Para onde foi</h2>
+            <b><Money value={total} /></b>
           </div>
-        </div>
-        <div className="card tile">
-          <div className="label"><Ic icon={change !== null && change > 0 ? ArrowUpRight : ArrowDownRight} tone="gold" />Contra o {unit} anterior</div>
-          <div className={`value ${change !== null && change > 0 ? 'neg' : 'pos'}`}>{change === null ? '—' : `${change > 0 ? '+' : ''}${pct(change)}`}</div>
-          <div className="sub">{!hasPrev ? `Sem dados de ${yearly ? prevPeriod : monthLabel(prevPeriod)} para comparar` : isCurrent ? `${brl(base)} até ${yearly ? '' : 'o '}${sameDayLabel}` : `${yearly ? prevPeriod : monthLabel(prevPeriod)}: ${brl(prevTotal)}`}</div>
-        </div>
-        <div className="card tile">
-          <div className="label">{cats[0] ? <CatIcon category={cats[0][0]} /> : <Ic icon={Layers} />}Onde mais foi</div>
-          <div className="value" style={{ fontSize: 22 }}>{cats[0]?.[0] ?? '—'}</div>
-          <div className="sub">{cats[0] ? `${brl(cats[0][1])} · ${pct((cats[0][1] / Math.max(1, total)) * 100)} do ${unit}` : 'Sem gastos'}</div>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-head">
-          <h2><Ic icon={Layers} size="sm" />Para onde foi o dinheiro</h2>
-          <span className="muted">Toque numa categoria para ver as compras dela</span>
-        </div>
-        {cats.length === 0 ? (
-          <p className="muted">Sem gastos neste {unit}{account ? ' nesta conta' : ''}.</p>
-        ) : (
-          <>
-            <div className={`comp ${cat || grp ? 'filtered' : ''}`} role="list">
-              {cats.map(([c, v]) => {
-                const share = (v / Math.max(1, total)) * 100;
-                const I = CATEGORY_META[c]?.icon;
-                return (
-                  <button key={c} role="listitem" title={`${c}: ${brl(v)} (${pct(share)})`}
+          {cats.length === 0 ? (
+            <p className="muted">Sem gastos neste {unit}{account ? ' nesta conta' : ''}.</p>
+          ) : (
+            <>
+              <div className={`comp mini ${cat || grp ? 'filtered' : ''}`} role="list">
+                {cats.map(([c, v]) => (
+                  <button key={c} role="listitem" title={`${c}: ${brl(v)} (${pct((v / Math.max(1, total)) * 100)})`}
                     className={cat === c || (!cat && grp === groupOf(c)) ? 'on' : ''}
                     style={{ '--c': CATEGORY_META[c]?.color, flexGrow: v } as React.CSSProperties}
-                    onClick={() => { setCat(cat === c ? '' : c); setGrp(''); }}>
-                    {share >= 5.5 && I && <I size={16} strokeWidth={2.2} aria-hidden />}
-                    {share >= 9 && <span>{pct(share)}</span>}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="groups-sum">
+                    onClick={() => pick(cat === c ? '' : c, '')} />
+                ))}
+              </div>
               {groupTotals.map((g) => {
                 const share = (g.total / Math.max(1, total)) * 100;
                 const G = GROUP_ICON[g.label] ?? Shapes;
+                const gOn = !cat && grp === g.label;
                 return (
-                  <button key={g.label} className="group-pill" aria-pressed={grp === g.label} style={{ '--face': GROUP_FACE[g.label] ?? GROUP_FACE.Outros } as React.CSSProperties}
-                    onClick={() => { setGrp(grp === g.label ? '' : g.label); setCat(''); }}>
-                    <span className="gp-top"><small>{g.label}</small><span className="gp-ic"><G size={15} strokeWidth={2.1} aria-hidden /></span></span>
-                    <b>{brl(g.total)}</b>
-                    <span className="gp-meter"><i style={{ width: `${share}%` }} /></span>
-                    <em>{pct(share)} do {unit} · {g.items.length} {g.items.length === 1 ? 'categoria' : 'categorias'}</em>
-                  </button>
+                  <div key={g.label} className={`sl-group ${grp && !gOn ? 'dim' : ''}`}>
+                    <button className="sl-gh" aria-pressed={gOn} style={{ '--face': GROUP_FACE[g.label] ?? GROUP_FACE.Outros } as React.CSSProperties}
+                      onClick={() => pick('', gOn ? '' : g.label)}>
+                      <span className="gp-ic"><G size={15} strokeWidth={2.1} aria-hidden /></span>
+                      <span className="nm">{g.label}</span>
+                      <b>{brl(g.total)}</b>
+                      <em>{pct(share)}</em>
+                    </button>
+                    {g.items.map(([c, v]) => {
+                      const budget = yearly ? null : budgets.get(c) ?? null;
+                      const over = budget !== null && v > budget;
+                      const max = cats[0][1];
+                      return (
+                        <button key={c} className={`cat-line sl-cat ${cat === c ? 'on' : ''}`} aria-pressed={cat === c} style={{ '--c': CATEGORY_META[c]?.color } as React.CSSProperties}
+                          title={over ? `${brl(v - budget)} acima do orçamento de ${brl(budget)}` : budget !== null ? `${brl(budget - v)} livre no orçamento de ${brl(budget)}` : undefined}
+                          onClick={() => pick(cat === c ? '' : c, '')}>
+                          <CatIcon category={c} size={28} />
+                          <span className="nm">{c}</span>
+                          <span className="amt">{brl(v)}</span>
+                          <span className="bar">
+                            <i style={{ width: `${(v / max) * 100}%` }} />
+                            {budget !== null && budget <= max && <em style={{ left: `${(budget / max) * 100}%` }} />}
+                          </span>
+                          <span className={`pc ${over ? 'warn' : ''}`}>{over ? 'acima' : pct((v / Math.max(1, total)) * 100)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 );
               })}
+            </>
+          )}
+        </section>
+
+        <section className="card spend-panel" ref={panelRef} aria-label="Movimentações">
+          <div className="sp-head" style={{ '--face': selFace, '--c': cat ? CATEGORY_META[cat]?.color : undefined } as React.CSSProperties}>
+            <div className="sp-title">
+              {cat ? <CatIcon category={cat} size={30} /> : <span className="gp-ic"><SelIcon size={16} strokeWidth={2.1} aria-hidden /></span>}
+              <span>{sel || `Gasto no ${unit}`}</span>
+              {sel && <button className="sp-clear" onClick={() => { pick('', ''); if (narrow()) leftRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Ver tudo<X size={13} /></button>}
             </div>
-            <div className="cat-list">
-              {groupTotals.filter((g) => !grp || g.label === grp).map((g) => (
-                <div key={g.label}>
-                  <div className="cat-group-h"><span>{g.label}</span><span>{brl(g.total)}</span></div>
-                  {g.items.map(([c, v]) => {
-                    const budget = yearly ? null : budgets.get(c) ?? null;
-                    const p = prev.get(c) ?? 0;
-                    const over = budget !== null && v > budget;
-                    const max = cats[0][1];
-                    const d = v - p;
-                    const delta = yearly && !hasPrev
-                      ? { cls: '', txt: `${brl(v / Math.max(1, monthsWithData))}/mês` }
-                      : budget !== null
-                        ? { cls: over ? 'warn' : '', txt: over ? `${brl(v - budget)} acima do orçamento` : `${brl(budget - v)} livre no orçamento` }
-                        : p > 0
-                          ? Math.abs(d) < 1 ? { cls: '', txt: `igual ao ${unit} anterior` } : { cls: d > 0 ? 'up' : 'down', txt: `${d > 0 ? '+' : '−'}${brl(Math.abs(d))} vs ${yearly ? prevPeriod : 'anterior'}` }
-                          : { cls: '', txt: `novo neste ${unit}` };
-                    return (
-                      <button key={c} className={`cat-line ${cat === c ? 'on' : ''}`} style={{ '--c': CATEGORY_META[c]?.color } as React.CSSProperties} onClick={() => setCat(cat === c ? '' : c)}>
-                        <CatIcon category={c} size={30} />
-                        <span className="nm">{c}</span>
-                        <span className="bar">
-                          <i style={{ width: `${(v / max) * 100}%` }} />
-                          {budget !== null && budget <= max && <em style={{ left: `${(budget / max) * 100}%` }} title={`Orçamento ${brl(budget)}`} />}
-                        </span>
-                        <span className="amt">{brl(v)}</span>
-                        <span className="pc">{pct((v / Math.max(1, total)) * 100)}</span>
-                        <span className={`delta ${delta.cls}`}>{delta.txt}</span>
-                      </button>
-                    );
-                  })}
+            <div className="sp-total"><Money value={selTotal} /></div>
+            <div className="sp-sub">
+              {sel ? `${pct(total > 0 ? (selTotal / total) * 100 : 0)} do ${unit}` : `${cats.length} ${cats.length === 1 ? 'categoria' : 'categorias'}`}
+              {` · ${selSpend.length} ${selSpend.length === 1 ? 'compra' : 'compras'} · `}
+              {yearly ? `${brl(selTotal / Math.max(1, monthsWithData))} por mês` : `${brl(selTotal / Math.max(1, daysSoFar))} por dia`}
+            </div>
+          </div>
+
+          <div className="sp-stats">
+            <div>
+              <small>Contra o {unit} anterior</small>
+              <b className={selChange === null || Math.abs(selChange) < 0.5 ? '' : selChange > 0 ? 'neg' : 'pos'}>{selChange === null ? (selTotal > 0 && hasPrev ? 'Novo' : '—') : Math.abs(selChange) < 0.5 ? 'Igual' : `${selChange > 0 ? '+' : ''}${pct(selChange)}`}</b>
+              <em>{!hasPrev ? `Sem dados de ${yearly ? prevPeriod : monthLabel(prevPeriod)}` : selBase <= 0 ? `Nada em ${yearly ? prevPeriod : monthLabel(prevPeriod)}` : isCurrent ? `${brl(selBase)} até ${yearly ? '' : 'o '}${sameDayLabel}` : `${yearly ? prevPeriod : monthLabel(prevPeriod)}: ${brl(selBase)}`}</em>
+            </div>
+            <div>
+              <small>Maior compra</small>
+              <b>{biggest ? brl(-biggest.amount) : '—'}</b>
+              <em title={biggest?.description}>{biggest ? `${displayName(biggest.description)} · ${dateBr(biggest.date).slice(0, 5)}` : 'Sem compras'}</em>
+            </div>
+            {selBudget !== null ? (
+              <div>
+                <small>Orçamento</small>
+                <b className={selTotal > selBudget ? 'warn' : ''}>{brl(Math.abs(selBudget - selTotal))}</b>
+                <em>{selTotal > selBudget ? 'acima' : 'livre'} de {brl(selBudget)}</em>
+              </div>
+            ) : cat ? (
+              <div>
+                <small>Média por compra</small>
+                <b>{brl(selTotal / Math.max(1, selSpend.length))}</b>
+                <em>{selSpend.length} {selSpend.length === 1 ? 'compra' : 'compras'} no {unit}</em>
+              </div>
+            ) : (
+              <div>
+                <small>Onde mais foi</small>
+                <b>{selCats[0]?.[0] ?? '—'}</b>
+                <em>{selCats[0] ? `${brl(selCats[0][1])} · ${pct((selCats[0][1] / Math.max(1, selTotal)) * 100)} ${sel ? 'do grupo' : `do ${unit}`}` : 'Sem gastos'}</em>
+              </div>
+            )}
+          </div>
+
+          {merchants.length > 1 && (
+            <div className="sp-who">
+              <small>Onde mais gastou</small>
+              <div className="sp-who-list">
+                {merchants.slice(0, 4).map((m) => (
+                  <button key={m.name} className="chip" aria-pressed={who === m.name} title={`${m.n} ${m.n === 1 ? 'compra' : 'compras'}`} onClick={() => { setWho(who === m.name ? '' : m.name); setLimit(80); }}>
+                    <BrandLogo text={m.sample} category={m.category} size={20} />
+                    <span className="nm">{m.name}</span>
+                    <b>{brl(m.sum)}</b>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="tx-head">
+            <h2 style={{ margin: 0 }}><Ic icon={CalendarDays} size="sm" />Movimentações <span className="tx-n">{txs.length}</span></h2>
+            {who && <button className="chip on-filter" onClick={() => setWho('')}>{who}<X size={13} /></button>}
+            <label className="search"><Search size={15} /><input placeholder="Buscar" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+          </div>
+          <div className="sp-list" ref={listRef}>
+          {groups.length === 0 && <p className="muted">Nenhuma movimentação com esses filtros.</p>}
+          {groups.map(([day, list]) => (
+            <div key={day} className="tx-day">
+              <div className="tx-date">
+                <span>{weekday(day)}</span>
+                <span>{brl(list.filter(isSpending).reduce((s, t) => s - t.amount, 0))}</span>
+              </div>
+              {list.map((t) => (
+                <div key={t.id} className={`tx ${NON_SPENDING.has(t.category) ? 'dim' : ''}`}>
+                  <BrandLogo text={t.description} category={t.category} size={38} />
+                  <div className="tx-main">
+                    <div className="tx-desc" title={t.description}>{displayName(t.description)}{displayName(t.description).toLowerCase() !== t.description.toLowerCase() && <small className="raw">{t.description}</small>}</div>
+                    <div className="tx-sub">
+                      <select
+                        value={t.category}
+                        aria-label="Categoria"
+                        onChange={async (e) => { await api.setCategory(t.id, e.target.value); await reload(); }}
+                      >
+                        {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                      </select>
+                      <span className="muted">·</span><AccountTag accounts={data.accounts} id={t.accountId} size={16} />
+                    </div>
+                  </div>
+                  <div className={`tx-amt ${t.amount > 0 ? 'pos' : ''}`}>{t.amount > 0 ? '+' : ''}{brl(t.amount, 2)}</div>
+                  {t.source !== 'pluggy' ? (
+                    <button className="icon-btn sm" aria-label="Excluir" onClick={async () => { await api.remove('transactions', t.id); await reload(); }}><X size={14} /></button>
+                  ) : <span style={{ width: 28 }} />}
                 </div>
               ))}
             </div>
-          </>
-        )}
+          ))}
+          {txs.length > limit && (
+            <button className="btn" onClick={() => setLimit(limit + 100)}>Mostrar mais ({txs.length - limit} restantes)</button>
+          )}
+          {txs.length > 0 && <p className="muted" style={{ marginBottom: 0 }}>{txFrom === txTo ? txTo : `${txFrom} a ${txTo}`} · {txs.length} {txs.length === 1 ? 'movimentação' : 'movimentações'}</p>}
+          </div>
+        </section>
       </div>
 
       {yearly ? (
       <div className="card">
-        <h2><Ic icon={ArrowUpRight} tone="gold" size="sm" />Mês a mês em {year}{cat && ` · ${cat}`} <span className="muted" style={{ fontWeight: 500 }}>· toque num mês para abrir</span></h2>
+        <h2><Ic icon={ArrowUpRight} tone="gold" size="sm" />Mês a mês em {year}{sel && ` · ${sel}`} <span className="muted" style={{ fontWeight: 500 }}>· toque num mês para abrir</span></h2>
         <div className="chart-head">
           <span className="big">{brl(byMonth.reduce((s, r) => s + (r.now ?? 0), 0))}</span>
-          <span className="muted">no ano{cat ? ` em ${cat}` : ''}{hasPrev ? `, contra ${brl(byMonth.reduce((s, r) => s + r.before, 0))} em ${prevPeriod} inteiro` : ` · média de ${brl(byMonth.reduce((s, r) => s + (r.now ?? 0), 0) / Math.max(1, monthsWithData))} por mês`}</span>
+          <span className="muted">no ano{sel ? ` em ${sel}` : ''}{hasPrev ? `, contra ${brl(byMonth.reduce((s, r) => s + r.before, 0))} em ${prevPeriod} inteiro` : ` · média de ${brl(byMonth.reduce((s, r) => s + (r.now ?? 0), 0) / Math.max(1, monthsWithData))} por mês`}</span>
         </div>
         <div style={{ height: 220 }}>
           <ResponsiveContainer>
@@ -304,7 +402,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
       ) : (
       <div className="card">
-        <h2><Ic icon={ArrowUpRight} tone="gold" size="sm" />Ritmo do mês{cat && ` · ${cat}`}</h2>
+        <h2><Ic icon={ArrowUpRight} tone="gold" size="sm" />Ritmo do mês{sel && ` · ${sel}`}</h2>
         <div className="chart-head">
           <span className="big">{brl(pace[Math.min(daysSoFar, pace.length) - 1]?.now ?? 0)}</span>
           <span className="muted">até o dia {daysSoFar}, contra {brl(pace[Math.min(daysSoFar, pace.length) - 1]?.before ?? 0)} no mesmo dia do mês anterior</span>
@@ -346,53 +444,6 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
         </div>
       </div>
       )}
-
-      <div className="card">
-        <div className="tx-head">
-          <h2 style={{ margin: 0 }}><Ic icon={CalendarDays} size="sm" />Movimentações</h2>
-          {cat && (
-            <button className="chip on-filter" onClick={() => setCat('')}>
-              <CatIcon category={cat} size={18} />{cat}<X size={13} />
-            </button>
-          )}
-          <label className="search"><Search size={15} /><input placeholder="Buscar" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-        </div>
-        {groups.length === 0 && <p className="muted">Nenhuma movimentação com esses filtros.</p>}
-        {groups.map(([day, list]) => (
-          <div key={day} className="tx-day">
-            <div className="tx-date">
-              <span>{weekday(day)}</span>
-              <span>{brl(list.filter(isSpending).reduce((s, t) => s - t.amount, 0))}</span>
-            </div>
-            {list.map((t) => (
-              <div key={t.id} className={`tx ${NON_SPENDING.has(t.category) ? 'dim' : ''}`}>
-                <BrandLogo text={t.description} category={t.category} size={38} />
-                <div className="tx-main">
-                  <div className="tx-desc" title={t.description}>{displayName(t.description)}{displayName(t.description).toLowerCase() !== t.description.toLowerCase() && <small className="raw">{t.description}</small>}</div>
-                  <div className="tx-sub">
-                    <select
-                      value={t.category}
-                      aria-label="Categoria"
-                      onChange={async (e) => { await api.setCategory(t.id, e.target.value); await reload(); }}
-                    >
-                      {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-                    </select>
-                    <span className="muted">·</span><AccountTag accounts={data.accounts} id={t.accountId} size={16} />
-                  </div>
-                </div>
-                <div className={`tx-amt ${t.amount > 0 ? 'pos' : ''}`}>{t.amount > 0 ? '+' : ''}{brl(t.amount, 2)}</div>
-                {t.source !== 'pluggy' ? (
-                  <button className="icon-btn sm" aria-label="Excluir" onClick={async () => { await api.remove('transactions', t.id); await reload(); }}><X size={14} /></button>
-                ) : <span style={{ width: 28 }} />}
-              </div>
-            ))}
-          </div>
-        ))}
-        {txs.length > limit && (
-          <button className="btn" onClick={() => setLimit(limit + 100)}>Mostrar mais ({txs.length - limit} restantes)</button>
-        )}
-        <p className="muted" style={{ marginBottom: 0 }}>{dateBr(txs[txs.length - 1]?.date ?? `${month}-01`).slice(0, yearly ? 10 : 5)} a {dateBr(txs[0]?.date ?? `${month}-01`).slice(0, yearly ? 10 : 5)} · {txs.length} movimentações</p>
-      </div>
 
       <details className="card add-tx">
         <summary><Ic icon={Plus} tone="gold" size="sm" />Lançar gasto ou entrada à mão</summary>
