@@ -208,14 +208,6 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
             <p className="muted">Sem gastos neste {unit}{account ? ' nesta conta' : ''}.</p>
           ) : (
             <>
-              <div className={`comp mini ${cat || grp ? 'filtered' : ''}`} role="list">
-                {cats.map(([c, v]) => (
-                  <button key={c} role="listitem" title={`${c}: ${brl(v)} (${pct((v / Math.max(1, total)) * 100)})`}
-                    className={cat === c || (!cat && grp === groupOf(c)) ? 'on' : ''}
-                    style={{ '--c': CATEGORY_META[c]?.color, flexGrow: v } as React.CSSProperties}
-                    onClick={() => pick(cat === c ? '' : c, '')} />
-                ))}
-              </div>
               {groupTotals.map((g) => {
                 const share = (g.total / Math.max(1, total)) * 100;
                 const G = GROUP_ICON[g.label] ?? Shapes;
@@ -258,7 +250,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
         <section className="card spend-panel" ref={panelRef} aria-label="Movimentações">
           <div className="sp-head" style={{ '--face': selFace, '--c': cat ? CATEGORY_META[cat]?.color : undefined } as React.CSSProperties}>
             <div className="sp-title">
-              {cat ? <CatIcon category={cat} size={30} /> : <span className="gp-ic"><SelIcon size={16} strokeWidth={2.1} aria-hidden /></span>}
+              {cat ? <CatIcon category={cat} size={34} /> : <span className="gp-ic"><SelIcon size={18} strokeWidth={2.1} aria-hidden /></span>}
               <span>{sel || `Gasto no ${unit}`}</span>
               {sel && <button className="sp-clear" onClick={() => { pick('', ''); if (narrow()) leftRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Ver tudo<X size={13} /></button>}
             </div>
