@@ -42,7 +42,7 @@ export function recordSnapshot(db: DB, date = todayBr()) {
 export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): Dashboard {
   const month = today.slice(0, 7);
   const accounts = db.accounts();
-  const costs = db.getSetting<Record<string, { date?: string; amount?: number; multi?: boolean }>>('investmentPurchases2', {});
+  const costs = db.getSetting<Record<string, { date?: string; amount?: number; multi?: boolean }>>('investmentPurchases3', {});
   const investments = db.investments().map((i) => {
     const c = costs[i.id];
     return c?.multi && !i.amountOriginal ? { ...i, costBasis: c.amount ?? null, costDate: c.date ?? null } : i;

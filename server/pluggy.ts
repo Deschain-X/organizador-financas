@@ -284,13 +284,13 @@ export async function syncPluggy(db: DB, client: PluggyLike, itemIds: string[], 
         }
         // Fundo sem valor aplicado/data de compra: busca as movimentações uma vez por mês e completa.
         if ((!inv.amountOriginal || !inv.purchaseDate) && client.fetchInvestmentTransactions) {
-          const cache = db.getSetting<Record<string, { checked: string; date?: string; amount?: number; multi?: boolean }>>('investmentPurchases2', {});
+          const cache = db.getSetting<Record<string, { checked: string; date?: string; amount?: number; multi?: boolean }>>('investmentPurchases3', {});
           let c = cache[inv.id];
           if (!c || c.checked < now.slice(0, 7)) {
             const p = purchaseFrom((await client.fetchInvestmentTransactions(i.id).catch(() => ({ results: [] }))).results, inv.quantity);
             c = { checked: now.slice(0, 7), ...(p ?? {}) };
             cache[inv.id] = c;
-            db.setSetting('investmentPurchases2', cache);
+            db.setSetting('investmentPurchases3', cache);
           }
           // Compra única: vira o aplicado/data de compra do ativo. Vários aportes e resgates: o custo médio fica só
           // para a ficha (costBasis no painel); a evolução do patrimônio segue desfazendo os resgates, como antes.
