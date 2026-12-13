@@ -1,10 +1,8 @@
 // Carteira contra o CDI e o IPCA: o mesmo dinheiro, aplicado nas mesmas datas, em três caminhos.
 // Só entram aplicações em que a comparação é justa: têm valor e data de compra e, se pagam juros/aluguéis pelo caminho,
 // o extrato cobre todo o período (aí os pagamentos recebidos somam no valor).
-import type { Investment } from './types';
-import type { ReceivedSummary } from './income';
 import type { Model, Position } from './model';
-import { cdiAt, COUPON_PAYERS, FGC_ELIGIBLE } from './report';
+import { cdiAt } from './report';
 import { addMonths, monthOf } from './analysis';
 import { monthEnd } from './history';
 
@@ -57,6 +55,9 @@ export interface BenchmarkAsset {
   value: number;
   /** Juros, aluguéis e rendimentos que caíram na conta (já somados em value). */
   received: number;
+  /** Como a linha foi montada (ver Track em model.ts). */
+  basis: 'real' | 'taxa' | '12m';
+  currency: string;
   atCdi: number;
   atIpca: number;
   totalPct: number;
@@ -85,19 +86,10 @@ export interface Benchmark {
   excluded: { reason: string; count: number; value: number }[];
 }
 
-/** Por que uma aplicação fica fora da comparação (null = entra). */
+/** Por que uma aplicação fica fora da comparação (null = entra). A linha de comparação vem da base única. */
 export function benchmarkExclusion(p: Position, firstCdi: string | null): string | null {
-  const i: Investment = p.inv;
-  const rec: ReceivedSummary = p.received;
-  if (i.currency === 'USD') return 'Em dólar (o câmbio distorce a comparação)';
-  if (!p.cost || !p.boughtOn) return 'Sem valor ou data de compra';
-  if (!firstCdi || p.boughtOn < firstCdi) return 'Comprada antes do histórico do CDI';
-  const fixedIncome = i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto';
-  const pays =
-    COUPON_PAYERS.test(i.name) || /juros semestrais/i.test(i.name) || i.assetClass === 'FIIs' || /\bfii\b|\bfip\b/i.test(i.name) ||
-    (fixedIncome && !FGC_ELIGIBLE.test(i.name) && !/tesouro selic|lft|ltn|prefixado/i.test(i.name));
-  // Paga pelo caminho: entra se o extrato cobre todo o tempo desde a compra (os pagamentos somam no valor).
-  if (pays && !rec?.complete) return 'Paga juros, aluguéis ou amortiza, e foi comprada antes do início do extrato (pagamentos antigos não aparecem)';
+  if (!p.track) return p.trackMissing ?? 'Sem dados para comparar';
+  if (!firstCdi || p.track.since < firstCdi) return 'Comprada antes do histórico do CDI baixado';
   return null;
 }
 
@@ -120,8 +112,9 @@ export function benchmark(model: Model, cdiIndex: [string, number][], ipcaIndex:
   for (const pos of act) {
     const i = pos.inv;
     let reason = benchmarkExclusion(pos, firstCdi);
-    const cdi0 = reason ? null : cdiAt(cdiIndex, dayBefore(pos.boughtOn!)) ?? 1;
-    const ipca0 = reason ? null : indexAt(ipcaIndex, pos.boughtOn!);
+    const tr = pos.track!;
+    const cdi0 = reason ? null : cdiAt(cdiIndex, dayBefore(tr.since)) ?? 1;
+    const ipca0 = reason ? null : indexAt(ipcaIndex, tr.since);
     if (!reason && (!cdiNow || !ipcaNow || !ipca0)) reason = 'Sem histórico de CDI ou IPCA para o período';
     if (reason) {
       const row = excludedMap.get(reason) ?? { reason, count: 0, value: 0 };
@@ -130,11 +123,9 @@ export function benchmark(model: Model, cdiIndex: [string, number][], ipcaIndex:
       excludedMap.set(reason, row);
       continue;
     }
-    const applied = pos.cost!;
-    // Só juros/rendimentos: a amortização já sai do aplicado que o banco informa.
-    const got = pos.received.interest;
-    // Valor bruto no modo (na curva ou a mercado antes do IR) + o que já caiu na conta.
-    const value = pos.grossValue + got;
+    const applied = tr.applied;
+    const got = tr.basis === 'real' ? pos.received.interest : 0;
+    const value = tr.value;
     const atCdi = applied * (cdiNow! / cdi0!);
     const atIpca = applied * (ipcaNow! / ipca0!);
     const totalPct = (value / applied - 1) * 100;
@@ -144,7 +135,9 @@ export function benchmark(model: Model, cdiIndex: [string, number][], ipcaIndex:
       id: i.id,
       name: i.name,
       assetClass: i.assetClass,
-      purchaseDate: pos.boughtOn!,
+      purchaseDate: tr.since,
+      basis: tr.basis,
+      currency: i.currency ?? 'BRL',
       applied,
       value,
       received: got,
@@ -154,7 +147,7 @@ export function benchmark(model: Model, cdiIndex: [string, number][], ipcaIndex:
       cdiPct,
       ipcaPct,
       // Menos de 6 meses: a oscilação do preço pesa mais que o rendimento (mesma regra da ficha); entra só na soma.
-      pctOfCdi: cdiPct > 0.5 && (pos.heldDays ?? 0) >= 180 ? (totalPct / cdiPct) * 100 : null,
+      pctOfCdi: cdiPct > 0.5 && days(tr.since, today) >= 180 ? (totalPct / cdiPct) * 100 : null,
       realPct: (value / atIpca - 1) * 100,
     };
     assets.push(a);

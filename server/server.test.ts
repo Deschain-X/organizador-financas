@@ -454,7 +454,8 @@ describe('metas e inflação', () => {
     }) as never;
     await refreshIpca(db, fetcher, '2026-12-12');
     await refreshIpca(db, fetcher, '2026-12-12');
-    expect(calls).toBe(1);
+    // 2016–2019 uma vez e 2020 até hoje (a API aceita no máximo 10 anos por consulta); no mesmo dia não busca de novo.
+    expect(calls).toBe(2);
     expect(db.getSetting('ipcaMonthly', {})).toEqual({ '2026-10': 0.5, '2026-11': 0.4 });
     db.setSetting('cdiDaily', { '2026-10-01': 0.05 });
     const dash = (await request(app).get('/api/dashboard')).body;

@@ -27,6 +27,7 @@ export function Performance({ data }: { data: Dashboard }) {
   const curve = model.mode === 'curva';
   const b = useMemo(() => benchmark(model, data.cdiIndex ?? [], data.ipcaIndex ?? []), [model, data.cdiIndex, data.ipcaIndex]);
   const receivedTotal = b.assets.reduce((s, a) => s + a.received, 0);
+  const estimated = b.assets.filter((a) => a.basis !== 'real');
   const t = b.totals;
   const gain = t.portfolio - t.applied;
   const last = b.points[b.points.length - 1];
@@ -54,7 +55,7 @@ export function Performance({ data }: { data: Dashboard }) {
         <div className="card tile hero">
           <div className="label"><Ic icon={ChartLine} />Sua carteira rendeu</div>
           <div className="value">{gain >= 0 ? '+' : '−'}<Money value={Math.abs(gain)} /></div>
-          <div className="sub">{signed((t.portfolio / t.applied - 1) * 100)} sobre {brl(t.applied)} aplicados · antes do IR · {curve ? 'na curva' : 'a mercado'}{receivedTotal > 0.5 && ` · inclui ${brl(receivedTotal)} de juros e aluguéis recebidos`}</div>
+          <div className="sub">{signed((t.portfolio / t.applied - 1) * 100)} sobre {brl(t.applied)} aplicados · antes do IR · {curve ? 'na curva' : 'a mercado'}{receivedTotal > 0.5 && ` · inclui ${brl(receivedTotal)} de juros e aluguéis recebidos`}{estimated.length > 0 && ` · ${estimated.length} com rendimento estimado (taxa contratada ou 12 meses do banco)`}</div>
         </div>
         <div className="card tile">
           <div className="label"><Ic icon={Gauge} tone="gold" />Contra o CDI</div>
@@ -69,7 +70,7 @@ export function Performance({ data }: { data: Dashboard }) {
         <div className="card tile">
           <div className="label"><Ic icon={Scale} tone="gold" />Parte da carteira comparada</div>
           <div className="value">{pct(b.coverage.pct)}</div>
-          <div className="sub">{b.coverage.count} {b.coverage.count === 1 ? 'aplicação' : 'aplicações'} ({brl(b.coverage.value)}) têm valor e data de compra para comparar</div>
+          <div className="sub">{b.coverage.count} {b.coverage.count === 1 ? 'aplicação' : 'aplicações'} ({brl(b.coverage.value)}) entram na comparação</div>
         </div>
       </div>
 
@@ -138,7 +139,7 @@ export function Performance({ data }: { data: Dashboard }) {
                 {brand ? <BrandMark brand={brand} size={40} /> : <CatIcon category="Investimentos" size={40} />}
                 <div className="row-main">
                   <b title={a.name}>{a.name}</b>
-                  <small><span>{a.assetClass}</span><span>desde {dateBr(a.purchaseDate)}</span><span>{brl(a.applied)} aplicados</span></small>
+                  <small><span>{a.assetClass}</span><span>{a.basis === '12m' ? 'últimos 12 meses' : `desde ${dateBr(a.purchaseDate)}`}</span><span>{brl(a.applied)} {a.basis === '12m' ? 'há 1 ano' : 'aplicados'}</span>{a.basis === 'taxa' && <span title="Paga juros e foi comprado antes do início do extrato: o rendimento desde a compra é estimado pela taxa contratada (a mercado, ajustado pelo preço de hoje).">estimado pela taxa</span>}{a.basis === '12m' && <span title="Sem valor de compra: usa a rentabilidade dos últimos 12 meses informada pelo banco.">rentabilidade do banco</span>}{a.currency === 'USD' && <span>em dólar, com o câmbio</span>}</small>
                   <div className="bench-meter" role="img" aria-label={p === null ? 'Sem comparação' : `${pct(p)} do CDI`}>
                     <i style={{ width: `${Math.max(2, Math.min(100, ((p ?? 0) / maxPct) * 100))}%` }} />
                     <em style={{ left: `${(100 / maxPct) * 100}%` }}><span>100% do CDI</span></em>
@@ -175,7 +176,7 @@ function Excluded({ b }: { b: ReturnType<typeof benchmark> }) {
   return (
     <div className="card">
       <h2><Ic icon={ListChecks} tone="navy" size="sm" />O que ficou de fora da comparação</h2>
-      <p className="muted" style={{ marginTop: 0 }}>Para a conta ser justa, só entra o que tem valor e data de compra e devolve tudo no fim. O resto fica aqui, com o motivo.</p>
+      <p className="muted" style={{ marginTop: 0 }}>Só fica de fora o que não tem como comparar; o motivo aparece aqui.</p>
       <div className="excl">
         {b.excluded.map((e) => (
           <div key={e.reason} className="excl-item">

@@ -61,7 +61,7 @@ describe('desempenho com aluguéis e juros', () => {
     const b = benchmark(buildModel({ investments: [fii, old], recentTransactions: txs, rates: { cdi: 14, ipca: 4.5 } }, 'mercado', '2026-12-12'), cdi, ipca);
     expect(b.assets.map((a) => a.id)).toEqual([fii.id]);
     expect(b.assets[0].value).toBeCloseTo(50500 + 3942);
-    expect(b.excluded[0].reason).toMatch(/antes do início do extrato/);
+    expect(b.excluded[0].reason).toMatch(/comprada antes do extrato|histórico do CDI/);
   });
 });
 

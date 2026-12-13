@@ -6,6 +6,7 @@ import type { Dashboard, Investment } from './types';
 import { curveValue, projectedAnnualRate } from './history';
 import { receivedByInvestment, type ReceivedSummary } from './income';
 import { fundProfile } from './funds';
+import { paysAlongTheWay } from './report';
 
 export type Mode = 'mercado' | 'curva';
 
@@ -39,6 +40,23 @@ export interface Position {
   annualPct: number | null;
   /** Taxa esperada ao ano no modo: na curva, a contratada; a mercado, a que o preço de hoje dá até o vencimento. */
   expectedRate: number | null;
+  /** Para o Desempenho: null quando não há como comparar (o motivo vem em trackMissing). */
+  track: Track | null;
+  trackMissing: string | null;
+}
+
+/**
+ * Linha de comparação da aplicação com CDI e IPCA: quanto entrou, quando, e quanto vale hoje (bruto, no modo, com o que
+ * já pagou). Real quando o extrato cobre tudo; estimada quando falta histórico, e diz como.
+ */
+export interface Track {
+  applied: number;
+  since: string;
+  value: number;
+  /** real: valor de hoje + pagamentos do extrato. taxa: papel que paga juros comprado antes do extrato, rendimento
+   *  pela taxa contratada desde a compra (a mercado, ajustado pelo preço de hoje). 12m: sem valor de compra, usa a
+   *  rentabilidade dos últimos 12 meses informada pelo banco. */
+  basis: 'real' | 'taxa' | '12m';
 }
 
 export interface Model {
@@ -53,6 +71,8 @@ export interface Model {
   /** Primeira data com extrato: pagamentos anteriores não aparecem. */
   statementSince: string | null;
 }
+
+const shiftYear = (d: string, n: number) => `${Number(d.slice(0, 4)) + n}${d.slice(4)}`;
 
 const isFixedIncome = (i: Investment) => i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto';
 
@@ -85,7 +105,19 @@ export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransact
     const contracted = projectedAnnualRate(i, data.rates);
     const expectedRate =
       contracted !== null ? (mode === 'curva' ? contracted : rateAtMarket(i, contracted, curve, today)) : fundProfile(i)?.expectedRate ?? i.twelveMonthRate ?? null;
-    return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, expectedRate };
+    let track: Track | null = null;
+    let trackMissing: string | null = null;
+    const pays = paysAlongTheWay(i) && !rec.complete;
+    if (cost && boughtOn && !pays) track = { applied: cost, since: boughtOn, value: end, basis: 'real' };
+    else if (cost && boughtOn && contracted !== null && heldDays !== null && curve > 0)
+      // Pagamentos de antes do extrato não aparecem: o rendimento desde a compra sai da taxa contratada, e a mercado
+      // ainda leva a diferença entre o preço de hoje e a curva.
+      track = { applied: cost, since: boughtOn, value: cost * (1 + contracted / 100) ** (heldDays / 365) * (grossValue / curve), basis: 'taxa' };
+    else if (i.twelveMonthRate != null && grossValue > 0)
+      track = { applied: grossValue / (1 + i.twelveMonthRate / 100), since: shiftYear(today, -1), value: grossValue, basis: '12m' };
+    else if (cost && boughtOn) trackMissing = 'Paga rendimentos pelo caminho, foi comprada antes do extrato e não tem taxa contratada nem rentabilidade de 12 meses';
+    else trackMissing = 'Sem valor de compra e sem rentabilidade de 12 meses informada pelo banco';
+    return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, expectedRate, track, trackMissing };
   });
   const sum = (f: (p: Position) => number) => positions.reduce((s, p) => s + f(p), 0);
   const marketTotal = sum((p) => p.market);
