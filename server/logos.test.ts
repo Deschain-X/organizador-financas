@@ -40,6 +40,11 @@ describe('logos', () => {
     expect(id('PAG*Cinemark')).toBe('cinemark');
     expect(brandOf('Decathlon')?.logo).toBe(true);
     expect(brandOf('Vivo Fibra')?.logo).toBe(true);
+    expect(id('Dl *Uberrides')).toBe('uber');
+    expect(id('99')).toBe('99');
+    expect(id('IFD*RESTAURANTE EXEMPLO')).toBe('ifood');
+    expect(id('CHESS.COM 800-318-2827')).toBe('chesscom');
+    expect(id('1password')).toBe('1password');
     expect(id('Metalurgica Silva')).toBeUndefined();
     expect(id('Padaria da esquina')).toBeUndefined();
     expect(id('Uberlandia Auto Pecas')).toBeUndefined();

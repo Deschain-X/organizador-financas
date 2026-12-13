@@ -5,7 +5,9 @@ import path from 'node:path';
 import { brandById } from '../shared/brands';
 
 const DIR = path.resolve(process.env.LOGO_DIR ?? 'data/logos');
-const RETRY_MS = 7 * 86_400_000;
+// Depois de uma falha, tenta de novo no dia seguinte. Falhas gravadas por uma versão antiga da busca não contam.
+const RETRY_MS = 86_400_000;
+const MISS_VERSION = '2';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36';
 const TYPES: Record<string, string> = { png: 'image/png', ico: 'image/x-icon', svg: 'image/svg+xml', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 
@@ -29,7 +31,7 @@ export function pickIcons(html: string, base: string): string[] {
 }
 
 async function get(url: string, fetcher: typeof fetch) {
-  const res = await fetcher(url, { headers: { 'user-agent': UA, accept: '*/*' }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
+  const res = await fetcher(url, { headers: { 'user-agent': UA, accept: '*/*' }, redirect: 'follow', signal: AbortSignal.timeout(12_000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res;
 }
@@ -46,7 +48,7 @@ export function brandLogo(id: string, fetcher: typeof fetch = fetch): Promise<{ 
   const cached = Object.keys(TYPES).map((e) => path.join(DIR, `${brand.id}.${e}`)).find((f) => fs.existsSync(f));
   if (cached) return Promise.resolve({ file: cached, type: TYPES[path.extname(cached).slice(1)] });
   const miss = path.join(DIR, `${brand.id}.miss`);
-  if (fs.existsSync(miss) && Date.now() - fs.statSync(miss).mtimeMs < RETRY_MS) return Promise.resolve(null);
+  if (fs.existsSync(miss) && Date.now() - fs.statSync(miss).mtimeMs < RETRY_MS && fs.readFileSync(miss, 'utf8') === MISS_VERSION) return Promise.resolve(null);
   const running = inFlight.get(brand.id);
   if (running) return running;
 
@@ -72,7 +74,7 @@ export function brandLogo(id: string, fetcher: typeof fetch = fetch): Promise<{ 
         return { file, type: TYPES[ext] };
       } catch { /* tenta o próximo */ }
     }
-    fs.writeFileSync(miss, '');
+    fs.writeFileSync(miss, MISS_VERSION);
     return null;
   })().finally(() => inFlight.delete(brand.id));
   inFlight.set(brand.id, job);
