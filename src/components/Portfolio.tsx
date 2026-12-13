@@ -310,7 +310,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
                           {brl(p.net)}
                           <div className="muted">
                             {p.foreign ? `estimativa, sem IR · ${i.fxRate ? usd(p.gross / i.fxRate, 0) : ''}` : p.exempt ? 'isento' : `bruto ${brl(p.gross)}`} · {p.gainVsToday >= 0 ? '+' : ''}{brl(p.gainVsToday)} vs hoje
-                            {p.amortized && <div title="O valor de hoje está bem abaixo da curva: juros ou parte do principal já voltaram para a conta.">já pagou juros ou amortização: projetado do valor de hoje</div>}
+                            {p.amortized && <div title="O valor de hoje está bem abaixo da curva: juros ou parte do principal já voltaram para a conta. A projeção parte do valor de hoje.">já pagou juros ou amortizou</div>}
                           </div>
                         </>
                       ) : (
