@@ -2,6 +2,7 @@ import {
   ASSET_CLASSES,
   CATEGORIES,
   NON_SPENDING,
+  INCOME,
   type Account,
   type AllocationRow,
   type Budgets,
@@ -57,7 +58,7 @@ export function monthTotals(transactions: Transaction[], month: string) {
   for (const t of transactions) {
     if (monthOf(t.date) !== month) continue;
     if (isSpending(t)) expenses += -t.amount;
-    else if (t.amount > 0 && t.category === 'Salário e renda') income += t.amount;
+    else if (INCOME.has(t.category)) income += t.amount;
   }
   return { income, expenses };
 }
@@ -332,4 +333,57 @@ export function suggestions(input: SuggestionInput): Suggestion[] {
   }
 
   return out.sort((a, b) => a.priority - b.priority || (b.amount ?? 0) - (a.amount ?? 0));
+}
+
+// ---------- Patrimônio por instituição ----------
+
+/** Junta variações de nome da mesma instituição (ex.: "Nu Pagamentos" e "Nubank"). */
+export function bankLabel(name: string | null | undefined): string {
+  const n = normalize(name ?? '');
+  if (!n) return 'Outros';
+  if (/xp global|xp inc|international/.test(n)) return 'XP Global';
+  // As contas da XP chegam pelo agregador MeuPluggy.
+  if (/meu ?pluggy/.test(n)) return 'XP';
+  if (/\bnu\b|nubank|nu pagamentos|nu invest/.test(n)) return 'Nubank';
+  if (/\bxp\b|xp invest/.test(n)) return 'XP';
+  if (/banco do brasil|^bb\b/.test(n)) return 'Banco do Brasil';
+  if (/caixa econ|^caixa\b/.test(n)) return 'Caixa';
+  return (name ?? '').trim();
+}
+
+export interface BankRow { bank: string; /** 'bem' = imóvel/veículo (linha com o nome do bem); detail = tipo do bem. */ kind?: 'bem'; detail?: string; cash: number; invested: number; property: number; cards: number; loans: number; net: number; /** Investido bruto, antes do IR estimado. */ grossInvested: number }
+
+/** Patrimônio líquido de cada banco/corretora: saldo em conta + investido + bens − fatura aberta − financiamentos. */
+export function netWorthByBank(accounts: Account[], investments: Investment[], liabilities: Liability[], value: (i: Investment) => number = (i) => i.balance): BankRow[] {
+  const rows = new Map<string, BankRow>();
+  const row = (name: string | null | undefined) => {
+    const bank = bankLabel(name);
+    let r = rows.get(bank);
+    if (!r) rows.set(bank, (r = { bank, cash: 0, invested: 0, property: 0, cards: 0, loans: 0, net: 0, grossInvested: 0 }));
+    return r;
+  };
+  for (const a of accounts) {
+    if (a.kind === 'bem') {
+      // Cada bem na sua linha, pelo nome ("Apartamento Petrópolis", "Peugeot 208"), sem o comentário entre parênteses.
+      const name = a.name.replace(/\s*\(.*\)\s*$/, '').trim() || a.institution;
+      const r = row(name);
+      r.kind = 'bem';
+      r.detail = a.institution;
+      r.property += a.balance;
+      continue;
+    }
+    const r = row(a.institution);
+    if (a.kind === 'conta' || a.kind === 'poupanca') r.cash += a.balance;
+    else if (a.kind === 'cartao') r.cards += Math.max(0, a.balance);
+  }
+  // Posições em dólar (inclusive o caixa em US$) ficam na conta internacional.
+  for (const i of investments) {
+    const r = row(i.currency === 'USD' ? 'XP Global' : i.custody || i.institution);
+    const v = value(i);
+    r.invested += v;
+    r.grossInvested += Math.max(v, i.gross ?? 0);
+  }
+  for (const l of liabilities) row(l.institution).loans += l.outstanding;
+  for (const r of rows.values()) r.net = r.cash + r.invested + r.property - r.cards - r.loans;
+  return [...rows.values()].filter((r) => Math.abs(r.net) > 0.5 || r.cards || r.loans).sort((a, b) => b.net - a.net);
 }

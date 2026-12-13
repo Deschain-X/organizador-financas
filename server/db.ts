@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Account, Budgets, CardBill, Investment, Liability, Snapshot, Targets, Transaction } from '../shared/types';
+import type { FixedExpense, Account, Budgets, CardBill, Investment, Liability, Snapshot, Targets, Transaction } from '../shared/types';
 import { normalize } from '../shared/categorize';
 
 export type DB = ReturnType<typeof openDb>;
@@ -26,6 +26,8 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     CREATE TABLE IF NOT EXISTS snapshots (
       date TEXT PRIMARY KEY, assets REAL, liabilities REAL, net_worth REAL);
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS position_snapshots (
+      date TEXT, id TEXT, balance REAL, gross REAL, PRIMARY KEY (date, id));
     CREATE TABLE IF NOT EXISTS card_bills (
       id TEXT PRIMARY KEY, account_id TEXT, due_date TEXT, total REAL, minimum REAL);
   `);
@@ -39,7 +41,7 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
   addColumns('investments', {
     amount_original: 'REAL', purchase_date: 'TEXT', due_date: 'TEXT', rate_type: 'TEXT', rate: 'REAL', fixed_rate: 'REAL',
     twelve_month_rate: 'REAL', status: "TEXT DEFAULT 'active'", withdrawn_date: 'TEXT', withdrawn_amount: 'REAL',
-    currency: "TEXT DEFAULT 'BRL'", avg_price: 'REAL', fx_rate: 'REAL', purchase_fx: 'REAL',
+    currency: "TEXT DEFAULT 'BRL'", avg_price: 'REAL', fx_rate: 'REAL', purchase_fx: 'REAL', custody: 'TEXT', gross: 'REAL', ref: 'TEXT',
   });
   // A primeira versão da conta internacional era um saldo único com code USDBRL=X: vira a posição "Caixa (US$)".
   db.prepare(
@@ -51,14 +53,16 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     amount_original AS amountOriginal, purchase_date AS purchaseDate, due_date AS dueDate, rate_type AS rateType, rate,
     fixed_rate AS fixedRate, twelve_month_rate AS twelveMonthRate, COALESCE(status, 'active') AS status,
     withdrawn_date AS withdrawnDate, withdrawn_amount AS withdrawnAmount, COALESCE(currency, 'BRL') AS currency,
-    avg_price AS avgPrice, fx_rate AS fxRate, purchase_fx AS purchaseFx`;
+    avg_price AS avgPrice, fx_rate AS fxRate, purchase_fx AS purchaseFx, custody, gross, ref`;
   const invDefaults = {
     amountOriginal: null, purchaseDate: null, dueDate: null, rateType: null, rate: null, fixedRate: null,
     twelveMonthRate: null, status: 'active', withdrawnDate: null, withdrawnAmount: null,
-    currency: 'BRL', avgPrice: null, fxRate: null, purchaseFx: null,
+    currency: 'BRL', avgPrice: null, fxRate: null, purchaseFx: null, custody: null, gross: null, ref: null,
   };
 
-  const ruleKey = (d: string) => normalize(d).replace(/\(parcela[^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+  const ruleKey = (d: string) => normalize(d)
+    .replace(/^transferencia enviada(?: pelo pix)?\s*\|\s*/, 'pix para ')
+    .replace(/^transferencia recebida\s*\|\s*/, 'pix de ').replace(/\(parcela[^)]*\)/g, '').replace(/\b\d{1,2}\s*\/\s*\d{1,2}\b/g, '').replace(/\s+/g, ' ').trim();
 
   const getSetting = <T>(key: string, fallback: T): T => {
     const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
@@ -66,6 +70,24 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
   };
   const setSetting = (key: string, value: unknown) =>
     db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
+
+  // Uma vez: a categoria Carro (combustível, seguro, oficina, IPVA, estacionamento) saiu de Transporte.
+  // Fica em Transporte só o que é Uber, táxi, 99 e metrô.
+  if (!getSetting('migratedCarro', false)) {
+    const transit = /uber|\b99\b|99app|99 pop|99\*|cabify|taxi|metro|trensurb|onibus|passagem/;
+    const migrate = db.transaction(() => {
+      const rows = db.prepare("SELECT id, description FROM transactions WHERE category = 'Transporte'").all() as { id: string; description: string }[];
+      const upd = db.prepare("UPDATE transactions SET category = 'Carro' WHERE id = ?");
+      for (const r of rows) if (!transit.test(normalize(r.description))) upd.run(r.id);
+      const rules = getSetting<Record<string, string>>('categoryRules', {});
+      for (const [k, v] of Object.entries(rules)) if (v === 'Transporte' && !transit.test(k)) rules[k] = 'Carro';
+      setSetting('categoryRules', rules);
+      const fixed = getSetting<FixedExpense[]>('fixedExpenses', []);
+      setSetting('fixedExpenses', fixed.map((f) => (f.category === 'Transporte' && !transit.test(normalize(f.description)) ? { ...f, category: 'Carro' } : f)));
+      setSetting('migratedCarro', true);
+    });
+    migrate();
+  }
 
   return {
     raw: db,
@@ -124,6 +146,29 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     setCategory(id: string, category: string) {
       db.prepare('UPDATE transactions SET category = ?, category_locked = 1 WHERE id = ?').run(category, id);
     },
+    fixedExpenses: () => getSetting<FixedExpense[]>('fixedExpenses', []),
+    /** Grava os gastos fixos e cria/atualiza um lançamento por mês, do início até o mês atual (no máximo 24 meses). */
+    saveFixedExpenses(list: FixedExpense[], today: string) {
+      setSetting('fixedExpenses', list);
+      db.prepare("DELETE FROM transactions WHERE id LIKE 'fixed:%'").run();
+      this.materializeFixed(today);
+    },
+    materializeFixed(today: string) {
+      const cur = today.slice(0, 7);
+      const step = (m: string, n: number) => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+      const ins = db.prepare(
+        `INSERT INTO transactions (id, account_id, date, description, amount, category, source, category_locked)
+         VALUES (?, 'manual', ?, ?, ?, ?, 'manual', 1)
+         ON CONFLICT(id) DO UPDATE SET date=excluded.date, description=excluded.description, amount=excluded.amount, category=excluded.category`,
+      );
+      for (const f of getSetting<FixedExpense[]>('fixedExpenses', [])) {
+        let m = f.since > step(cur, -23) ? f.since : step(cur, -23);
+        for (; m <= cur; m = step(m, 1)) {
+          const day = String(Math.min(Math.max(1, f.day || 1), 28)).padStart(2, '0');
+          ins.run(`fixed:${f.id}:${m}`, `${m}-${day}`, f.description, -Math.abs(f.amount), f.category);
+        }
+      }
+    },
     /**
      * Pix devolvido: saída e entrada de mesmo valor na mesma conta em até 1 dia (ex.: Pix errado que a pessoa
      * devolveu) se anulam; as duas viram Transferências. Devolve quantos pares achou.
@@ -133,13 +178,31 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
         `SELECT id, account_id AS accountId, date, description, amount, category, category_locked AS locked
          FROM transactions WHERE source = 'pluggy' ORDER BY date`,
       ).all() as (Transaction & { locked: number })[];
+      // Primeiro nome da outra parte ("Pix para Fulana", "Transferência enviada|Fulana"); sem nome = null.
+      const who = (d: string) => {
+        const m = normalize(d).match(/(?:pix (?:para|de)|transferencia (?:enviada|recebida)(?: pelo pix)?\s*\|?)\s*([a-z]+)/);
+        return m ? m[1] : null;
+      };
       const used = new Set<string>();
       const upd = db.prepare("UPDATE transactions SET category = 'Transferências' WHERE id = ? AND NOT category_locked");
       let n = 0;
       for (const out of rows) {
-        if (out.amount >= 0 || out.locked || !/\bpix\b/i.test(out.description)) continue;
-        const back = rows.find((r) => !used.has(r.id) && r.accountId === out.accountId && r.amount === -out.amount &&
-          Math.abs(Date.parse(r.date) - Date.parse(out.date)) <= 86_400_000 && ['Transferências', 'Salário e renda'].includes(r.category));
+        if (out.amount >= 0 || out.locked) continue;
+        const desc = normalize(out.description);
+        // Crédito provisório de contestação (Nubank) que foi revertido: os dois se anulam.
+        const trust = /reversao do credito de confianca/.test(desc);
+        if (!trust && !/\bpix\b|transferencia enviada/.test(desc)) continue;
+        const name = who(out.description);
+        const back = rows.find((r) => {
+          if (used.has(r.id) || r.accountId !== out.accountId || r.amount !== -out.amount) return false;
+          if (trust) return /credito de confianca/.test(normalize(r.description)) && !/reversao/.test(normalize(r.description));
+          if (!['Transferências', 'Salário e renda', 'Atendimentos'].includes(r.category)) return false;
+          const days = Math.abs(Date.parse(r.date) - Date.parse(out.date)) / 86_400_000;
+          const other = who(r.description);
+          // Mesma pessoa e mesmo valor em até 30 dias (ida e volta, em qualquer ordem); sem nome, só no mesmo dia.
+          if (name && other) return name === other && days <= 30;
+          return days <= 1;
+        });
         if (!back) continue;
         used.add(back.id);
         upd.run(out.id);
@@ -175,17 +238,18 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
       db.prepare(
         `INSERT INTO investments (id, source, institution, name, code, asset_class, quantity, price, balance, updated_at,
            amount_original, purchase_date, due_date, rate_type, rate, fixed_rate, twelve_month_rate, status, withdrawn_date, withdrawn_amount,
-           currency, avg_price, fx_rate, purchase_fx)
+           currency, avg_price, fx_rate, purchase_fx, custody, gross, ref)
          VALUES (@id, @source, @institution, @name, @code, @assetClass, @quantity, @price, @balance, @updatedAt,
            @amountOriginal, @purchaseDate, @dueDate, @rateType, @rate, @fixedRate, @twelveMonthRate, @status, @withdrawnDate, @withdrawnAmount,
-           @currency, @avgPrice, @fxRate, @purchaseFx)
+           @currency, @avgPrice, @fxRate, @purchaseFx, @custody, @gross, @ref)
          ON CONFLICT(id) DO UPDATE SET institution=excluded.institution, name=excluded.name, code=excluded.code,
            asset_class=excluded.asset_class, quantity=excluded.quantity, price=excluded.price, balance=excluded.balance,
            updated_at=excluded.updated_at, amount_original=excluded.amount_original, purchase_date=excluded.purchase_date,
            due_date=excluded.due_date, rate_type=excluded.rate_type, rate=excluded.rate, fixed_rate=excluded.fixed_rate,
            twelve_month_rate=excluded.twelve_month_rate, status=excluded.status,
            withdrawn_date=COALESCE(excluded.withdrawn_date, withdrawn_date), withdrawn_amount=COALESCE(excluded.withdrawn_amount, withdrawn_amount),
-           currency=excluded.currency, avg_price=excluded.avg_price, fx_rate=excluded.fx_rate, purchase_fx=excluded.purchase_fx`,
+           currency=excluded.currency, avg_price=excluded.avg_price, fx_rate=excluded.fx_rate, purchase_fx=excluded.purchase_fx,
+           custody=COALESCE(excluded.custody, custody), gross=excluded.gross, ref=COALESCE(excluded.ref, ref)`,
       ).run({ ...invDefaults, ...i });
     },
 
@@ -211,6 +275,21 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
 
     snapshots: (): Snapshot[] =>
       db.prepare('SELECT date, assets, liabilities, net_worth AS netWorth FROM snapshots ORDER BY date').all() as Snapshot[],
+    /** Valor de cada aplicação no dia, para medir o desempenho dali em diante. */
+    savePositions(date: string, rows: { id: string; balance: number; gross: number | null }[]) {
+      const st = db.prepare(
+        `INSERT INTO position_snapshots VALUES (?, ?, ?, ?) ON CONFLICT(date, id) DO UPDATE SET balance=excluded.balance, gross=excluded.gross`,
+      );
+      db.transaction(() => rows.forEach((r) => st.run(date, r.id, r.balance, r.gross)))();
+    },
+    /** Primeiro dia registrado de cada aplicação. */
+    firstSeen: (): Record<string, { date: string; balance: number; gross: number | null }> => {
+      const rows = db
+        .prepare(`SELECT p.id, p.date, p.balance, p.gross FROM position_snapshots p
+                  JOIN (SELECT id, MIN(date) AS d FROM position_snapshots GROUP BY id) f ON f.id = p.id AND f.d = p.date`)
+        .all() as { id: string; date: string; balance: number; gross: number | null }[];
+      return Object.fromEntries(rows.map((r) => [r.id, { date: r.date, balance: r.balance, gross: r.gross }]));
+    },
     saveSnapshot(s: Snapshot) {
       db.prepare(
         `INSERT INTO snapshots VALUES (@date, @assets, @liabilities, @netWorth)

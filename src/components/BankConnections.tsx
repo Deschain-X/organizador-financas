@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api';
+import { Plug } from 'lucide-react';
+import { Ic } from './Ic';
 
 type Item = { id: string; name: string | null; status: string | null };
 
@@ -62,7 +64,7 @@ export function BankConnections({ reload }: { reload: () => Promise<void> }) {
 
   return (
     <div className="card">
-      <h2>Conexão com os bancos</h2>
+      <h2><Ic icon={Plug} size="sm" />Conexão com os bancos</h2>
       {state && !state.configured ? (
         <p className="muted">Preencha <code>PLUGGY_CLIENT_ID</code> e <code>PLUGGY_CLIENT_SECRET</code> no arquivo <code>.env</code> e reinicie o app.</p>
       ) : (

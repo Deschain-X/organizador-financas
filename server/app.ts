@@ -4,8 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { allocation, categoryReport, monthTotals, netWorth, suggestions, addMonths, splitContribution } from '../shared/analysis';
 import { assetClassFromTicker, categorize } from '../shared/categorize';
-import { cardSummaries, netWorthByMonth } from '../shared/history';
-import { ASSET_CLASSES, CATEGORIES, type Dashboard, type Investment, type Liability, type Account } from '../shared/types';
+import { brandLogo } from './logos';
+import { buildIpcaIndex } from '../shared/benchmark';
+import { sanitizeGoals } from '../shared/goals';
+import { refreshVehicles, type Vehicle } from './fipe';
+import { buildModel } from '../shared/model';
+import type { Fetcher } from './quotes';
+import { cardSummaries, netWorthByDay, netWorthByMonth, portfolioEarnings } from '../shared/history';
+import { ASSET_CLASSES, CATEGORIES, type Category, type Dashboard, type FixedExpense, type Goal, type Investment, type Liability, type Account } from '../shared/types';
 import type { DB } from './db';
 import { parseStatement } from './importers';
 import { allItemIds, type PluggyLike } from './pluggy';
@@ -26,39 +32,78 @@ export interface AppDeps {
   today?: () => string;
   /** Cotação (injetável nos testes). */
   quote?: (code: string, currency?: 'BRL' | 'USD') => Promise<number | null>;
+  /** Acesso à internet para a FIPE (injetável nos testes). */
+  fetcher?: Fetcher;
 }
 
+const monthEndOf = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
 const todayBr = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 export function recordSnapshot(db: DB, date = todayBr()) {
   const nw = netWorth(db.accounts(), db.investments(), db.liabilities());
   db.saveSnapshot({ date, assets: nw.assets, liabilities: nw.liabilities, netWorth: nw.netWorth });
+  db.savePositions(date, db.investments().filter((i) => i.status !== 'withdrawn').map((i) => ({ id: i.id, balance: i.balance, gross: i.gross ?? null })));
 }
 
 export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): Dashboard {
   const month = today.slice(0, 7);
   const accounts = db.accounts();
-  const investments = db.investments();
+  const costs = db.getSetting<Record<string, { date?: string; amount?: number; multi?: boolean }>>('investmentPurchases3', {});
+  // Data e valor de compra informados à mão (exterior, Inco...): completam o que o banco não manda e sobrevivem à sincronização.
+  const manualBuys = db.getSetting<Record<string, { date: string; amount: number }>>('purchaseOverrides', {});
+  const investments = db.investments().map((i) => {
+    const m = manualBuys[i.id];
+    if (m && (!i.amountOriginal || !i.purchaseDate)) i = { ...i, amountOriginal: i.amountOriginal || m.amount, purchaseDate: i.purchaseDate ?? m.date };
+    const c = costs[i.id];
+    return c?.multi && !i.amountOriginal ? { ...i, costBasis: c.amount ?? null, costDate: c.date ?? null } : i;
+  });
   const liabilities = db.liabilities();
   const transactions = db.transactions(`${addMonths(month, -12)}-01`);
   const targets = db.targets();
   const budgets = db.budgets();
   const { income, expenses } = monthTotals(transactions, month);
+  const historyInput = {
+    today,
+    accounts,
+    investments,
+    withdrawn: db.withdrawnInvestments(),
+    liabilities,
+    transactions,
+    closes: db.getSetting<Record<string, Record<string, number>>>('monthlyCloses', {}),
+  };
+  // Valores na curva saem da mesma base única do navegador (shared/model.ts), para histórico e telas baterem.
+  const curvedFromModel = (r: { cdi: number; ipca: number }) => {
+    const m = buildModel({ investments, recentTransactions: transactions, rates: r }, 'curva', today);
+    return investments.map((i) => (m.byId.has(i.id) ? { ...i, balance: m.byId.get(i.id)!.curve } : i));
+  };
   const monthly = Array.from({ length: 12 }, (_, i) => addMonths(month, i - 11)).map((m) => ({ month: m, ...monthTotals(transactions, m) }));
 
   return {
     month,
     netWorth: netWorth(accounts, investments, liabilities),
     history: db.snapshots(),
-    netWorthMonthly: netWorthByMonth({
-      today,
-      accounts,
-      investments,
-      withdrawn: db.withdrawnInvestments(),
-      liabilities,
-      transactions,
-      closes: db.getSetting<Record<string, Record<string, number>>>('monthlyCloses', {}),
-    }),
+    netWorthMonthly: (() => {
+      // Mês com saldo real gravado no último dia (ou hoje, no mês atual) usa o valor gravado, não a estimativa.
+      const snaps = new Map(db.snapshots().map((x) => [x.date, x]));
+      return netWorthByMonth(historyInput).map((r) => {
+        const end = r.month === month ? today : monthEndOf(r.month);
+        const snap = snaps.get(end);
+        return snap
+          ? { ...r, assets: snap.assets, liabilities: snap.liabilities, netWorth: snap.netWorth, source: 'registrado' as const }
+          : { ...r, source: 'estimado' as const };
+      });
+    })(),
+    netWorthMonthlyCurve: (() => {
+      const r = { cdi: db.referenceRate(), ipca: db.ipcaProjection() };
+      return netWorthByMonth({ ...historyInput, investments: curvedFromModel(r) }).map((x) => ({ ...x, source: 'estimado' as const }));
+    })(),
+    portfolioEarnings: portfolioEarnings(investments, historyInput.withdrawn, today, { cdi: db.referenceRate(), ipca: db.ipcaProjection() }, historyInput.closes),
+    // O mesmo rendimento com a renda fixa avaliada na curva (taxa contratada), para o alternador "A mercado | Na curva".
+    portfolioEarningsCurve: (() => {
+      const r = { cdi: db.referenceRate(), ipca: db.ipcaProjection() };
+      return portfolioEarnings(curvedFromModel(r), historyInput.withdrawn, today, r, historyInput.closes);
+    })(),
+    netWorthDaily: netWorthByDay(historyInput),
     cards: cardSummaries(accounts, db.cardBills(), transactions, today),
     rates: { cdi: db.referenceRate(), ipca: db.ipcaProjection() },
     spending: {
@@ -73,14 +118,31 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     accounts,
     investments,
     liabilities,
-    recentTransactions: transactions.slice(0, 300),
+    recentTransactions: transactions.slice(0, 3000),
+    fixedExpenses: db.fixedExpenses(),
+    cancelledSubs: db.getSetting<Record<string, string>>('cancelledSubs', {}),
+    firstSeen: db.firstSeen(),
+    cdiIndex: (() => {
+      // CDI acumulado dia a dia (base 1 no primeiro dia), para comparar cada aplicação com o CDI do período.
+      const daily = db.getSetting<Record<string, number>>('cdiDaily', {});
+      let idx = 1;
+      return Object.keys(daily).sort().map((d) => [d, (idx *= 1 + daily[d] / 100)] as [string, number]);
+    })(),
+    ...(() => {
+      // IPCA acumulado desde o primeiro dia do histórico do CDI (ou 3 anos), para a comparação da carteira com a inflação.
+      const first = Object.keys(db.getSetting<Record<string, number>>('cdiDaily', {})).sort()[0];
+      const from = first ? first.slice(0, 7) : addMonths(month, -36);
+      const { index, officialThrough } = buildIpcaIndex(db.getSetting<Record<string, number>>('ipcaMonthly', {}), from, month, db.ipcaProjection());
+      return { ipcaIndex: index, ipcaOfficialThrough: officialThrough };
+    })(),
+    goals: db.getSetting<Goal[]>('goals', []),
     lastSync: status,
   };
 }
 
 const num = (v: unknown) => (v === '' || v === null || v === undefined ? null : Number(v));
 
-export function createApp({ db, status, runSync, password, today, pluggy, quote = (c, cur) => fetchQuote(c, fetch, cur === 'USD' ? '' : undefined, cur) }: AppDeps) {
+export function createApp({ db, status, runSync, password, today, pluggy, fetcher, quote = (c, cur) => fetchQuote(c, fetch, cur === 'USD' ? '' : undefined, cur) }: AppDeps) {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
   app.use(express.text({ limit: '5mb', type: ['text/*', 'application/x-ofx'] }));
@@ -98,6 +160,7 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
 
   const api = express.Router();
   api.get('/dashboard', (_req, res) => {
+    db.materializeFixed(today?.() ?? todayBr());
     res.json(buildDashboard(db, status, today?.()));
   });
   api.get('/meta', (_req, res) => res.json({ categories: CATEGORIES, assetClasses: ASSET_CLASSES }));
@@ -151,6 +214,35 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
   api.get('/settings', (_req, res) =>
     res.json({ targets: db.targets(), budgets: db.budgets(), referenceRate: db.referenceRate(), ipcaProjection: db.ipcaProjection() }),
   );
+  api.put('/subscriptions/cancelled', (req, res) => {
+    const key = String(req.body?.key ?? '').slice(0, 80);
+    if (!key) return void res.status(400).json({ error: 'Assinatura não informada.' });
+    const map = { ...db.getSetting<Record<string, string>>('cancelledSubs', {}) };
+    if (req.body?.cancelled) map[key] = today?.() ?? todayBr();
+    else delete map[key];
+    db.setSetting('cancelledSubs', map);
+    res.json(map);
+  });
+  api.put('/goals', (req, res) => {
+    const goals = sanitizeGoals(req.body, today?.() ?? todayBr());
+    db.setSetting('goals', goals);
+    res.json(goals);
+  });
+  api.put('/fixed-expenses', (req, res) => {
+    const list = Array.isArray(req.body) ? req.body : [];
+    const clean = list
+      .filter((f: Partial<FixedExpense>) => f && f.description && Number(f.amount) > 0 && CATEGORIES.includes(f.category as Category))
+      .map((f: FixedExpense, i: number) => ({
+        id: String(f.id || `f${Date.now()}${i}`).replace(/[^\w-]/g, ''),
+        description: String(f.description).slice(0, 80),
+        amount: Math.abs(Number(f.amount)),
+        category: f.category,
+        day: Math.min(28, Math.max(1, Number(f.day) || 5)),
+        since: /^\d{4}-\d{2}$/.test(f.since) ? f.since : (today?.() ?? todayBr()).slice(0, 7),
+      }));
+    db.saveFixedExpenses(clean, today?.() ?? todayBr());
+    res.json(clean);
+  });
   api.put('/settings', (req, res) => {
     const { targets, budgets, referenceRate, ipcaProjection } = req.body ?? {};
     if (ipcaProjection !== undefined) db.setSetting('ipcaProjection', Number(ipcaProjection));
@@ -216,6 +308,26 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
     recordSnapshot(db);
     res.status(201).json(a);
   });
+  // Veículo pela Tabela FIPE: cria o bem e passa a atualizar o valor todo mês.
+  api.post('/vehicles', async (req, res) => {
+    const b = req.body ?? {};
+    const fipeCode = String(b.fipeCode ?? '').trim();
+    const yearId = String(b.yearId ?? '').trim();
+    if (!/^\d{6}-\d$/.test(fipeCode) || !/^\d{4}-\d$/.test(yearId)) return void res.status(400).json({ error: 'Informe o código FIPE (ex.: 024197-0) e o ano-combustível como a FIPE lista (ex.: 2023-5 para flex).' });
+    const id = `manual:veiculo:${fipeCode}:${yearId}`;
+    const prev = db.accounts().find((a) => a.id === id);
+    db.upsertAccount({ id, source: 'manual', institution: 'Veículo', name: String(b.name || prev?.name || 'Carro'), kind: 'bem', balance: prev?.balance ?? Number(b.balance ?? 0), updatedAt: new Date().toISOString() });
+    const list = db.getSetting<Vehicle[]>('vehicles', []).filter((v) => v.accountId !== id);
+    list.push({ accountId: id, fipeCode, yearId });
+    db.setSetting('vehicles', list);
+    try {
+      await refreshVehicles(db, fetcher ?? fetch, today?.() ?? todayBr(), true);
+    } catch (e) {
+      return void res.status(201).json({ id, warning: `Cadastrado, mas a FIPE não respondeu agora (${(e as Error).message}).` });
+    }
+    recordSnapshot(db);
+    res.status(201).json({ id, vehicle: db.getSetting<Vehicle[]>('vehicles', []).find((v) => v.accountId === id) });
+  });
   api.delete('/accounts/:id', (req, res) => {
     db.remove('accounts', req.params.id);
     res.json({ ok: true });
@@ -238,6 +350,13 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
       price,
       balance,
       updatedAt: new Date().toISOString(),
+      // Opcional: título fora do Open Finance (ex.: Tesouro que a conexão não trouxe).
+      amountOriginal: num(b.amountOriginal),
+      purchaseDate: b.purchaseDate ?? null,
+      dueDate: b.dueDate ?? null,
+      rateType: b.rateType ?? null,
+      rate: num(b.rate),
+      fixedRate: num(b.fixedRate),
     };
     db.upsertInvestment(i);
     recordSnapshot(db);
@@ -250,7 +369,7 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
   api.post('/foreign-positions', async (req, res) => {
     const b = req.body ?? {};
     const ticker = String(b.ticker ?? '').trim().toUpperCase();
-    if (ticker && !/^[A-Z][A-Z0-9.\-]{0,9}$/.test(ticker)) return void res.status(400).json({ error: 'Ticker inválido (ex.: VOO, AAPL, BRK-B).' });
+    if (ticker && !/^[A-Z0-9][A-Z0-9.\-]{0,15}$/.test(ticker)) return void res.status(400).json({ error: 'Ticker inválido (ex.: VOO, AAPL, BRK-B ou o código Yahoo de um fundo, como 0P0000XXXX.F).' });
     const name = String(b.name ?? '').trim();
     const kind: 'ticker' | 'bond' | 'fund' | 'cash' = ticker ? 'ticker' : !name ? 'cash' : b.kind === 'bond' || b.dueDate ? 'bond' : 'fund';
     const slug = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
@@ -303,6 +422,19 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
     recordSnapshot(db);
     res.json(i);
   });
+  // Data e valor de compra (em R$) de uma aplicação que o banco não informa. Em dólar: usd × câmbio do dia da compra.
+  api.post('/investments/:id/purchase', (req, res) => {
+    const b = req.body ?? {};
+    const id = String(req.params.id);
+    if (!db.investments().some((i) => i.id === id)) return void res.status(404).json({ error: 'Aplicação não encontrada.' });
+    const date = typeof b.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : null;
+    const amount = num(b.amount) ?? (num(b.usd) && num(b.fx) ? num(b.usd)! * num(b.fx)! : null);
+    if (!date || !amount || !(amount > 0)) return void res.status(400).json({ error: 'Informe a data (AAAA-MM-DD) e o valor aplicado em reais (ou usd e fx).' });
+    const all = db.getSetting<Record<string, { date: string; amount: number }>>('purchaseOverrides', {});
+    all[id] = { date, amount };
+    db.setSetting('purchaseOverrides', all);
+    res.json({ id, date, amount });
+  });
   api.delete('/investments/:id', (req, res) => {
     db.remove('investments', req.params.id);
     res.json({ ok: true });
@@ -327,6 +459,14 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
   api.delete('/liabilities/:id', (req, res) => {
     db.remove('liabilities', req.params.id);
     res.json({ ok: true });
+  });
+
+  // Logo de uma marca do catálogo: buscado no site dela na primeira vez e guardado em data/logos.
+  api.get('/logo/:id', async (req, res) => {
+    const logo = await brandLogo(String(req.params.id)).catch(() => null);
+    if (!logo) return void res.status(404).end();
+    res.set({ 'Content-Type': logo.type, 'Cache-Control': 'public, max-age=604800', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'X-Content-Type-Options': 'nosniff' });
+    res.sendFile(logo.file);
   });
 
   app.use('/api', api);

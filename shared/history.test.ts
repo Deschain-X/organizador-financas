@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  curveValue,
   cardSummaries,
   foreignGain,
   incomeTaxRate,
@@ -8,6 +9,8 @@ import {
   isTaxExempt,
   maturityProjection,
   monthEnd,
+  assetProjection,
+  netWorthByDay,
   netWorthByMonth,
   projectedAnnualRate,
   rateLabel,
@@ -182,5 +185,55 @@ describe('cartões', () => {
     const [c] = cardSummaries(accounts, bills, [tx('k', '2026-12-02', -300), tx('k', '2026-11-15', -200), tx('k', '2026-12-04', 900, 'Pagamento de fatura')], '2026-12-12');
     expect(c).toMatchObject({ openBill: 900, availableLimit: 4100, spentThisMonth: 300, spentLastMonth: 200 });
     expect(c.bills.map((b) => b.dueDate)).toEqual(['2026-10-03', '2026-11-03']);
+  });
+});
+
+describe('patrimônio dia a dia', () => {
+  it('desfaz os lançamentos de depois de cada dia', () => {
+    const conta: Account = { id: 'c', source: 'pluggy', institution: 'Nubank', name: 'Conta', kind: 'conta', balance: 1000, updatedAt: '' };
+    const rows = netWorthByDay({
+      today: '2026-12-03', accounts: [conta], investments: [], withdrawn: [], liabilities: [],
+      transactions: [tx('c', '2026-12-02', -200), tx('c', '2026-12-03', 500)],
+    });
+    expect(rows.map((r) => r.date)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
+    expect(rows.map((r) => r.netWorth)).toEqual([700, 500, 1000]);
+  });
+});
+
+describe('projeção por aplicação', () => {
+  it('usa a taxa de cada uma e cai para 12 meses ou CDI', () => {
+    const r = { cdi: 10, ipca: 4 };
+    const [pre, fundo, acao] = assetProjection([
+      inv({ id: 'a', balance: 10000, fixedRate: 12 }),
+      inv({ id: 'b', balance: 5000, twelveMonthRate: 80 }),
+      inv({ id: 'c', balance: 1000, assetClass: 'Ações' }),
+      inv({ id: 'd', balance: 0, fixedRate: 12 }),
+    ], r, 2);
+    expect(pre.basis).toBe('contratada');
+    expect(pre.values[2]).toBeCloseTo(12544);
+    expect(fundo.rate).toBe(25);
+    expect(fundo.basis).toBe('12 meses');
+    expect(acao.basis).toBe('CDI');
+    expect(acao.monthlyYield).toBeCloseTo(1000 * (1.1 ** (1 / 12) - 1));
+  });
+});
+
+describe('curveValue', () => {
+  const base = { id: 'x', source: 'pluggy', institution: 'XP', code: null, quantity: null, price: null, updatedAt: '' } as const;
+  const r = { cdi: 14, ipca: 4.5 };
+  it('usa o bruto da conexão nos CDBs e a taxa contratada nas isentas', () => {
+    expect(curveValue({ ...base, name: 'CDB C6', assetClass: 'Renda fixa', balance: 253993.74, gross: 265100.73 }, '2026-12-12', r)).toBe(265100.73);
+    const cra = { ...base, name: 'CRA Minerva', assetClass: 'Renda fixa' as const, balance: 43555.75, gross: 43555.75, amountOriginal: 48191.95, purchaseDate: '2024-07-19', rateType: null, fixedRate: 12.3, dueDate: '2029-03-15' };
+    const c = curveValue(cra, '2026-12-12', r);
+    // XP mostra R$ 49.907,10: juros semestrais, último pagamento em 15/09/2026.
+    expect(c).toBeGreaterThan(49000);
+    expect(c).toBeLessThan(50200);
+    // Mercado muito abaixo do aplicado: usa a curva desde a compra.
+    const mrv = { ...base, name: 'CRI MRV', assetClass: 'Renda fixa' as const, balance: 22726, amountOriginal: 31529, purchaseDate: '2026-02-23', dueDate: '2032-09-15', rateType: 'IPCA', fixedRate: 8.9 };
+    expect(curveValue(mrv, '2026-12-12', r)).toBeGreaterThan(32000);
+    expect(curveValue({ ...mrv, source: 'manual', balance: 41178.69 }, '2026-12-12', r)).toBe(41178.69);
+    // Menos da metade do aplicado: perda real, fica a mercado.
+    expect(curveValue({ ...mrv, name: 'Debêntures CVC', balance: 4921, amountOriginal: 10801 }, '2026-12-12', r)).toBe(4921);
+    expect(curveValue({ ...base, name: 'Fundo', assetClass: 'Fundos', balance: 100, gross: 101 }, '2026-12-12', r)).toBe(100); // fundo não tem curva: igual a mercado
   });
 });

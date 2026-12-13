@@ -60,8 +60,10 @@ export interface Transaction {
 export const CATEGORIES = [
   'Moradia',
   'Contas da casa',
+  'Faxina',
   'Mercado',
   'Restaurantes e delivery',
+  'Carro',
   'Transporte',
   'Saúde',
   'Educação',
@@ -75,19 +77,26 @@ export const CATEGORIES = [
   'Consultório',
   'Outros gastos',
   'Salário e renda',
+  'Atendimentos',
   'Transferências',
   'Investimentos',
   'Pagamento de fatura',
+  'Ignorado',
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /** Categorias que não são consumo (não entram no total de gastos). */
 export const NON_SPENDING: ReadonlySet<Category> = new Set<Category>([
   'Salário e renda',
+  'Atendimentos',
   'Transferências',
   'Investimentos',
   'Pagamento de fatura',
+  'Ignorado',
 ]);
+
+/** Categorias de ganho (entram na renda). */
+export const INCOME: ReadonlySet<Category> = new Set<Category>(['Salário e renda', 'Atendimentos']);
 
 export const ASSET_CLASSES = [
   'Renda fixa',
@@ -138,6 +147,15 @@ export interface Investment {
   fxRate?: number | null;
   /** Dólar na data da compra (para separar a variação cambial). */
   purchaseFx?: number | null;
+  /** Instituição onde a aplicação está guardada (a conexão do banco/corretora), quando difere do emissor. */
+  custody?: string | null;
+  /** Código do título como o banco informa (CETIP/ISIN/CNPJ); liga os pagamentos de juros e amortização ao ativo. */
+  ref?: string | null;
+  /** Fundos com vários aportes/resgates: custo médio das cotas de hoje e data média das compras (só para a ficha). */
+  costBasis?: number | null;
+  costDate?: string | null;
+  /** Valor bruto, antes do IR estimado (como o banco mostra). */
+  gross?: number | null;
 }
 
 export interface Liability {
@@ -161,6 +179,8 @@ export interface Snapshot {
 
 export interface NetWorthMonth {
   month: string;
+  /** registrado = saldo real gravado no fim do mês; estimado = reconstruído a partir de hoje. */
+  source?: 'registrado' | 'estimado';
   cash: number;
   invested: number;
   property: number;
@@ -200,12 +220,46 @@ export interface AllocationRow {
   diff: number | null;
 }
 
+/** Gasto fixo que não vem de banco conectado (ex.: parcela do financiamento): vira um lançamento por mês. */
+export interface FixedExpense {
+  id: string;
+  description: string;
+  /** Valor mensal, positivo. */
+  amount: number;
+  category: Category;
+  /** Dia do mês em que cai. */
+  day: number;
+  /** Primeiro mês (AAAA-MM). */
+  since: string;
+}
+
+/** Meta acompanhada no app. 'divida' = zerar o saldo devedor; as outras = chegar ao valor-alvo. */
+export interface Goal {
+  id: string;
+  name: string;
+  kind: 'patrimonio' | 'investido' | 'reserva' | 'divida';
+  /** Valor-alvo em reais (0 para dívida). */
+  target: number;
+  /** Prazo (AAAA-MM), opcional. */
+  deadline?: string | null;
+  /** Dívida acompanhada (vazio = todas). */
+  liabilityId?: string | null;
+  /** Reserva: aplicações que contam, além do dinheiro em conta. */
+  investmentIds?: string[];
+  /** Valor no dia em que a meta foi criada, para medir o avanço. */
+  startValue: number;
+  /** YYYY-MM-DD */
+  startDate: string;
+}
+
 export interface Dashboard {
   month: string;
   netWorth: { assets: number; liabilities: number; netWorth: number; cash: number; invested: number; property: number };
   history: Snapshot[];
   /** Patrimônio no fim de cada um dos últimos 12 meses (estimativa reconstruída). */
   netWorthMonthly: NetWorthMonth[];
+  /** Patrimônio em cada dia do mês corrente, até hoje (estimativa reconstruída). */
+  netWorthDaily: (Omit<NetWorthMonth, 'month'> & { date: string })[];
   cards: CardSummary[];
   /** Projeções usadas no valor no vencimento (% ao ano). */
   rates: { cdi: number; ipca: number };
@@ -222,5 +276,24 @@ export interface Dashboard {
   investments: Investment[];
   liabilities: Liability[];
   recentTransactions: Transaction[];
+  fixedExpenses: FixedExpense[];
+  /** Assinaturas marcadas como canceladas: chave do comerciante → data em que marcou. */
+  cancelledSubs: Record<string, string>;
+  /** Rendimento da carteira em 12 meses que não caiu em conta. */
+  portfolioEarnings: { accrued: number; estimated: number; byClass: { assetClass: string; gain: number }[] };
+  /** Patrimônio mês a mês com a renda fixa na curva (mesma reconstrução, partindo do valor na curva de hoje). */
+  netWorthMonthlyCurve?: Dashboard['netWorthMonthly'];
+  portfolioEarningsCurve?: { accrued: number; estimated: number; byClass: { assetClass: string; gain: number }[] };
+  /** Preenchido no navegador: a base única da carteira no modo escolhido (shared/model.ts). */
+  model?: import('./model').Model;
+  /** CDI acumulado por dia útil [data, índice], do Banco Central. */
+  cdiIndex: [string, number][];
+  /** Primeiro dia em que o app registrou cada aplicação (valor líquido e bruto), para medir dali em diante. */
+  firstSeen?: Record<string, { date: string; balance: number; gross: number | null }>;
+  /** IPCA acumulado no fim de cada mês [data, índice], do Banco Central (IBGE); meses sem número oficial usam a projeção. */
+  ipcaIndex: [string, number][];
+  /** Último mês com IPCA oficial (AAAA-MM); null = tudo pela projeção. */
+  ipcaOfficialThrough: string | null;
+  goals: Goal[];
   lastSync: { pluggy: string | null; quotes: string | null; error: string | null };
 }

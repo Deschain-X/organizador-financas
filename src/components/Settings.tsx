@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ASSET_CLASSES, CATEGORIES, NON_SPENDING, type Dashboard } from '../../shared/types';
 import { api, brl, usd } from '../api';
 import { BankConnections } from './BankConnections';
+import { Download, Globe, ListChecks, PenLine, Percent, Target } from 'lucide-react';
+import { Ic } from './Ic';
 
 type Kind = 'accounts' | 'investments' | 'liabilities';
 
@@ -58,7 +60,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       <BankConnections reload={reload} />
 
       <div className="card">
-        <h2>Alocação-alvo da carteira</h2>
+        <h2><Ic icon={Target} tone="gold" size="sm" />Alocação-alvo da carteira</h2>
         <p className="muted">Quanto da carteira você quer em cada classe. Precisa somar 100%.</p>
         <form className="inline" onSubmit={(e) => { e.preventDefault(); void run(() => api.saveSettings({ targets }), 'Metas salvas.'); }}>
           {ASSET_CLASSES.map((c) => (
@@ -72,7 +74,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>Orçamento mensal por categoria</h2>
+        <h2><Ic icon={ListChecks} tone="gold" size="sm" />Orçamento mensal por categoria</h2>
         <p className="muted">Deixe em branco as categorias sem limite.</p>
         <form className="inline" onSubmit={(e) => { e.preventDefault(); void run(() => api.saveSettings({ budgets }), 'Orçamentos salvos.'); }}>
           {CATEGORIES.filter((c) => !NON_SPENDING.has(c)).map((c) => (
@@ -93,7 +95,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>Projeções de CDI e IPCA</h2>
+        <h2><Ic icon={Percent} tone="blue" size="sm" />Projeções de CDI e IPCA</h2>
         <p className="muted">
           Usadas para calcular quanto cada título vale no vencimento e para dizer se vale mais amortizar uma dívida ou investir. Use a média que você
           espera até os vencimentos e atualize de vez em quando.
@@ -106,7 +108,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>Conta internacional (XP Global)</h2>
+        <h2><Ic icon={Globe} tone="gold" size="sm" />Conta internacional (XP Global)</h2>
         <p className="muted">
           Ela não vem pelo Open Finance: cadastre cada ativo uma vez. Ações, ETFs e REITs pelo ticker e quantidade: o preço em dólar se atualiza
           sozinho. Bonds e fundos pelo saldo e valor aplicado que aparecem no app da XP: atualize de vez em quando salvando de novo com o mesmo nome.
@@ -174,7 +176,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>Importar extrato (plano B)</h2>
+        <h2><Ic icon={Download} size="sm" />Importar extrato (plano B)</h2>
         <p className="muted">CSV da conta ou do cartão do Nubank, ou OFX de qualquer banco (BB, Caixa, XP). Lançamentos repetidos não são duplicados.</p>
         <form
           className="inline"
@@ -204,7 +206,7 @@ export function Settings({ data, reload }: { data: Dashboard; reload: () => Prom
       </div>
 
       <div className="card">
-        <h2>Cadastro manual</h2>
+        <h2><Ic icon={PenLine} tone="navy" size="sm" />Cadastro manual</h2>
         <p className="muted">Para o que a conexão automática não trouxer. Itens vindos dos bancos aparecem sozinhos e não precisam de cadastro.</p>
 
         <h3>Conta, cartão ou bem</h3>

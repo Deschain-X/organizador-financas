@@ -137,3 +137,59 @@ export async function refreshMonthlyCloses(db: DB, fetcher: Fetcher = fetch, tod
   db.setSetting('monthlyCloses', all);
   db.setSetting('monthlyClosesDate', today);
 }
+
+/**
+ * CDI diário oficial (Banco Central, série SGS 12, % ao dia), desde 2020, para comparar cada aplicação
+ * com o CDI do mesmo período. Busca só o que falta, uma vez por dia.
+ */
+export async function refreshCdi(db: DB, fetcher: Fetcher = fetch, today = new Date().toISOString().slice(0, 10)) {
+  if (db.getSetting<string>('cdiDate', '') === today) return;
+  const daily = db.getSetting<Record<string, number>>('cdiDaily', {});
+  const dates = Object.keys(daily).sort();
+  const br = (iso: string) => iso.split('-').reverse().join('/');
+  // Desde 2016, para comparar também os papéis mais antigos. A API aceita no máximo 10 anos por consulta:
+  // busca 2016–2019 uma vez (se ainda não tem) e depois só o que falta até hoje.
+  const ranges: [string, string][] = [];
+  if (!dates.length || dates[0] > '2016-01-10') ranges.push(['2016-01-01', '2019-12-31']);
+  ranges.push([dates.length && dates[dates.length - 1] > '2020-01-01' ? dates[dates.length - 1] : '2020-01-01', today]);
+  for (const [a, b] of ranges) {
+    const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json&dataInicial=${br(a)}&dataFinal=${br(b)}`;
+    const res = await fetcher(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`bcb ${res.status}`);
+    const rows = (await res.json()) as { data: string; valor: string }[];
+    for (const r of rows) {
+      const [d, m, y] = r.data.split('/');
+      daily[`${y}-${m}-${d}`] = Number(r.valor);
+    }
+  }
+  db.setSetting('cdiDaily', daily);
+  db.setSetting('cdiDate', today);
+}
+
+/**
+ * IPCA mensal oficial (IBGE, pelo Banco Central, série SGS 433, % no mês), desde 2020, para comparar a carteira
+ * com a inflação. Busca uma vez por dia; o número de cada mês sai por volta do dia 10 do mês seguinte.
+ */
+export async function refreshIpca(db: DB, fetcher: Fetcher = fetch, today = new Date().toISOString().slice(0, 10)) {
+  if (db.getSetting<string>('ipcaDate', '') === today) return;
+  const monthly = db.getSetting<Record<string, number>>('ipcaMonthly', {});
+  const months = Object.keys(monthly).sort();
+  const br = (iso: string) => iso.split('-').reverse().join('/');
+  // Desde 2016 (no máximo 10 anos por consulta): 2016–2019 uma vez, depois só o que falta.
+  const ranges: [string, string][] = [];
+  if (!months.length || months[0] > '2016-01') ranges.push(['2016-01-01', '2019-12-31']);
+  ranges.push([months.length && months[months.length - 1] >= '2020-01' ? `${months[months.length - 1]}-01` : '2020-01-01', today]);
+  for (const [a, b] of ranges) {
+    const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.433/dados?formato=json&dataInicial=${br(a)}&dataFinal=${br(b)}`;
+    const res = await fetcher(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`bcb ${res.status}`);
+    const rows = (await res.json()) as { data: string; valor: string }[];
+    for (const r of rows) {
+      const [, m, y] = r.data.split('/');
+      const v = Number(r.valor);
+      if (/^\d{4}$/.test(y) && /^\d{2}$/.test(m) && Number.isFinite(v)) monthly[`${y}-${m}`] = v;
+    }
+  }
+  db.setSetting('ipcaMonthly', monthly);
+  db.setSetting('ipcaDate', today);
+}

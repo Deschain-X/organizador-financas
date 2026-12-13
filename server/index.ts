@@ -2,10 +2,19 @@ import 'dotenv/config';
 import { createApp, recordSnapshot, type SyncStatus } from './app';
 import { openDb } from './db';
 import { allItemIds, pluggyFromEnv, syncPluggy } from './pluggy';
-import { marketOpen, refreshMonthlyCloses, refreshQuotes } from './quotes';
+import { refreshVehicles } from './fipe';
+import { marketOpen, refreshCdi, refreshIpca, refreshMonthlyCloses, refreshQuotes } from './quotes';
 
 const db = openDb();
-const status: SyncStatus = { pluggy: null, quotes: null, error: null };
+// Guarda a hora da última atualização no banco, para não aparecer "nunca" depois de reiniciar.
+const saved = db.getSetting<Partial<SyncStatus>>('syncStatus', {});
+const status: SyncStatus = new Proxy({ pluggy: saved.pluggy ?? null, quotes: saved.quotes ?? null, error: null } as SyncStatus, {
+  set(target, key, value) {
+    (target as unknown as Record<string | symbol, unknown>)[key] = value;
+    db.setSetting('syncStatus', { pluggy: target.pluggy, quotes: target.quotes });
+    return true;
+  },
+});
 const pluggy = pluggyFromEnv();
 
 async function syncBanks() {
@@ -38,6 +47,9 @@ async function runAll() {
   const banks = await syncBanks().catch((e) => ({ error: (e as Error).message }));
   const quotes = await syncQuotes();
   await refreshMonthlyCloses(db).catch(() => {});
+  await refreshCdi(db).catch((e) => console.warn('[cdi]', (e as Error).message));
+  await refreshIpca(db).catch((e) => console.warn('[ipca]', (e as Error).message));
+  await refreshVehicles(db).catch((e) => console.warn('[fipe]', (e as Error).message));
   recordSnapshot(db);
   return { banks, quotes };
 }
