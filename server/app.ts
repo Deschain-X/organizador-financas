@@ -42,7 +42,11 @@ export function recordSnapshot(db: DB, date = todayBr()) {
 export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): Dashboard {
   const month = today.slice(0, 7);
   const accounts = db.accounts();
-  const investments = db.investments();
+  const costs = db.getSetting<Record<string, { date?: string; amount?: number; multi?: boolean }>>('investmentPurchases2', {});
+  const investments = db.investments().map((i) => {
+    const c = costs[i.id];
+    return c?.multi && !i.amountOriginal ? { ...i, costBasis: c.amount ?? null, costDate: c.date ?? null } : i;
+  });
   const liabilities = db.liabilities();
   const transactions = db.transactions(`${addMonths(month, -12)}-01`);
   const targets = db.targets();
@@ -73,6 +77,11 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
           ? { ...r, assets: snap.assets, liabilities: snap.liabilities, netWorth: snap.netWorth, source: 'registrado' as const }
           : { ...r, source: 'estimado' as const };
       });
+    })(),
+    netWorthMonthlyCurve: (() => {
+      const r = { cdi: db.referenceRate(), ipca: db.ipcaProjection() };
+      const curved = investments.map((i) => ({ ...i, balance: curveValue(i, today, r) }));
+      return netWorthByMonth({ ...historyInput, investments: curved }).map((x) => ({ ...x, source: 'estimado' as const }));
     })(),
     portfolioEarnings: portfolioEarnings(investments, historyInput.withdrawn, today, { cdi: db.referenceRate(), ipca: db.ipcaProjection() }, historyInput.closes),
     // O mesmo rendimento com a renda fixa avaliada na curva (taxa contratada), para o alternador "A mercado | Na curva".

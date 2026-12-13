@@ -23,7 +23,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
   const received = useMemo(() => receivedByInvestment(data.valuation?.market ?? data.investments, data.recentTransactions), [data.valuation?.market, data.investments, data.recentTransactions]);
   // Só juros/rendimentos: a amortização já sai do valor aplicado que a corretora informa.
   const paidOf = (id: string) => received.get(id)?.interest ?? 0;
-  const gainOf = (i: (typeof data.investments)[number]) => investmentGain({ ...i, balance: i.balance + paidOf(i.id) }, today);
+  const gainOf = (i: (typeof data.investments)[number]) => investmentGain({ ...i, balance: i.balance + paidOf(i.id), amountOriginal: i.amountOriginal ?? i.costBasis, purchaseDate: i.purchaseDate ?? i.costDate }, today);
   const receivedSince = [...received.values()][0]?.since ?? null;
   const withOrig = data.investments.filter((i) => i.amountOriginal && i.amountOriginal > 0);
   const origSum = withOrig.reduce((s, i) => s + i.amountOriginal!, 0);

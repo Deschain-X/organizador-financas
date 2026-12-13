@@ -473,7 +473,7 @@ describe('compra do fundo pelas movimentações', () => {
       { type: 'SELL', movementType: 'DEBIT', date: new Date('2026-08-01'), amount: 1500, netAmount: 1500, quantity: 1200 },
     ] as never, 800);
     // 800 cotas × preço médio de 1,00 = 800; data média entre as duas compras.
-    expect(p).toEqual({ date: '2026-01-06', amount: 800 });
+    expect(p).toEqual({ date: '2026-01-06', amount: 800, multi: true });
     expect(purchaseFrom([{ type: 'BUY', movementType: 'CREDIT', date: new Date('2026-02-24'), amount: 30000, netAmount: 30000 }] as never)).toEqual({ date: '2026-02-24', amount: 30000 });
     expect(purchaseFrom([{ type: 'BUY', date: new Date('2026-01-01'), amount: 10 }, { type: 'SELL', date: new Date('2026-02-01'), amount: 5 }] as never, 3)).toBeNull();
   });

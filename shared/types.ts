@@ -151,6 +151,9 @@ export interface Investment {
   custody?: string | null;
   /** Código do título como o banco informa (CETIP/ISIN/CNPJ); liga os pagamentos de juros e amortização ao ativo. */
   ref?: string | null;
+  /** Fundos com vários aportes/resgates: custo médio das cotas de hoje e data média das compras (só para a ficha). */
+  costBasis?: number | null;
+  costDate?: string | null;
   /** Valor bruto, antes do IR estimado (como o banco mostra). */
   gross?: number | null;
 }
@@ -278,6 +281,8 @@ export interface Dashboard {
   cancelledSubs: Record<string, string>;
   /** Rendimento da carteira em 12 meses que não caiu em conta. */
   portfolioEarnings: { accrued: number; estimated: number; byClass: { assetClass: string; gain: number }[] };
+  /** Patrimônio mês a mês com a renda fixa na curva (mesma reconstrução, partindo do valor na curva de hoje). */
+  netWorthMonthlyCurve?: Dashboard['netWorthMonthly'];
   portfolioEarningsCurve?: { accrued: number; estimated: number; byClass: { assetClass: string; gain: number }[] };
   /** Preenchido no navegador: como a renda fixa está sendo avaliada e a diferença para a outra forma. */
   valuation?: { curve: boolean; delta: number; market: Investment[] };

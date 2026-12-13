@@ -58,7 +58,7 @@ export function receivedByInvestment(investments: Investment[], transactions: Tr
   const active = investments.filter((i) => i.status !== 'withdrawn');
   const since = transactions.reduce<string | null>((m, t) => (!m || t.date < m ? t.date : m), null);
   for (const i of active) {
-    out.set(i.id, { interest: 0, amortization: 0, payments: [], since, complete: !!since && !!i.purchaseDate && i.purchaseDate >= since });
+    out.set(i.id, { interest: 0, amortization: 0, payments: [], since, complete: !!since && !!(i.purchaseDate ?? i.costDate) && (i.purchaseDate ?? i.costDate)! >= since });
   }
   for (const t of transactions) {
     if (t.amount <= 0) continue;
@@ -66,7 +66,7 @@ export function receivedByInvestment(investments: Investment[], transactions: Tr
     if (SKIP.test(d)) continue;
     const kind: PaymentKind | null = AMORT.test(d) ? 'amortizacao' : INCOME.test(d) ? 'juros' : null;
     if (!kind) continue;
-    const targets = matchPayment(t.description, active).filter((i) => !i.purchaseDate || t.date >= i.purchaseDate);
+    const targets = matchPayment(t.description, active).filter((i) => !(i.purchaseDate ?? i.costDate) || t.date >= (i.purchaseDate ?? i.costDate)!);
     if (!targets.length) continue;
     const weight = targets.reduce((s, i) => s + Math.max(i.balance, 1), 0);
     for (const i of targets) {

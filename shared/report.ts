@@ -70,8 +70,10 @@ export interface AssetMetrics {
 export function assetMetrics(i: Investment, all: Investment[], cdiIndex: [string, number][], today: string, rec?: ReceivedSummary): AssetMetrics {
   const market = i.balance;
   const gross = Math.max(i.gross ?? market, market);
-  const applied = i.amountOriginal && i.amountOriginal > 0 ? i.amountOriginal : null;
-  const heldDays = i.purchaseDate ? days(i.purchaseDate, today) : null;
+  const cost = i.amountOriginal && i.amountOriginal > 0 ? i.amountOriginal : i.costBasis && i.costBasis > 0 ? i.costBasis : null;
+  const applied = cost;
+  const bought = i.purchaseDate ?? i.costDate ?? null;
+  const heldDays = bought ? days(bought, today) : null;
   // Só juros/rendimentos entram no ganho. A amortização devolve principal e a corretora já abate do valor aplicado
   // que informa (o custo passa a ser o que sobrou), então somá-la contaria o mesmo dinheiro duas vezes.
   const paid = rec ? rec.interest : 0;
@@ -82,7 +84,7 @@ export function assetMetrics(i: Investment, all: Investment[], cdiIndex: [string
   // Só CDB/LCI/LCA/RDB pagam tudo no vencimento com certeza; debêntures, CRI, CRA e Tesouro podem pagar juros ou amortizar.
   const fixedIncome = i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto';
   const paysCoupons = COUPON_PAYERS.test(i.name) || (fixedIncome && !FGC_ELIGIBLE.test(i.name));
-  const cdiPct = i.purchaseDate && i.currency !== 'USD' ? cdiBetween(cdiIndex, i.purchaseDate, today) : null;
+  const cdiPct = bought && i.currency !== 'USD' ? cdiBetween(cdiIndex, bought, today) : null;
   let cdiNote: string | null = null;
   const fullHistory = !!rec?.complete;
   if (cdiPct !== null && paysCoupons && !fullHistory) cdiNote = (rec?.since ? `Este papel paga juros ou amortiza e o extrato só começa em ${rec.since.split('-').reverse().join('/')}: os pagamentos de antes não entram, então a comparação com o CDI não seria justa.` : 'Este tipo de papel costuma pagar juros ou amortizar: o valor de hoje não inclui o que já caiu na conta, então a comparação com o CDI não seria justa.');

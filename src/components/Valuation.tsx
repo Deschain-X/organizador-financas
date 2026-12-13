@@ -22,7 +22,7 @@ export function useValuation(): [boolean, (curve: boolean) => void] {
 
 /**
  * Os dados do app na forma escolhida. Na curva, cada aplicação vale pela taxa contratada e os totais,
- * a alocação, as projeções e o rendimento acompanham. O histórico mês a mês continua a mercado.
+ * a alocação, as projeções, o rendimento e a evolução mês a mês acompanham.
  */
 export function valuedView(data: Dashboard, curve: boolean): Dashboard {
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
@@ -44,6 +44,7 @@ export function valuedView(data: Dashboard, curve: boolean): Dashboard {
       return { ...r, value, pct, diff: r.targetPct !== null ? (r.targetPct / 100) * invested - value : r.diff };
     }),
     portfolioEarnings: data.portfolioEarningsCurve ?? data.portfolioEarnings,
+    netWorthMonthly: data.netWorthMonthlyCurve?.length ? data.netWorthMonthlyCurve : data.netWorthMonthly,
   };
 }
 

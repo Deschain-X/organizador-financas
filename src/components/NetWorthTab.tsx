@@ -56,9 +56,9 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
       <div className="kpis">
         <div className="card tile hero">
           <div className="hero-head"><div className="label"><Ic icon={Gem} />Patrimônio hoje</div><ValuationToggle curve={curve} onChange={setValuation} light /></div>
-          <div className="value"><Money value={last.netWorth + (curve ? delta : 0)} /></div>
-          <div className="sub">{curve ? `na curva; a mercado ${brl(last.netWorth)}` : `a mercado; na curva ${brl(last.netWorth + delta)}`}</div>
-          <div className="sub">Em conta {brl(last.cash)} · investido {brl(last.invested + (curve ? delta : 0))}{last.liabilities > 0 ? ` · dívidas ${brl(last.liabilities)}` : ''}</div>
+          <div className="value"><Money value={last.netWorth} /></div>
+          <div className="sub">{curve ? `na curva; a mercado ${brl(last.netWorth - delta)}` : `a mercado; na curva ${brl(last.netWorth + delta)}`}</div>
+          <div className="sub">Em conta {brl(last.cash)} · investido {brl(last.invested)}{last.liabilities > 0 ? ` · dívidas ${brl(last.liabilities)}` : ''}</div>
         </div>
         <div className="card tile">
           <div className="label"><Ic icon={TrendingUp} tone="gold" />Cresceu em 12 meses</div>
