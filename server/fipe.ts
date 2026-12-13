@@ -4,7 +4,7 @@ import type { Fetcher } from './quotes';
 
 export interface Vehicle {
   accountId: string;
-  /** Código FIPE do modelo (ex.: 024197-0) e ano-combustível (ex.: 2023-1 = 2023 flex/gasolina). */
+  /** Código FIPE do modelo (ex.: 024197-0) e ano-combustível (ex.: 2023-5 = 2023 flex; a lista vem de /cars/{código}/years). */
   fipeCode: string;
   yearId: string;
   /** Mês de referência da FIPE e preço da última atualização. */
@@ -32,8 +32,11 @@ export async function fipePrice(fipeCode: string, yearId: string, fetcher: Fetch
 
 /** Atualiza o valor de cada veículo cadastrado (uma consulta por veículo por mês). */
 export async function refreshVehicles(db: DB, fetcher: Fetcher = fetch, today = new Date().toISOString().slice(0, 10), force = false) {
-  const list = db.getSetting<Vehicle[]>('vehicles', []);
-  let changed = false;
+  const accounts = new Set(db.accounts().map((a) => a.id));
+  const all = db.getSetting<Vehicle[]>('vehicles', []);
+  // Bem apagado no app: sai da lista.
+  const list = all.filter((v) => accounts.has(v.accountId));
+  let changed = list.length !== all.length;
   for (const v of list) {
     if (!force && v.checked?.slice(0, 7) === today.slice(0, 7)) continue;
     const acc = db.accounts().find((a) => a.id === v.accountId);

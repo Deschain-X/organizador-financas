@@ -8,8 +8,9 @@ import { brandLogo } from './logos';
 import { buildIpcaIndex } from '../shared/benchmark';
 import { sanitizeGoals } from '../shared/goals';
 import { refreshVehicles, type Vehicle } from './fipe';
+import { buildModel } from '../shared/model';
 import type { Fetcher } from './quotes';
-import { cardSummaries, curveValue, netWorthByDay, netWorthByMonth, portfolioEarnings } from '../shared/history';
+import { cardSummaries, netWorthByDay, netWorthByMonth, portfolioEarnings } from '../shared/history';
 import { ASSET_CLASSES, CATEGORIES, type Category, type Dashboard, type FixedExpense, type Goal, type Investment, type Liability, type Account } from '../shared/types';
 import type { DB } from './db';
 import { parseStatement } from './importers';
@@ -70,6 +71,11 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     transactions,
     closes: db.getSetting<Record<string, Record<string, number>>>('monthlyCloses', {}),
   };
+  // Valores na curva saem da mesma base única do navegador (shared/model.ts), para histórico e telas baterem.
+  const curvedFromModel = (r: { cdi: number; ipca: number }) => {
+    const m = buildModel({ investments, recentTransactions: transactions, rates: r }, 'curva', today);
+    return investments.map((i) => (m.byId.has(i.id) ? { ...i, balance: m.byId.get(i.id)!.curve } : i));
+  };
   const monthly = Array.from({ length: 12 }, (_, i) => addMonths(month, i - 11)).map((m) => ({ month: m, ...monthTotals(transactions, m) }));
 
   return {
@@ -89,14 +95,13 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     })(),
     netWorthMonthlyCurve: (() => {
       const r = { cdi: db.referenceRate(), ipca: db.ipcaProjection() };
-      const curved = investments.map((i) => ({ ...i, balance: curveValue(i, today, r) }));
-      return netWorthByMonth({ ...historyInput, investments: curved }).map((x) => ({ ...x, source: 'estimado' as const }));
+      return netWorthByMonth({ ...historyInput, investments: curvedFromModel(r) }).map((x) => ({ ...x, source: 'estimado' as const }));
     })(),
     portfolioEarnings: portfolioEarnings(investments, historyInput.withdrawn, today, { cdi: db.referenceRate(), ipca: db.ipcaProjection() }, historyInput.closes),
     // O mesmo rendimento com a renda fixa avaliada na curva (taxa contratada), para o alternador "A mercado | Na curva".
     portfolioEarningsCurve: (() => {
       const r = { cdi: db.referenceRate(), ipca: db.ipcaProjection() };
-      return portfolioEarnings(investments.map((i) => ({ ...i, balance: curveValue(i, today, r) })), historyInput.withdrawn, today, r, historyInput.closes);
+      return portfolioEarnings(curvedFromModel(r), historyInput.withdrawn, today, r, historyInput.closes);
     })(),
     netWorthDaily: netWorthByDay(historyInput),
     cards: cardSummaries(accounts, db.cardBills(), transactions, today),
@@ -308,7 +313,7 @@ export function createApp({ db, status, runSync, password, today, pluggy, fetche
     const b = req.body ?? {};
     const fipeCode = String(b.fipeCode ?? '').trim();
     const yearId = String(b.yearId ?? '').trim();
-    if (!/^\d{6}-\d$/.test(fipeCode) || !/^\d{4}-\d$/.test(yearId)) return void res.status(400).json({ error: 'Informe o código FIPE (ex.: 024197-0) e o ano (ex.: 2023-1).' });
+    if (!/^\d{6}-\d$/.test(fipeCode) || !/^\d{4}-\d$/.test(yearId)) return void res.status(400).json({ error: 'Informe o código FIPE (ex.: 024197-0) e o ano-combustível como a FIPE lista (ex.: 2023-5 para flex).' });
     const id = `manual:veiculo:${fipeCode}:${yearId}`;
     const prev = db.accounts().find((a) => a.id === id);
     db.upsertAccount({ id, source: 'manual', institution: 'Veículo', name: String(b.name || prev?.name || 'Carro'), kind: 'bem', balance: prev?.balance ?? Number(b.balance ?? 0), updatedAt: new Date().toISOString() });

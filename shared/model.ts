@@ -193,7 +193,7 @@ export function viewOf(data: Dashboard, mode: Mode, today: string): Dashboard {
   const nwTotal = { ...data.netWorth, invested, assets: data.netWorth.assets + delta, netWorth: data.netWorth.netWorth + delta };
   // O mês de hoje na evolução é o próprio patrimônio de hoje (mesma base), nos dois modos; meses passados são reconstruções.
   const series = (curveMode && data.netWorthMonthlyCurve?.length ? data.netWorthMonthlyCurve : data.netWorthMonthly).map((r) =>
-    r.month === data.month ? { ...r, assets: nwTotal.assets, liabilities: nwTotal.liabilities, netWorth: nwTotal.netWorth } : r,
+    r.month === data.month ? { ...r, cash: nwTotal.cash, invested: nwTotal.invested, assets: nwTotal.assets, liabilities: nwTotal.liabilities, netWorth: nwTotal.netWorth } : r,
   );
   return {
     ...data,
