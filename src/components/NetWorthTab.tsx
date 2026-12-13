@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { brandOf } from '../../shared/brands';
 import { BrandMark } from './BrandLogo';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Building2, CalendarDays, Car, Home, ChartColumn, ChartLine, Gem, Layers, TrendingDown, TrendingUp } from 'lucide-react';
+import { Building2, CalendarDays, Car, Home, Landmark, ChartColumn, ChartLine, Gem, Layers, TrendingDown, TrendingUp } from 'lucide-react';
 import type { Dashboard } from '../../shared/types';
 import { INCOME } from '../../shared/types';
 import { isSpending, monthOf, netWorthByBank } from '../../shared/analysis';
@@ -11,6 +11,9 @@ import { useValuation, ValuationToggle } from './Valuation';
 import { brl, monthLabel, pct } from '../api';
 import { NetWorthMonthlyChart, SUN_1, SUN_2, axis, compact } from './Charts';
 import { Ic } from './Ic';
+import { impliedRate, sacSchedule } from '../../shared/loans';
+import type { Liability } from '../../shared/types';
+import { Area, AreaChart } from 'recharts';
 import { Money } from './Money';
 
 /** Aba Patrimônio: evolução mês a mês, variação de cada mês e de onde ela veio (sobra do trabalho x rendimento). */
@@ -145,6 +148,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
           Cada aplicação entra no banco ou corretora onde está guardada, não no emissor do título; a fatura aberta do cartão e o financiamento descontam do banco de origem.</p>
       </div>
 
+      {data.liabilities.filter((l) => sacSchedule(l, data.month)).map((l) => <LoanCard key={l.id} loan={l} month={data.month} />)}
       <div className="card">
         <h2><Ic icon={ChartLine} size="sm" />Progressão do patrimônio</h2>
         <NetWorthMonthlyChart rows={data.netWorthMonthly} />
@@ -201,8 +205,8 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
                 <th className="num hide-sm">Dívidas</th>
                 <th className="num">Patrimônio</th>
                 <th className="num">Variação</th>
-                <th className="num hide-sm">Sobra do trabalho</th>
-                <th className="num hide-sm">Rendimentos e ajustes</th>
+                <th className="num hide-sm" title="Ganhos do trabalho menos gastos">Sobra</th>
+                <th className="num hide-sm" title="Juros, valorização, câmbio e erros da estimativa">Rendimentos</th>
               </tr>
             </thead>
             <tbody>
@@ -237,6 +241,56 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
           Os meses anteriores são estimados a partir dos saldos de hoje; imóvel, carro e financiamento entram pelo valor de hoje em todos os meses. "Rendimentos e ajustes" é a variação que não veio da sobra do trabalho: juros, valorização, câmbio e também erros da estimativa nos meses estimados (por isso alguns meses podem sair negativos sem ter havido perda). O rendimento real da carteira está em Custo e ganhos.
         </p>
       </div>
+    </div>
+  );
+}
+
+
+/** Financiamento: parcelas futuras projetadas no SAC (amortização fixa, juros e seguros caindo com o saldo). */
+function LoanCard({ loan, month }: { loan: Liability; month: string }) {
+  const rows = sacSchedule(loan, month)!;
+  const rate = impliedRate(loan);
+  const total = rows.reduce((s, r) => s + r.payment, 0);
+  const last = rows[rows.length - 1];
+  const at = (k: number) => rows[Math.min(k, rows.length - 1)];
+  const yearly = rows.filter((r) => r.n === 1 || r.n % 12 === 1 || r.n === rows.length);
+  const marks = [1, 13, 61, 121, 181, 241].filter((k) => k <= rows.length).map((k) => at(k - 1));
+  const chart = yearly.map((r) => ({ label: r.month.slice(0, 4), saldo: r.balanceAfter + r.amortization, parcela: r.payment }));
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h2><Ic icon={Landmark} tone="blue" size="sm" />{loan.name} · {loan.institution}</h2>
+      </div>
+      <div className="kpis">
+        <div className="card tile"><div className="label">Saldo devedor hoje</div><div className="value">{brl(loan.outstanding)}</div><div className="sub">{rows.length} parcelas restantes</div></div>
+        <div className="card tile"><div className="label">Parcela agora</div><div className="value">{brl(rows[0].payment)}</div><div className="sub">em 12 meses {brl(at(12).payment)} · em 5 anos {brl(at(60).payment)}</div></div>
+        <div className="card tile"><div className="label">Quitação</div><div className="value">{monthLabel(last.month)}</div><div className="sub">última parcela ≈ {brl(last.payment)}</div></div>
+        <div className="card tile"><div className="label">Ainda a pagar</div><div className="value">{brl(total)}</div><div className="sub">{brl(total - loan.outstanding)} de juros e seguros{rate ? ` (≈ ${pct(rate.annual)} a.a.)` : ''}</div></div>
+      </div>
+      <div style={{ height: 200 }}>
+        <ResponsiveContainer>
+          <AreaChart data={chart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <XAxis dataKey="label" {...axis} interval="preserveStartEnd" minTickGap={24} />
+            <YAxis {...axis} tickFormatter={(v) => compact(Number(v))} width={52} />
+            <Tooltip formatter={(v) => brl(Number(v))} labelFormatter={(l) => `Início de ${l}`} />
+            <Area type="monotone" dataKey="saldo" name="Saldo devedor" stroke="var(--series-1)" fill="var(--series-1)" fillOpacity={0.15} strokeWidth={2} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <table className="month-table">
+        <thead><tr><th>Parcela</th><th>Mês</th><th className="num">Valor</th><th className="num hide-sm">Amortização</th><th className="num hide-sm">Juros e seguros</th><th className="num">Saldo depois</th></tr></thead>
+        <tbody>
+          {marks.map((r) => (
+            <tr key={r.n}><td>{r.n}ª</td><td>{monthLabel(r.month)}</td><td className="num"><b>{brl(r.payment)}</b></td><td className="num hide-sm">{brl(r.amortization)}</td><td className="num hide-sm">{brl(r.interest)}</td><td className="num">{brl(r.balanceAfter)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted">
+        Projeção pelo sistema SAC, o da Caixa: a amortização é fixa ({brl(rows[0].amortization)} por mês = saldo ÷ parcelas) e a parte de juros e seguros
+        acompanha o saldo, calibrada pela parcela de hoje. Não inclui a correção pela TR (que pode subir um pouco o saldo e as parcelas) nem amortizações extras.
+        Atualize o saldo pelo app da Caixa de tempos em tempos.
+      </p>
     </div>
   );
 }
