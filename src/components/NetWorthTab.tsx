@@ -201,8 +201,8 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
                 <th className="num hide-sm">Dívidas</th>
                 <th className="num">Patrimônio</th>
                 <th className="num">Variação</th>
-                <th className="num hide-sm">Sobra do trabalho</th>
-                <th className="num hide-sm">Rendimentos e ajustes</th>
+                <th className="num hide-sm" title="Ganhos do trabalho menos gastos">Sobra</th>
+                <th className="num hide-sm" title="Juros, valorização, câmbio e erros da estimativa">Rendimentos</th>
               </tr>
             </thead>
             <tbody>
