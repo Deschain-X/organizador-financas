@@ -193,15 +193,24 @@ export function withdrawalFrom(txs: InvestmentTransaction[]): { date: string; am
   return { date: last, amount };
 }
 
-/** Valor aplicado e data da primeira compra, pelas movimentações (para fundos que não informam). */
-export function purchaseFrom(txs: InvestmentTransaction[]): { date: string; amount: number } | null {
+/**
+ * Valor aplicado e data da compra, pelas movimentações (para fundos que não informam).
+ * Uma compra só: valor e data dela. Várias compras ou resgates: custo = cotas de hoje × preço médio das compras,
+ * e a data é a média das compras pesada pelo valor (para o "ao ano" fazer sentido).
+ */
+export function purchaseFrom(txs: InvestmentTransaction[], currentQty?: number | null): { date: string; amount: number } | null {
   const buys = txs.filter((t) => t.type === 'BUY' || (!t.type && t.movementType === 'CREDIT'));
   if (!buys.length) return null;
   const sells = txs.filter((t) => t.type === 'SELL' || (!t.type && t.movementType === 'DEBIT'));
-  const sum = (l: InvestmentTransaction[]) => l.reduce((s, t) => s + Math.abs(t.netAmount ?? t.amount ?? 0), 0);
-  const amount = sum(buys) - sum(sells);
-  const date = buys.map((t) => isoDate(t.date)).sort()[0];
-  return amount > 0 ? { date, amount } : null;
+  const amt = (t: InvestmentTransaction) => Math.abs(t.netAmount ?? t.amount ?? 0);
+  if (buys.length === 1 && !sells.length) return amt(buys[0]) > 0 ? { date: isoDate(buys[0].date), amount: amt(buys[0]) } : null;
+  const buyQty = buys.reduce((s, t) => s + Math.abs(t.quantity ?? 0), 0);
+  const buyAmt = buys.reduce((s, t) => s + amt(t), 0);
+  // Sem quantidades não dá para separar o custo do que foi resgatado.
+  if (sells.length && (!buyQty || !currentQty)) return null;
+  const amount = sells.length ? currentQty! * (buyAmt / buyQty) : buyAmt;
+  const avgTime = buys.reduce((s, t) => s + new Date(t.date).getTime() * amt(t), 0) / buyAmt;
+  return amount > 0 ? { date: new Date(avgTime).toISOString().slice(0, 10), amount } : null;
 }
 
 /** Converte a taxa do contrato para % ao ano (o Open Finance pode mandar fração e/ou taxa mensal). */
@@ -275,13 +284,13 @@ export async function syncPluggy(db: DB, client: PluggyLike, itemIds: string[], 
         }
         // Fundo sem valor aplicado/data de compra: busca as movimentações uma vez por mês e completa.
         if ((!inv.amountOriginal || !inv.purchaseDate) && client.fetchInvestmentTransactions) {
-          const cache = db.getSetting<Record<string, { checked: string; date?: string; amount?: number }>>('investmentPurchases', {});
+          const cache = db.getSetting<Record<string, { checked: string; date?: string; amount?: number }>>('investmentPurchases2', {});
           let c = cache[inv.id];
           if (!c || c.checked < now.slice(0, 7)) {
-            const p = purchaseFrom((await client.fetchInvestmentTransactions(i.id).catch(() => ({ results: [] }))).results);
+            const p = purchaseFrom((await client.fetchInvestmentTransactions(i.id).catch(() => ({ results: [] }))).results, inv.quantity);
             c = { checked: now.slice(0, 7), ...(p ?? {}) };
             cache[inv.id] = c;
-            db.setSetting('investmentPurchases', cache);
+            db.setSetting('investmentPurchases2', cache);
           }
           if (c.amount && !inv.amountOriginal) inv.amountOriginal = c.amount;
           if (c.date && !inv.purchaseDate) inv.purchaseDate = c.date;
