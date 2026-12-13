@@ -211,3 +211,12 @@ describe('suggestions', () => {
     expect(findRecurring(history, '2026-11').map((r) => r.label)).toEqual(expect.arrayContaining(['Netflix.com', 'Spotify']));
   });
 });
+
+import { categorize as cat2 } from './categorize';
+describe('estacionamento e assinaturas antes das contas da casa', () => {
+  it('Claro Parking vai para Carro e Audible para Assinaturas; Claro celular segue em Contas da casa', () => {
+    expect(cat2('CLARO PARKING', -30)).toBe('Carro');
+    expect(cat2('Audible', -19.9)).toBe('Assinaturas');
+    expect(cat2('CLARO SA', -120)).toBe('Contas da casa');
+  });
+});
