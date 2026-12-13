@@ -254,7 +254,7 @@ function LoanCard({ loan, month }: { loan: Liability; month: string }) {
   const last = rows[rows.length - 1];
   const at = (k: number) => rows[Math.min(k, rows.length - 1)];
   const yearly = rows.filter((r) => r.n === 1 || r.n % 12 === 1 || r.n === rows.length);
-  const marks = [1, 13, 61, 121, 181, 241].filter((k) => k <= rows.length).map((k) => at(k - 1));
+  const marks = [...new Set([1, 13, 61, 121, 181, 241, rows.length])].filter((k) => k <= rows.length).map((k) => at(k - 1));
   const chart = yearly.map((r) => ({ label: r.month.slice(0, 4), saldo: r.balanceAfter + r.amortization, parcela: r.payment }));
   return (
     <div className="card">
@@ -274,7 +274,7 @@ function LoanCard({ loan, month }: { loan: Liability; month: string }) {
             <XAxis dataKey="label" {...axis} interval="preserveStartEnd" minTickGap={24} />
             <YAxis {...axis} tickFormatter={(v) => compact(Number(v))} width={52} />
             <Tooltip formatter={(v) => brl(Number(v))} labelFormatter={(l) => `Início de ${l}`} />
-            <Area type="monotone" dataKey="saldo" name="Saldo devedor" stroke="var(--series-1)" fill="var(--series-1)" fillOpacity={0.15} strokeWidth={2} />
+            <Area type="linear" dataKey="saldo" name="Saldo devedor" stroke="var(--series-1)" fill="var(--series-1)" fillOpacity={0.15} strokeWidth={2} />
           </AreaChart>
         </ResponsiveContainer>
       </div>
