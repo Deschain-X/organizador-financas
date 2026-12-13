@@ -1,19 +1,12 @@
-/** Marca do app: anel de cinco fatias iguais (azul, roxo, rosa, laranja e dourado) sobre um céu de fim de tarde, com borda em degradê. */
+/** Marca do app: anel de cinco fatias iguais (azul, roxo, rosa, laranja e dourado) sobre vidro claro, com borda em degradê. */
 export function Logo({ size = 42 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 42 42" aria-hidden>
       <defs>
-      <linearGradient id="logobg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stopColor="#14143a"/>
-      <stop offset="55%" stopColor="#2a1d63"/>
-      <stop offset="100%" stopColor="#5a2488"/>
+      <linearGradient id="logobg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stopColor="#ffffff"/>
+      <stop offset="100%" stopColor="#ebe6fb"/>
       </linearGradient>
-      <radialGradient id="logoglow" cx="50%" cy="112%" r="75%">
-      <stop offset="0%" stopColor="#f2a71b" stopOpacity="0.85"/>
-      <stop offset="35%" stopColor="#f07a3a" stopOpacity="0.55"/>
-      <stop offset="65%" stopColor="#d9408f" stopOpacity="0.3"/>
-      <stop offset="100%" stopColor="#d9408f" stopOpacity="0"/>
-      </radialGradient>
       <linearGradient id="logobd" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stopColor="#7f8cf5"/>
       <stop offset="35%" stopColor="#b872e6"/>
@@ -55,10 +48,8 @@ export function Logo({ size = 42 }: { size?: number }) {
       </linearGradient>
       </defs>
       <rect x="1" y="1" width="40" height="40" rx="10" fill="url(#logobg)"/>
-      <rect x="1" y="1" width="40" height="40" rx="10" fill="url(#logoglow)"/>
-      <path d="M1 11a10 10 0 0 1 10-10h20a10 10 0 0 1 10 10v7c-12-4.5-28-4.5-40 0z" fill="url(#logosh)" clipPath="url(#logocp)"/>
-      <rect x="1.6" y="1.6" width="38.8" height="38.8" rx="9.4" fill="none" stroke="url(#logobd)" strokeWidth="1.2" strokeOpacity="0.75"/>
-      <circle cx="21" cy="21" r="11.5" fill="none" stroke="#000" strokeOpacity="0.3" strokeWidth="5.800000000000001" transform="translate(0 0.9)"/>
+      <rect x="1.6" y="1.6" width="38.8" height="38.8" rx="9.4" fill="none" stroke="url(#logobd)" strokeWidth="1.2" strokeOpacity="0.9"/>
+      <circle cx="21" cy="21" r="11.5" fill="none" stroke="#3a2476" strokeOpacity="0.18" strokeWidth="5.800000000000001" transform="translate(0 0.9)"/>
       <path d="M23.920 6.899A14.4 14.4 0 0 1 33.509 13.866Q34.183 15.205 32.809 15.809L30.246 16.936Q28.873 17.539 28.153 16.225A8.6 8.6 0 0 0 23.330 12.722Q21.859 12.443 22.008 10.950L22.288 8.164Q22.438 6.672 23.920 6.899Z" fill="url(#logog0)"/>
       <path d="M23.632 8.014A13.25 13.25 0 0 1 32.537 14.484" fill="none" stroke="#fff" strokeOpacity="0.38" strokeWidth="0.7" strokeLinecap="round"/>
       <path d="M35.313 19.419A14.4 14.4 0 0 1 31.650 30.692Q30.585 31.747 29.586 30.627L27.723 28.538Q26.724 27.418 27.751 26.327A8.6 8.6 0 0 0 29.593 20.658Q29.404 19.172 30.869 18.853L33.605 18.258Q35.071 17.940 35.313 19.419Z" fill="url(#logog1)"/>
