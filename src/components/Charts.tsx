@@ -11,11 +11,33 @@ export const axis = { stroke: 'var(--text-secondary)', fontSize: 11.5, tickLine:
 const grid = <CartesianGrid vertical={false} stroke="var(--grid)" />;
 
 /**
- * Cores das classes da carteira, sempre na mesma ordem (azul, laranja, roxo, dourado, rosa e azul-céu; os valores ficam em --class-1 a --class-6 no styles.css).
+ * Cores das classes da carteira, sempre na mesma ordem (roxo, laranja, azul, dourado, rosa e azul-céu; os valores ficam em --class-1 a --class-6 no styles.css).
  * Conferidas com o validador de paleta (faixa de luminosidade e separação para daltonismo).
  */
 export const CLASS_COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--class-${n})`);
 export const classColor = (i: number) => (i < CLASS_COLORS.length ? CLASS_COLORS[i] : 'var(--neutral)');
+
+/** Preenchimentos em degradê para as barras: a série principal sobe do azul ao rosa e a segunda, do laranja ao dourado. */
+export const SUN_1 = 'url(#sun-1)';
+export const SUN_2 = 'url(#sun-2)';
+/** Definições dos degradês, uma vez só na página (os gráficos apontam para elas pelo id). */
+export function SunDefs() {
+  return (
+    <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden focusable="false">
+      <defs>
+        <linearGradient id="sun-1" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor="var(--sun-1a)" />
+          <stop offset="55%" stopColor="var(--sun-1b)" />
+          <stop offset="100%" stopColor="var(--sun-1c)" />
+        </linearGradient>
+        <linearGradient id="sun-2" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor="var(--sun-2a)" />
+          <stop offset="100%" stopColor="var(--sun-2b)" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
 
 /** Ponto final destacado, com anel na cor do fundo e o valor escrito ao lado. */
 function EndDot({ cx, cy, index, count, value, color }: { cx?: number; cy?: number; index?: number; count: number; value?: number; color: string }) {
@@ -197,8 +219,8 @@ export function IncomeExpenseChart({ monthly }: { monthly: Dashboard['spending']
                 );
               }}
             />
-            <Bar dataKey="income" name="Renda" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={16} animationDuration={900} />
-            <Bar dataKey="expenses" name="Gastos" fill="var(--series-2)" radius={[4, 4, 0, 0]} maxBarSize={16} animationDuration={900} animationBegin={120} />
+            <Bar dataKey="income" name="Renda" fill={SUN_1} radius={[4, 4, 0, 0]} maxBarSize={16} animationDuration={900} />
+            <Bar dataKey="expenses" name="Gastos" fill={SUN_2} radius={[4, 4, 0, 0]} maxBarSize={16} animationDuration={900} animationBegin={120} />
           </BarChart>
         </ResponsiveContainer>
       </div>

@@ -6,7 +6,7 @@ import { CATEGORIES, NON_SPENDING, type Category, type Dashboard, type FixedExpe
 import { isSpending, monthOf } from '../../shared/analysis';
 import { api, brl, monthLabel, pct } from '../api';
 import { CatIcon } from '../categories';
-import { axis, compact } from './Charts';
+import { axis, compact, SUN_1 } from './Charts';
 import { Ic } from './Ic';
 import { GlobalValuationToggle } from './Valuation';
 import { Money } from './Money';
@@ -146,7 +146,7 @@ export function MonthlyCost({ data, reload }: { data: Dashboard; reload: () => P
                 }}
               />
               <ReferenceLine y={avg} stroke="var(--series-2)" strokeDasharray="4 4" label={{ value: `média ${compact(avg)}`, position: 'insideTopLeft', fill: 'var(--text-secondary)', fontSize: 11 }} />
-              <Bar dataKey="total" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={22} />
+              <Bar dataKey="total" fill={SUN_1} radius={[4, 4, 0, 0]} maxBarSize={22} />
             </BarChart>
           </ResponsiveContainer>
         </div>

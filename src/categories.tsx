@@ -3,12 +3,12 @@ import { ArrowLeftRight, BadgePercent, Banknote, BookOpen, BriefcaseMedical, Bui
 import type { Category } from '../shared/types';
 
 export const CATEGORY_META: Record<Category, { icon: LucideIcon; color: string }> = {
-  Moradia: { icon: House, color: '#2b4fc7' },
+  Moradia: { icon: House, color: '#4553d6' },
   'Contas da casa': { icon: PlugZap, color: '#0f7c8c' },
   Faxina: { icon: Sparkles, color: '#5b8def' },
   Mercado: { icon: ShoppingCart, color: '#3f8f5a' },
   'Restaurantes e delivery': { icon: Pizza, color: '#d0702c' },
-  Carro: { icon: CarFront, color: '#1d3a8a' },
+  Carro: { icon: CarFront, color: '#3a339f' },
   Transporte: { icon: TramFront, color: '#6a5fd0' },
   Saúde: { icon: Pill, color: '#c94a5e' },
   Educação: { icon: BookOpen, color: '#7b52b8' },
@@ -24,7 +24,7 @@ export const CATEGORY_META: Record<Category, { icon: LucideIcon; color: string }
   'Salário e renda': { icon: Banknote, color: '#15803d' },
   Atendimentos: { icon: Stethoscope, color: '#a27712' },
   Transferências: { icon: ArrowLeftRight, color: '#64748b' },
-  Investimentos: { icon: TrendingUp, color: '#a27712' },
+  Investimentos: { icon: TrendingUp, color: '#8f3fc4' },
   'Pagamento de fatura': { icon: Wallet, color: '#64748b' },
   Ignorado: { icon: EyeOff, color: '#94a3b8' },
 };

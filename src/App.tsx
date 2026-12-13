@@ -17,6 +17,7 @@ import { Performance } from './components/Performance';
 import { Goals } from './components/Goals';
 import { CalendarClock, ChartLine, ChartPie, CreditCard, Gem, Target, House, Lightbulb, Menu, Receipt, RefreshCw, Repeat, Settings2, ShoppingCart, Telescope, TriangleAlert } from 'lucide-react';
 import { Logo } from './components/Logo';
+import { SunDefs } from './components/Charts';
 
 const TABS = [
   ['overview', 'Visão geral', House],
@@ -127,6 +128,7 @@ export function App() {
 
   return (
     <div className="app">
+      <SunDefs />
       <aside className="side">
         <div className="side-brand">
           <Logo size={36} />

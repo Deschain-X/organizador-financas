@@ -9,7 +9,7 @@ import { isSpending, monthOf, netWorthByBank } from '../../shared/analysis';
 import { INVESTMENT_INCOME, normalize } from '../../shared/categorize';
 import { useValuation, ValuationToggle } from './Valuation';
 import { brl, monthLabel, pct } from '../api';
-import { NetWorthMonthlyChart, axis, compact } from './Charts';
+import { NetWorthMonthlyChart, SUN_1, SUN_2, axis, compact } from './Charts';
 import { Ic } from './Ic';
 import { Money } from './Money';
 
@@ -176,7 +176,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
               />
               <Bar dataKey="change" radius={[4, 4, 4, 4]} maxBarSize={26}>
                 {changes.map((r) => (
-                  <Cell key={r.month} fill={r.change >= 0 ? 'var(--series-1)' : 'var(--series-2)'} fillOpacity={r.source === 'registrado' ? 1 : 0.75} />
+                  <Cell key={r.month} fill={r.change >= 0 ? SUN_1 : SUN_2} fillOpacity={r.source === 'registrado' ? 1 : 0.75} />
                 ))}
               </Bar>
             </BarChart>

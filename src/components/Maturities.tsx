@@ -28,7 +28,7 @@ function howLong(days: number): string {
 function IssuerMark({ name, issuer, size = 40 }: { name: string; issuer: string; size?: number }) {
   const brand = brandOf(name) ?? brandOf(issuer);
   if (brand) return <BrandMark brand={brand} size={size} />;
-  return <span className="brand-logo mono" style={{ width: size, height: size, fontSize: size * 0.42, '--c': 'var(--blue-700)' } as React.CSSProperties} aria-hidden>{issuer.replace(/^(banco|bco)\s+/i, '')[0]?.toUpperCase() ?? '?'}</span>;
+  return <span className="brand-logo mono" style={{ width: size, height: size, fontSize: size * 0.42, '--c': 'var(--row-c, var(--purple-500))' } as React.CSSProperties} aria-hidden>{issuer.replace(/^(banco|bco)\s+/i, '')[0]?.toUpperCase() ?? '?'}</span>;
 }
 
 /**
@@ -97,8 +97,9 @@ export function Maturities({ data }: { data: Dashboard }) {
               <BarChart data={years} margin={{ top: 26, right: 12, bottom: 0, left: 0 }} barCategoryGap="28%">
                 <defs>
                   <linearGradient id="mat-bar" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--purple-500)" />
-                    <stop offset="100%" stopColor="var(--blue-500)" />
+                    <stop offset="0%" stopColor="var(--sun-1c)" />
+                    <stop offset="45%" stopColor="var(--sun-1b)" />
+                    <stop offset="100%" stopColor="var(--sun-1a)" />
                   </linearGradient>
                   <linearGradient id="mat-bar-now" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="var(--yellow-500)" />
@@ -143,7 +144,7 @@ export function Maturities({ data }: { data: Dashboard }) {
               </div>
               <div className="rows">
                 {list.map((it) => (
-                  <div key={it.id} className="row mat-row" style={{ '--c': it.days <= 90 ? 'var(--yellow-500)' : 'var(--blue-500)' } as React.CSSProperties}>
+                  <div key={it.id} className="row mat-row" style={(it.days <= 90 ? { '--c': 'var(--orange-500)' } : undefined) as React.CSSProperties | undefined}>
                     <IssuerMark name={it.name} issuer={it.issuer} />
                     <div className="row-main">
                       <b title={it.name}>{it.name}</b>
@@ -191,7 +192,7 @@ export function Maturities({ data }: { data: Dashboard }) {
                 const state = r.excess > 0 ? 'over' : r.peakExcess > 0 ? 'near' : 'ok';
                 const scale = Math.max(FGC_LIMIT * 1.15, r.total, r.peak) * 1.02;
                 return (
-                  <div key={r.id} className={`row fgc-row ${state}`} style={{ '--c': state === 'over' ? 'var(--critical)' : state === 'near' ? 'var(--yellow-500)' : 'var(--blue-500)' } as React.CSSProperties}>
+                  <div key={r.id} className={`row fgc-row ${state}`} style={(state === 'over' ? { '--c': 'var(--critical)' } : state === 'near' ? { '--c': 'var(--orange-500)' } : undefined) as React.CSSProperties | undefined}>
                     <IssuerMark name={r.papers[0]?.name ?? r.issuer} issuer={r.issuer} size={44} />
                     <div className="row-main">
                       <b>{r.issuer}</b>

@@ -133,7 +133,7 @@ export function Performance({ data }: { data: Dashboard }) {
           {ranked.map((a) => {
             const brand = brandOf(a.name);
             const p = a.pctOfCdi;
-            const tone = p === null ? 'var(--neutral)' : p >= 100 ? 'var(--blue-500)' : 'var(--yellow-500)';
+            const tone = p === null ? 'var(--neutral)' : p >= 100 ? 'var(--purple-500)' : 'var(--orange-500)';
             return (
               <div key={a.id} className="row bench-row" style={{ '--c': tone } as React.CSSProperties}>
                 {brand ? <BrandMark brand={brand} size={40} /> : <CatIcon category="Investimentos" size={40} />}

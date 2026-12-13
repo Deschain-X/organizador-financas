@@ -5,7 +5,7 @@ import { CATEGORIES, NON_SPENDING, type Category, type Dashboard } from '../../s
 import { isSpending, monthOf } from '../../shared/analysis';
 import { api, brl, dateBr, monthLabel, pct } from '../api';
 import { CATEGORY_GROUPS, CATEGORY_META, CatIcon, groupOf } from '../categories';
-import { axis, compact } from './Charts';
+import { axis, compact, SUN_1 } from './Charts';
 import { Ic } from './Ic';
 import { Money } from './Money';
 import { brandOf } from '../../shared/brands';
@@ -383,7 +383,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
                 }}
               />
               <Bar dataKey="before" fill="var(--neutral)" radius={[4, 4, 0, 0]} maxBarSize={14} animationDuration={700} />
-              <Bar dataKey="now" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={14} animationDuration={900} />
+              <Bar dataKey="now" fill={SUN_1} radius={[4, 4, 0, 0]} maxBarSize={14} animationDuration={900} />
             </BarChart>
           </ResponsiveContainer>
         </div>
