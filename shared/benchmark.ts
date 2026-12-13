@@ -56,7 +56,7 @@ export interface BenchmarkAsset {
   /** Juros, aluguéis e rendimentos que caíram na conta (já somados em value). */
   received: number;
   /** Como a linha foi montada (ver Track em model.ts). */
-  basis: 'real' | 'taxa' | '12m';
+  basis: 'real' | 'taxa' | '12m' | 'acompanhado';
   currency: string;
   atCdi: number;
   atIpca: number;

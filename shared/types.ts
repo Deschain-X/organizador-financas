@@ -288,6 +288,8 @@ export interface Dashboard {
   model?: import('./model').Model;
   /** CDI acumulado por dia útil [data, índice], do Banco Central. */
   cdiIndex: [string, number][];
+  /** Primeiro dia em que o app registrou cada aplicação (valor líquido e bruto), para medir dali em diante. */
+  firstSeen?: Record<string, { date: string; balance: number; gross: number | null }>;
   /** IPCA acumulado no fim de cada mês [data, índice], do Banco Central (IBGE); meses sem número oficial usam a projeção. */
   ipcaIndex: [string, number][];
   /** Último mês com IPCA oficial (AAAA-MM); null = tudo pela projeção. */

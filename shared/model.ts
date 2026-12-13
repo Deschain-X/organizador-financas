@@ -55,8 +55,9 @@ export interface Track {
   value: number;
   /** real: valor de hoje + pagamentos do extrato. taxa: papel que paga juros comprado antes do extrato, rendimento
    *  pela taxa contratada desde a compra (a mercado, ajustado pelo preço de hoje). 12m: sem valor de compra, usa a
-   *  rentabilidade dos últimos 12 meses informada pelo banco. */
-  basis: 'real' | 'taxa' | '12m';
+   *  rentabilidade dos últimos 12 meses informada pelo banco. acompanhado: sem data de compra, mede desde o primeiro dia
+   *  em que o app registrou o valor (com o que pagou desde então). */
+  basis: 'real' | 'taxa' | '12m' | 'acompanhado';
 }
 
 export interface Model {
@@ -91,6 +92,9 @@ function curveAfterCoupons(i: Investment, rec: ReceivedSummary, today: string, r
   return i.amountOriginal * (1 + contracted / 100) ** yrs(last);
 }
 
+/** Dias mínimos de acompanhamento antes de comparar com o CDI (menos que isso é só ruído de preço). */
+const MIN_TRACK_DAYS = 30;
+
 const shiftYear = (d: string, n: number) => `${Number(d.slice(0, 4)) + n}${d.slice(4)}`;
 
 const isFixedIncome = (i: Investment) => i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto';
@@ -103,7 +107,7 @@ function rateAtMarket(i: Investment, contracted: number, curve: number, today: s
   return ((1 + contracted / 100) * (curve / i.balance) ** (1 / years) - 1) * 100;
 }
 
-export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransactions' | 'rates'>, mode: Mode, today: string): Model {
+export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransactions' | 'rates' | 'firstSeen'>, mode: Mode, today: string): Model {
   const active = data.investments.filter((i) => i.status !== 'withdrawn');
   const received = receivedByInvestment(active, data.recentTransactions);
   const statementSince = data.recentTransactions.reduce<string | null>((m, t) => (!m || t.date < m ? t.date : m), null);
@@ -137,7 +141,13 @@ export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransact
       track = { applied: cost, since: boughtOn, value: cost * (1 + contracted / 100) ** (heldDays / 365) * (grossValue / curve), basis: 'taxa' };
     else if (i.twelveMonthRate != null && grossValue > 0)
       track = { applied: grossValue / (1 + i.twelveMonthRate / 100), since: shiftYear(today, -1), value: grossValue, basis: '12m' };
-    else if (cost && boughtOn) trackMissing = 'Paga rendimentos pelo caminho, foi comprada antes do extrato e não tem taxa contratada nem rentabilidade de 12 meses';
+    else if (data.firstSeen?.[i.id] && grossValue > 0) {
+      const f = data.firstSeen[i.id];
+      const start = Math.max(f.gross ?? 0, f.balance);
+      const paid = rec.payments.filter((x) => x.kind === 'juros' && x.date > f.date).reduce((s2, x) => s2 + x.amount, 0);
+      if (start > 0 && days(f.date, today) >= MIN_TRACK_DAYS) track = { applied: start, since: f.date, value: grossValue + paid, basis: 'acompanhado' };
+      else trackMissing = `Sem data de compra: o app acompanha desde ${f.date.split('-').reverse().join('/')} e passa a comparar após ${MIN_TRACK_DAYS} dias`;
+    } else if (cost && boughtOn) trackMissing = 'Paga rendimentos pelo caminho, foi comprada antes do extrato e não tem taxa contratada nem rentabilidade de 12 meses';
     else trackMissing = 'Sem valor de compra e sem rentabilidade de 12 meses informada pelo banco';
     return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, expectedRate, track, trackMissing };
   });

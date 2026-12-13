@@ -26,6 +26,8 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     CREATE TABLE IF NOT EXISTS snapshots (
       date TEXT PRIMARY KEY, assets REAL, liabilities REAL, net_worth REAL);
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS position_snapshots (
+      date TEXT, id TEXT, balance REAL, gross REAL, PRIMARY KEY (date, id));
     CREATE TABLE IF NOT EXISTS card_bills (
       id TEXT PRIMARY KEY, account_id TEXT, due_date TEXT, total REAL, minimum REAL);
   `);
@@ -273,6 +275,21 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
 
     snapshots: (): Snapshot[] =>
       db.prepare('SELECT date, assets, liabilities, net_worth AS netWorth FROM snapshots ORDER BY date').all() as Snapshot[],
+    /** Valor de cada aplicação no dia, para medir o desempenho dali em diante. */
+    savePositions(date: string, rows: { id: string; balance: number; gross: number | null }[]) {
+      const st = db.prepare(
+        `INSERT INTO position_snapshots VALUES (?, ?, ?, ?) ON CONFLICT(date, id) DO UPDATE SET balance=excluded.balance, gross=excluded.gross`,
+      );
+      db.transaction(() => rows.forEach((r) => st.run(date, r.id, r.balance, r.gross)))();
+    },
+    /** Primeiro dia registrado de cada aplicação. */
+    firstSeen: (): Record<string, { date: string; balance: number; gross: number | null }> => {
+      const rows = db
+        .prepare(`SELECT p.id, p.date, p.balance, p.gross FROM position_snapshots p
+                  JOIN (SELECT id, MIN(date) AS d FROM position_snapshots GROUP BY id) f ON f.id = p.id AND f.d = p.date`)
+        .all() as { id: string; date: string; balance: number; gross: number | null }[];
+      return Object.fromEntries(rows.map((r) => [r.id, { date: r.date, balance: r.balance, gross: r.gross }]));
+    },
     saveSnapshot(s: Snapshot) {
       db.prepare(
         `INSERT INTO snapshots VALUES (@date, @assets, @liabilities, @netWorth)

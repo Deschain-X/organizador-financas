@@ -37,6 +37,7 @@ const todayBr = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Americ
 export function recordSnapshot(db: DB, date = todayBr()) {
   const nw = netWorth(db.accounts(), db.investments(), db.liabilities());
   db.saveSnapshot({ date, assets: nw.assets, liabilities: nw.liabilities, netWorth: nw.netWorth });
+  db.savePositions(date, db.investments().filter((i) => i.status !== 'withdrawn').map((i) => ({ id: i.id, balance: i.balance, gross: i.gross ?? null })));
 }
 
 export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): Dashboard {
@@ -111,6 +112,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     recentTransactions: transactions.slice(0, 3000),
     fixedExpenses: db.fixedExpenses(),
     cancelledSubs: db.getSetting<Record<string, string>>('cancelledSubs', {}),
+    firstSeen: db.firstSeen(),
     cdiIndex: (() => {
       // CDI acumulado dia a dia (base 1 no primeiro dia), para comparar cada aplicação com o CDI do período.
       const daily = db.getSetting<Record<string, number>>('cdiDaily', {});

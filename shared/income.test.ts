@@ -103,3 +103,15 @@ describe('custo pago e curva depois dos cupons', () => {
     expect(p.gain).toBeCloseTo(p.curve + 434.68 - 19226.88, 1);
   });
 });
+
+describe('desempenho de agora em diante', () => {
+  it('sem data de compra, mede desde o primeiro registro do app (depois de 30 dias)', () => {
+    const jpm = inv({ name: 'JPM Global High Yield', assetClass: 'Exterior', currency: 'USD', balance: 123_000 });
+    const base = { investments: [jpm], recentTransactions: [tx('2025-12-05', 'x', -1)], rates: { cdi: 14, ipca: 4.5 } };
+    const early = buildModel({ ...base, firstSeen: { [jpm.id]: { date: '2026-12-01', balance: 121_000, gross: null } } }, 'mercado', '2026-12-13');
+    expect(early.byId.get(jpm.id)!.track).toBeNull();
+    expect(early.byId.get(jpm.id)!.trackMissing).toMatch(/acompanha desde 01\/12\/2026/);
+    const later = buildModel({ ...base, firstSeen: { [jpm.id]: { date: '2026-11-01', balance: 121_000, gross: null } } }, 'mercado', '2026-12-13');
+    expect(later.byId.get(jpm.id)!.track).toEqual({ applied: 121_000, since: '2026-11-01', value: 123_000, basis: 'acompanhado' });
+  });
+});
