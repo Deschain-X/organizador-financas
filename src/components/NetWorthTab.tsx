@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { brandOf } from '../../shared/brands';
 import { BrandMark } from './BrandLogo';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Building2, CalendarDays, ChartColumn, ChartLine, Gem, Layers, TrendingDown, TrendingUp } from 'lucide-react';
+import { Building2, CalendarDays, Car, Home, ChartColumn, ChartLine, Gem, Layers, TrendingDown, TrendingUp } from 'lucide-react';
 import type { Dashboard } from '../../shared/types';
 import { INCOME } from '../../shared/types';
 import { isSpending, monthOf, netWorthByBank } from '../../shared/analysis';
@@ -35,7 +35,6 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
     return netWorthByBank(data.accounts, data.investments, data.liabilities);
   }, [data.accounts, data.investments, data.liabilities]);
   const bankTotal = banks.reduce((s, b) => s + b.net, 0);
-  const bankMax = Math.max(1, ...banks.map((b) => Math.abs(b.net)));
 
   if (rows.length < 2) return <div className="notice">O histórico do patrimônio aparece aqui depois da primeira sincronização com os bancos.</div>;
 
@@ -97,8 +96,15 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
               {banks.map((b) => (
                 <tr key={b.bank}>
                   <td>
-                    <span className="acct-tag big">{brandOf(b.bank) && <BrandMark brand={brandOf(b.bank)!} size={28} />}<b>{brandOf(b.bank)?.name ?? b.bank}</b></span>
-                    <div className="bank-meter"><i className={b.net < 0 ? 'neg' : ''} style={{ width: `${(Math.abs(b.net) / bankMax) * 100}%` }} /></div>
+                    <span className="acct-tag big">
+                      {b.kind === 'bem'
+                        ? <span className="asset-mark" aria-hidden>{/imóvel|imovel|apart|casa/i.test(`${b.detail} ${b.bank}`) ? <Home size={16} strokeWidth={1.8} /> : <Car size={16} strokeWidth={1.8} />}</span>
+                        : brandOf(b.bank) && <BrandMark brand={brandOf(b.bank)!} size={28} />}
+                      <span className="bank-name">
+                        <b>{b.bank === 'XP' ? 'XP Investimentos' : b.bank}</b>
+                        {b.kind === 'bem' ? <small>{b.detail === 'Veículo' ? 'Veículo · Tabela FIPE' : 'Imóvel · estimativa FipeZAP'}</small> : b.bank === 'XP Global' ? <small>Exterior · em US$</small> : null}
+                      </span>
+                    </span>
                   </td>
                   <td className="num hide-sm">{b.cash ? brl(b.cash) : '—'}</td>
                   <td className="num">
@@ -108,7 +114,14 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
                   <td className="num hide-sm">{b.property ? brl(b.property) : '—'}</td>
                   <td className="num hide-sm">{b.cards + b.loans ? `−${brl(b.cards + b.loans)}` : '—'}</td>
                   <td className={`num ${b.net < 0 ? 'neg' : ''}`}><b>{brl(b.net)}</b></td>
-                  <td className="num hide-sm">{b.net > 0 && bankTotal > 0 ? pct((b.net / bankTotal) * 100) : '—'}</td>
+                  <td className="num hide-sm">
+                    {b.net > 0 && bankTotal > 0 ? (
+                      <span className="share">
+                        <span className="share-bar" aria-hidden><i style={{ width: `${Math.max(3, (b.net / bankTotal) * 100)}%` }} /></span>
+                        {pct((b.net / bankTotal) * 100)}
+                      </span>
+                    ) : '—'}
+                  </td>
                 </tr>
               ))}
             </tbody>

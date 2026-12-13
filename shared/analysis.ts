@@ -351,7 +351,7 @@ export function bankLabel(name: string | null | undefined): string {
   return (name ?? '').trim();
 }
 
-export interface BankRow { bank: string; cash: number; invested: number; property: number; cards: number; loans: number; net: number; /** Investido bruto, antes do IR estimado. */ grossInvested: number }
+export interface BankRow { bank: string; /** 'bem' = imóvel/veículo (linha com o nome do bem); detail = tipo do bem. */ kind?: 'bem'; detail?: string; cash: number; invested: number; property: number; cards: number; loans: number; net: number; /** Investido bruto, antes do IR estimado. */ grossInvested: number }
 
 /** Patrimônio líquido de cada banco/corretora: saldo em conta + investido + bens − fatura aberta − financiamentos. */
 export function netWorthByBank(accounts: Account[], investments: Investment[], liabilities: Liability[], value: (i: Investment) => number = (i) => i.balance): BankRow[] {
@@ -363,9 +363,17 @@ export function netWorthByBank(accounts: Account[], investments: Investment[], l
     return r;
   };
   for (const a of accounts) {
+    if (a.kind === 'bem') {
+      // Cada bem na sua linha, pelo nome ("Apartamento Petrópolis", "Peugeot 208"), sem o comentário entre parênteses.
+      const name = a.name.replace(/\s*\(.*\)\s*$/, '').trim() || a.institution;
+      const r = row(name);
+      r.kind = 'bem';
+      r.detail = a.institution;
+      r.property += a.balance;
+      continue;
+    }
     const r = row(a.institution);
     if (a.kind === 'conta' || a.kind === 'poupanca') r.cash += a.balance;
-    else if (a.kind === 'bem') r.property += a.balance;
     else if (a.kind === 'cartao') r.cards += Math.max(0, a.balance);
   }
   // Posições em dólar (inclusive o caixa em US$) ficam na conta internacional.
