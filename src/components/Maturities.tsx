@@ -97,12 +97,12 @@ export function Maturities({ data }: { data: Dashboard }) {
               <BarChart data={years} margin={{ top: 26, right: 12, bottom: 0, left: 0 }} barCategoryGap="28%">
                 <defs>
                   <linearGradient id="mat-bar" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--blue-300)" />
-                    <stop offset="100%" stopColor="var(--blue-700)" />
+                    <stop offset="0%" stopColor="var(--purple-500)" />
+                    <stop offset="100%" stopColor="var(--blue-500)" />
                   </linearGradient>
                   <linearGradient id="mat-bar-now" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--yellow-300)" />
-                    <stop offset="100%" stopColor="var(--yellow-600)" />
+                    <stop offset="0%" stopColor="var(--yellow-500)" />
+                    <stop offset="100%" stopColor="var(--orange-500)" />
                   </linearGradient>
                 </defs>
                 <CartesianGrid vertical={false} stroke="var(--grid)" />

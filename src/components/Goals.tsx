@@ -8,10 +8,10 @@ import { Ic } from './Ic';
 
 type Kind = Goal['kind'];
 const KIND: Record<Kind, { label: string; icon: LucideIcon; face: string; hint: string }> = {
-  patrimonio: { label: 'Patrimônio', icon: Gem, face: 'linear-gradient(135deg, #071337 0%, #0e2670 55%, #2453d6 100%)', hint: 'Tudo o que você tem menos o que deve.' },
-  investido: { label: 'Total investido', icon: TrendingUp, face: 'linear-gradient(135deg, #3a2a05 0%, #9c7108 50%, #e8c25a 100%)', hint: 'A soma de todas as aplicações.' },
-  reserva: { label: 'Reserva', icon: ShieldCheck, face: 'linear-gradient(135deg, #1e2a55 0%, #3a5aa8 55%, #6b8ff0 100%)', hint: 'Dinheiro em conta mais as aplicações que você escolher.' },
-  divida: { label: 'Quitar dívida', icon: Landmark, face: 'linear-gradient(135deg, #1b2236 0%, #3d4a6b 55%, #7a88ad 100%)', hint: 'Acompanha o saldo devedor até zerar.' },
+  patrimonio: { label: 'Patrimônio', icon: Gem, face: 'linear-gradient(135deg, #161640 0%, #2c2f96 55%, #4553d6 100%)', hint: 'Tudo o que você tem menos o que deve.' },
+  investido: { label: 'Total investido', icon: TrendingUp, face: 'linear-gradient(135deg, #8a1d5e 0%, #d9408f 48%, #f07a3a 100%)', hint: 'A soma de todas as aplicações.' },
+  reserva: { label: 'Reserva', icon: ShieldCheck, face: 'linear-gradient(135deg, #2b1a66 0%, #6a2aa6 52%, #b552d1 100%)', hint: 'Dinheiro em conta mais as aplicações que você escolher.' },
+  divida: { label: 'Quitar dívida', icon: Landmark, face: 'linear-gradient(135deg, #221f45 0%, #4a4580 55%, #8a85bd 100%)', hint: 'Acompanha o saldo devedor até zerar.' },
 };
 const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const short = (v: number) => `R$ ${compact(v)}`;

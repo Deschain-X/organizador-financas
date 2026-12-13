@@ -11,10 +11,10 @@ export const axis = { stroke: 'var(--text-secondary)', fontSize: 11.5, tickLine:
 const grid = <CartesianGrid vertical={false} stroke="var(--grid)" />;
 
 /**
- * Cores das classes da carteira, sempre na mesma ordem (azuis e dourados intercalados).
+ * Cores das classes da carteira, sempre na mesma ordem (azul, laranja, roxo, dourado, rosa e azul-céu; os valores ficam em --class-1 a --class-6 no styles.css).
  * Conferidas com o validador de paleta (faixa de luminosidade e separação para daltonismo).
  */
-export const CLASS_COLORS = ['#2453d6', '#cf9c18', '#6b8ff0', '#a27712', '#3a5aa8', '#b88a10'];
+export const CLASS_COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--class-${n})`);
 export const classColor = (i: number) => (i < CLASS_COLORS.length ? CLASS_COLORS[i] : 'var(--neutral)');
 
 /** Ponto final destacado, com anel na cor do fundo e o valor escrito ao lado. */

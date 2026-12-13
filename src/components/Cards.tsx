@@ -14,10 +14,10 @@ import { PeriodToggle, type PeriodMode } from './PeriodToggle';
 
 /** Cada cartão ganha uma cor fixa (azul e dourado), usada no plástico e nos gráficos. */
 const CARD_STYLES = [
-  { color: '#2453d6', face: 'linear-gradient(135deg, #071337 0%, #0e2670 55%, #2453d6 100%)' },
-  { color: '#cf9c18', face: 'linear-gradient(135deg, #3a2a05 0%, #9c7108 50%, #e8c25a 100%)' },
-  { color: '#6b8ff0', face: 'linear-gradient(135deg, #1e2a55 0%, #3a5aa8 55%, #6b8ff0 100%)' },
-  { color: '#a27712', face: 'linear-gradient(135deg, #2b2208 0%, #6e5310 55%, #b88a10 100%)' },
+  { color: '#4553d6', face: 'linear-gradient(135deg, #161640 0%, #2c2f96 55%, #4553d6 100%)' },
+  { color: '#d9408f', face: 'linear-gradient(135deg, #8a1d5e 0%, #d9408f 48%, #f07a3a 100%)' },
+  { color: '#8f3fc4', face: 'linear-gradient(135deg, #2b1a66 0%, #6a2aa6 52%, #b552d1 100%)' },
+  { color: '#e2702f', face: 'linear-gradient(135deg, #a83c12 0%, #e2702f 50%, #f2a71b 100%)' },
 ];
 const monthName = (m: string) => { const t = new Date(`${m}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
 const weekday = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' });

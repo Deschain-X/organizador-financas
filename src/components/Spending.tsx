@@ -14,11 +14,11 @@ import { PeriodToggle, type PeriodMode } from './PeriodToggle';
 
 /** Cada grupo tem uma face própria (azuis e dourados, como os cartões). */
 const GROUP_FACE: Record<string, string> = {
-  Essenciais: 'linear-gradient(135deg, #071337 0%, #0e2670 55%, #2453d6 100%)',
-  'Estilo de vida': 'linear-gradient(135deg, #3a2a05 0%, #9c7108 50%, #e8c25a 100%)',
-  'Carro e transporte': 'linear-gradient(135deg, #1e2a55 0%, #3a5aa8 55%, #6b8ff0 100%)',
-  'Trabalho e impostos': 'linear-gradient(135deg, #2b2208 0%, #6e5310 55%, #b88a10 100%)',
-  Outros: 'linear-gradient(135deg, #1b2236 0%, #3d4a6b 55%, #7a88ad 100%)',
+  Essenciais: 'linear-gradient(135deg, #161640 0%, #2c2f96 55%, #4553d6 100%)',
+  'Estilo de vida': 'linear-gradient(135deg, #8a1d5e 0%, #d9408f 48%, #f07a3a 100%)',
+  'Carro e transporte': 'linear-gradient(135deg, #2b1a66 0%, #6a2aa6 52%, #b552d1 100%)',
+  'Trabalho e impostos': 'linear-gradient(135deg, #a83c12 0%, #e2702f 50%, #f2a71b 100%)',
+  Outros: 'linear-gradient(135deg, #221f45 0%, #4a4580 55%, #8a85bd 100%)',
 };
 const GROUP_ICON: Record<string, typeof Layers> = { Essenciais: ShieldCheck, 'Estilo de vida': Sparkles, 'Carro e transporte': CarFront, 'Trabalho e impostos': BriefcaseBusiness };
 const weekday = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });

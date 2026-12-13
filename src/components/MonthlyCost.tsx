@@ -145,7 +145,7 @@ export function MonthlyCost({ data, reload }: { data: Dashboard; reload: () => P
                   return <div className="chart-tip"><div className="k">{r.label}</div><div className="row"><i style={{ background: 'var(--series-1)' }} />Custo <b>{brl(r.total)}</b></div></div>;
                 }}
               />
-              <ReferenceLine y={avg} stroke="var(--series-2, #cf9c18)" strokeDasharray="4 4" label={{ value: `média ${compact(avg)}`, position: 'insideTopLeft', fill: 'var(--text-secondary)', fontSize: 11 }} />
+              <ReferenceLine y={avg} stroke="var(--series-2)" strokeDasharray="4 4" label={{ value: `média ${compact(avg)}`, position: 'insideTopLeft', fill: 'var(--text-secondary)', fontSize: 11 }} />
               <Bar dataKey="total" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={22} />
             </BarChart>
           </ResponsiveContainer>

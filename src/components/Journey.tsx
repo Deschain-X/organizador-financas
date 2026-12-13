@@ -60,8 +60,9 @@ function Ring({ value }: { value: number }) {
       <svg viewBox="0 0 110 110" width="128" height="128" aria-hidden>
         <defs>
           <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="var(--blue-700)" />
-            <stop offset="60%" stopColor="var(--blue-500)" />
+            <stop offset="0%" stopColor="var(--blue-500)" />
+            <stop offset="35%" stopColor="var(--purple-500)" />
+            <stop offset="65%" stopColor="var(--pink-500)" />
             <stop offset="100%" stopColor="var(--yellow-500)" />
           </linearGradient>
         </defs>
