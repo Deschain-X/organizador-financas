@@ -140,7 +140,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
                           <span className="asset-num">
                             <b>{brl(i.balance)}</b>
                             <small className={g ? (g.gain < 0 ? 'neg' : 'pos') : ''}>
-                              {g ? `${pctSigned(g.totalPct)} desde a compra` : `${pct((i.balance / Math.max(1, r.value)) * 100)} da classe`}
+                              {g ? `${pctSigned(g.totalPct)} desde a compra${pos(i)?.gainEstimated ? ' (estimado pela taxa)' : ''}` : `${pct((i.balance / Math.max(1, r.value)) * 100)} da classe`}
                             </small>
                             {(() => {
                               const p = pos(i);
@@ -301,7 +301,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
                         </>
                       ) : g ? (
                         <>
-                          {pctSigned(g.totalPct)}
+                          {pctSigned(g.totalPct)}{pos(i)?.gainEstimated && <span className="muted" title="Paga juros e foi comprado antes do início do extrato: o ganho é estimado pela taxa contratada."> est.</span>}
                           <div className="muted">{g.annualPct !== null ? `${pctSigned(g.annualPct)} a.a.` : brl(g.gain)}</div>
                         </>
                       ) : (

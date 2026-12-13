@@ -38,6 +38,8 @@ export interface Position {
   gainPct: number | null;
   /** Só com 6+ meses: antes disso a oscilação do preço distorce a conta. */
   annualPct: number | null;
+  /** Ganho estimado pela taxa contratada (pagamentos de antes do extrato não aparecem). */
+  gainEstimated: boolean;
   /** Taxa esperada ao ano no modo: na curva, a contratada; a mercado, a que o preço de hoje dá até o vencimento. */
   expectedRate: number | null;
   /** Para o Desempenho: null quando não há como comparar (o motivo vem em trackMissing). */
@@ -125,9 +127,9 @@ export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransact
     const boughtOn = i.purchaseDate ?? i.costDate ?? null;
     const heldDays = boughtOn ? days(boughtOn, today) : null;
     const end = grossValue + rec.interest;
-    const gain = cost ? end - cost : null;
-    const gainPct = cost ? (end / cost - 1) * 100 : null;
-    const annualPct = cost && heldDays && heldDays >= 180 && end > 0 ? ((end / cost) ** (365 / heldDays) - 1) * 100 : null;
+    let gain = cost ? end - cost : null;
+    let gainPct = cost ? (end / cost - 1) * 100 : null;
+    let annualPct = cost && heldDays && heldDays >= 180 && end > 0 ? ((end / cost) ** (365 / heldDays) - 1) * 100 : null;
     const contracted = projectedAnnualRate(i, data.rates);
     const expectedRate =
       contracted !== null ? (mode === 'curva' ? contracted : rateAtMarket(i, contracted, curve, today)) : fundProfile(i)?.expectedRate ?? i.twelveMonthRate ?? null;
@@ -149,7 +151,15 @@ export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransact
       else trackMissing = `Sem data de compra: o app acompanha desde ${f.date.split('-').reverse().join('/')} e passa a comparar após ${MIN_TRACK_DAYS} dias`;
     } else if (cost && boughtOn) trackMissing = 'Paga rendimentos pelo caminho, foi comprada antes do extrato e não tem taxa contratada nem rentabilidade de 12 meses';
     else trackMissing = 'Sem valor de compra e sem rentabilidade de 12 meses informada pelo banco';
-    return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, expectedRate, track, trackMissing };
+    // Papel que paga juros comprado antes do extrato: o ganho com só os pagamentos visíveis sairia baixo demais.
+    // Carteira, ficha e Desempenho usam a mesma estimativa pela taxa contratada (marcada em gainEstimated).
+    const gainEstimated = track?.basis === 'taxa';
+    if (gainEstimated && track) {
+      gain = track.value - track.applied;
+      gainPct = (track.value / track.applied - 1) * 100;
+      annualPct = heldDays && heldDays >= 180 ? ((track.value / track.applied) ** (365 / heldDays) - 1) * 100 : null;
+    }
+    return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, gainEstimated, expectedRate, track, trackMissing };
   });
   const sum = (f: (p: Position) => number) => positions.reduce((s, p) => s + f(p), 0);
   const marketTotal = sum((p) => p.market);

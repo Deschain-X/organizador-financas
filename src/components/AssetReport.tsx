@@ -33,8 +33,8 @@ export function AssetReport({ p, model, cdiIndex }: { p: Position; model: Model;
     if (m.received.amortization > 0.5) perf.push(['Amortizações recebidas', <>{brl(m.received.amortization)}<small>principal que já voltou; a corretora já abate do valor aplicado</small></>]);
   }
   if (m.gain !== null) {
-    const label = m.received ? `Ganho total (${model.mode === 'curva' ? 'na curva' : 'bruto a mercado'} + juros recebidos − aplicado)` : m.paysCoupons ? 'Valor de hoje × aplicado' : `Ganho bruto desde a compra (${model.mode === 'curva' ? 'na curva' : 'a mercado'})`;
-    const note = m.paysCoupons ? (m.received ? 'pagamentos de antes do extrato não entram' : 'sem somar juros e amortizações já pagos') : null;
+    const label = p.gainEstimated ? `Ganho desde a compra (estimado pela taxa contratada${model.mode === 'curva' ? '' : ', ajustado pelo preço de hoje'})` : m.received ? `Ganho total (${model.mode === 'curva' ? 'na curva' : 'bruto a mercado'} + juros recebidos − aplicado)` : m.paysCoupons ? 'Valor de hoje × aplicado' : `Ganho bruto desde a compra (${model.mode === 'curva' ? 'na curva' : 'a mercado'})`;
+    const note = p.gainEstimated ? 'o extrato começa em dez/2025: os juros pagos antes não aparecem, então o ganho sai da taxa' : m.paysCoupons ? (m.received ? 'pagamentos de antes do extrato não entram' : 'sem somar juros e amortizações já pagos') : null;
     perf.push([label, <><span className={m.gain < 0 ? 'neg' : 'pos'}>{brl(m.gain)} ({signed(m.totalPct!)})</span>{note && <small>{note}</small>}</>]);
   }
   if (m.heldDays !== null) perf.push(['Tempo aplicado', period(m.heldDays)]);

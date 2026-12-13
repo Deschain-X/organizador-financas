@@ -81,7 +81,7 @@ export function assetMetrics(p: Position, model: Model, cdiIndex: [string, numbe
   const i = p.inv;
   const today = model.today;
   const rec = p.received;
-  const pays = paysAlongTheWay(i) && i.assetClass !== 'Fundos';
+  const pays = paysAlongTheWay(i) && i.assetClass !== 'Fundos' && !p.gainEstimated;
   const fullHistory = rec.complete;
   const cdiPct = p.boughtOn && i.currency !== 'USD' ? cdiBetween(cdiIndex, p.boughtOn, today) : null;
   let cdiNote: string | null = null;
