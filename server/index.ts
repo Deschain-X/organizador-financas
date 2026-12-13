@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { createApp, recordSnapshot, type SyncStatus } from './app';
 import { openDb } from './db';
 import { allItemIds, pluggyFromEnv, syncPluggy } from './pluggy';
-import { marketOpen, refreshCdi, refreshMonthlyCloses, refreshQuotes } from './quotes';
+import { marketOpen, refreshCdi, refreshIpca, refreshMonthlyCloses, refreshQuotes } from './quotes';
 
 const db = openDb();
 // Guarda a hora da última atualização no banco, para não aparecer "nunca" depois de reiniciar.
@@ -47,6 +47,7 @@ async function runAll() {
   const quotes = await syncQuotes();
   await refreshMonthlyCloses(db).catch(() => {});
   await refreshCdi(db).catch((e) => console.warn('[cdi]', (e as Error).message));
+  await refreshIpca(db).catch((e) => console.warn('[ipca]', (e as Error).message));
   recordSnapshot(db);
   return { banks, quotes };
 }

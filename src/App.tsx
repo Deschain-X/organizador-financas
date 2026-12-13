@@ -12,17 +12,23 @@ import { Projection } from './components/Projection';
 import { MonthlyCost } from './components/MonthlyCost';
 import { Subscriptions } from './components/Subscriptions';
 import { NetWorthTab } from './components/NetWorthTab';
-import { ChartPie, CreditCard, Gem, House, Lightbulb, Menu, Receipt, RefreshCw, Repeat, Settings2, ShoppingCart, Telescope, TriangleAlert } from 'lucide-react';
+import { Maturities } from './components/Maturities';
+import { Performance } from './components/Performance';
+import { Goals } from './components/Goals';
+import { CalendarClock, ChartLine, ChartPie, CreditCard, Gem, Target, House, Lightbulb, Menu, Receipt, RefreshCw, Repeat, Settings2, ShoppingCart, Telescope, TriangleAlert } from 'lucide-react';
 import { Logo } from './components/Logo';
 
 const TABS = [
   ['overview', 'Visão geral', House],
   ['networth', 'Patrimônio', Gem],
+  ['goals', 'Metas', Target],
   ['spending', 'Gastos', ShoppingCart],
   ['cost', 'Custo e ganhos', Receipt],
   ['subs', 'Assinaturas', Repeat],
   ['cards', 'Cartões', CreditCard],
   ['portfolio', 'Carteira', ChartPie],
+  ['performance', 'Desempenho', ChartLine],
+  ['maturities', 'Vencimentos', CalendarClock],
   ['projection', 'Projeções', Telescope],
   ['suggestions', 'Sugestões', Lightbulb],
   ['settings', 'Ajustes', Settings2],
@@ -31,9 +37,9 @@ type Tab = (typeof TABS)[number][0];
 
 /** Grupos do menu lateral (abas sem grupo ficam no fim). */
 const GROUP_OF: Partial<Record<Tab, string>> = {
-  overview: 'Resumo', networth: 'Resumo',
+  overview: 'Resumo', networth: 'Resumo', goals: 'Resumo',
   spending: 'Dia a dia', cards: 'Dia a dia', subs: 'Dia a dia', cost: 'Dia a dia',
-  portfolio: 'Investimentos', projection: 'Investimentos',
+  portfolio: 'Investimentos', performance: 'Investimentos', maturities: 'Investimentos', projection: 'Investimentos',
 };
 const GROUPS = [{ label: 'Resumo' }, { label: 'Dia a dia' }, { label: 'Investimentos' }, { label: '' }];
 const DESCRIPTIONS: Partial<Record<Tab, string>> = {
@@ -44,6 +50,9 @@ const DESCRIPTIONS: Partial<Record<Tab, string>> = {
   subs: 'Cobranças que se repetem todo mês.',
   cards: 'Faturas, limites e compras de cada cartão.',
   portfolio: 'Seus investimentos, classe por classe.',
+  performance: 'Sua carteira contra o CDI e a inflação.',
+  maturities: 'O que vence quando e quanto o FGC cobre em cada banco.',
+  goals: 'Aonde você quer chegar e quanto já andou.',
   projection: 'Para onde o seu patrimônio pode ir.',
   suggestions: 'O que dá para melhorar agora.',
   settings: 'Bancos, contas, metas e orçamento.',
@@ -171,6 +180,9 @@ export function App() {
             {tab === 'subs' && <Subscriptions data={data} reload={reload} />}
             {tab === 'cards' && <Cards data={data} />}
             {tab === 'portfolio' && <Portfolio data={view!} />}
+            {tab === 'performance' && <Performance data={view!} />}
+            {tab === 'maturities' && <Maturities data={view!} />}
+            {tab === 'goals' && <Goals data={view!} reload={reload} />}
             {tab === 'projection' && <Projection data={view!} />}
             {tab === 'suggestions' && <Suggestions data={data} />}
             {tab === 'settings' && <Settings data={data} reload={reload} />}

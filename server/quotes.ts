@@ -161,3 +161,26 @@ export async function refreshCdi(db: DB, fetcher: Fetcher = fetch, today = new D
   db.setSetting('cdiDate', today);
   from = today;
 }
+
+/**
+ * IPCA mensal oficial (IBGE, pelo Banco Central, série SGS 433, % no mês), desde 2020, para comparar a carteira
+ * com a inflação. Busca uma vez por dia; o número de cada mês sai por volta do dia 10 do mês seguinte.
+ */
+export async function refreshIpca(db: DB, fetcher: Fetcher = fetch, today = new Date().toISOString().slice(0, 10)) {
+  if (db.getSetting<string>('ipcaDate', '') === today) return;
+  const monthly = db.getSetting<Record<string, number>>('ipcaMonthly', {});
+  const months = Object.keys(monthly).sort();
+  const br = (iso: string) => iso.split('-').reverse().join('/');
+  const from = months.length ? `${months[months.length - 1]}-01` : '2020-01-01';
+  const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.433/dados?formato=json&dataInicial=${br(from)}&dataFinal=${br(today)}`;
+  const res = await fetcher(url, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`bcb ${res.status}`);
+  const rows = (await res.json()) as { data: string; valor: string }[];
+  for (const r of rows) {
+    const [, m, y] = r.data.split('/');
+    const v = Number(r.valor);
+    if (/^\d{4}$/.test(y) && /^\d{2}$/.test(m) && Number.isFinite(v)) monthly[`${y}-${m}`] = v;
+  }
+  db.setSetting('ipcaMonthly', monthly);
+  db.setSetting('ipcaDate', today);
+}

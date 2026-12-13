@@ -228,6 +228,25 @@ export interface FixedExpense {
   since: string;
 }
 
+/** Meta acompanhada no app. 'divida' = zerar o saldo devedor; as outras = chegar ao valor-alvo. */
+export interface Goal {
+  id: string;
+  name: string;
+  kind: 'patrimonio' | 'investido' | 'reserva' | 'divida';
+  /** Valor-alvo em reais (0 para dívida). */
+  target: number;
+  /** Prazo (AAAA-MM), opcional. */
+  deadline?: string | null;
+  /** Dívida acompanhada (vazio = todas). */
+  liabilityId?: string | null;
+  /** Reserva: aplicações que contam, além do dinheiro em conta. */
+  investmentIds?: string[];
+  /** Valor no dia em que a meta foi criada, para medir o avanço. */
+  startValue: number;
+  /** YYYY-MM-DD */
+  startDate: string;
+}
+
 export interface Dashboard {
   month: string;
   netWorth: { assets: number; liabilities: number; netWorth: number; cash: number; invested: number; property: number };
@@ -262,5 +281,10 @@ export interface Dashboard {
   valuation?: { curve: boolean; delta: number; market: Investment[] };
   /** CDI acumulado por dia útil [data, índice], do Banco Central. */
   cdiIndex: [string, number][];
+  /** IPCA acumulado no fim de cada mês [data, índice], do Banco Central (IBGE); meses sem número oficial usam a projeção. */
+  ipcaIndex: [string, number][];
+  /** Último mês com IPCA oficial (AAAA-MM); null = tudo pela projeção. */
+  ipcaOfficialThrough: string | null;
+  goals: Goal[];
   lastSync: { pluggy: string | null; quotes: string | null; error: string | null };
 }

@@ -24,6 +24,11 @@ inv('i2', 'CDB Banco Master 2027', null, 'Renda fixa', null, null, 65000, { rate
 inv('i3', 'LCI 2026', null, 'Renda fixa', null, null, 30000, { rateType: 'CDI', rate: 94, amountOriginal: 27000, purchaseDate: '2025-01-15', dueDate: '2026-12-20' });
 inv('i8', 'CDB Inter IPCA 2030', null, 'Renda fixa', null, null, 24000, { rateType: 'IPCA', fixedRate: 7.2, amountOriginal: 20000, purchaseDate: '2024-09-01', dueDate: '2030-09-01' });
 inv('i9', 'CDB C6 BANK - JAN/2028', null, 'Renda fixa', null, null, 52000, { rateType: 'CDI', rate: 105, amountOriginal: 45000, purchaseDate: '2025-06-10', dueDate: '2028-01-10', gross: 53100 });
+inv('i10', 'CDB C6 BANK - MAR/2029', null, 'Renda fixa', null, null, 208000, { rateType: 'CDI', rate: 108, amountOriginal: 180000, purchaseDate: '2025-09-15', dueDate: '2029-03-15', gross: 214500 });
+inv('i11', 'CDB BANCO DIGIMAIS - FEV/2027', null, 'Renda fixa', null, null, 71000, { rateType: 'CDI', rate: 120, amountOriginal: 60000, purchaseDate: '2025-08-20', dueDate: '2027-02-20' });
+inv('i12', 'LCA BANCO PINE - AGO/2027', null, 'Renda fixa', null, null, 236000, { rateType: 'CDI', rate: 96, amountOriginal: 210000, purchaseDate: '2025-12-01', dueDate: '2027-08-10' });
+inv('i13', 'CRA ECO SECURITIZADORA 2030', null, 'Renda fixa', null, null, 48000, { rateType: 'IPCA', fixedRate: 8.1, amountOriginal: 50000, purchaseDate: '2025-04-10', dueDate: '2030-04-15' });
+inv('i14', 'ARX Fuji FIC FIM CP', null, 'Fundos', null, null, 174000, { amountOriginal: 150000, purchaseDate: '2025-10-01', twelveMonthRate: 14.9 });
 inv('i4', 'ITUB4', 'ITUB4', 'Ações', 600, 36.2, 21720);
 inv('i5', 'WEGE3', 'WEGE3', 'Ações', 300, 52.1, 15630);
 inv('i6', 'HGLG11', 'HGLG11', 'FIIs', 120, 158, 18960);
@@ -75,5 +80,17 @@ for (let d = 900; d >= 1; d--) {
 }
 db.setSetting('cdiDaily', cdi);
 db.setSetting('cdiDate', new Date().toISOString().slice(0, 10));
+// IPCA mensal fictício (~4,7% a.a.), com o último mês ainda sem número oficial.
+const ipca: Record<string, number> = {};
+for (let k = 30; k >= 1; k--) ipca[addMonths(month, -k)] = 0.3 + ((k * 7) % 5) * 0.04;
+db.setSetting('ipcaMonthly', ipca);
+db.setSetting('ipcaDate', new Date().toISOString().slice(0, 10));
+// Metas de exemplo.
+const nwToday = netWorth(db.accounts(), db.investments(), db.liabilities());
+db.setSetting('goals', [
+  { id: 'g1', name: 'Patrimônio de R$ 1,5 milhão', kind: 'patrimonio', target: 1_500_000, deadline: addMonths(month, 60), startValue: nwToday.netWorth - 160_000, startDate: `${addMonths(month, -9)}-01` },
+  { id: 'g2', name: 'Reserva de 12 meses', kind: 'reserva', target: 200_000, deadline: null, investmentIds: ['i14'], startValue: 92_000, startDate: `${addMonths(month, -9)}-01` },
+  { id: 'g3', name: 'Quitar o financiamento', kind: 'divida', target: 0, deadline: addMonths(month, 180), liabilityId: 'cx', startValue: 320_000, startDate: `${addMonths(month, -14)}-01` },
+]);
 db.raw.close();
 await import('../server/index');

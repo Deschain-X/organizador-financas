@@ -34,6 +34,13 @@ describe('logos', () => {
     expect(id('MeuPluggy')).toBe('xp');
     expect(id('Amazon Prime Video')).toBe('primevideo');
     expect(id('Amazon Marketplace')).toBe('amazon');
+    expect(id('DECATHLON PORTO ALEGRE')).toBe('decathlon');
+    expect(id('Smart Fit')).toBe('smartfit');
+    expect(id('O BOTICARIO LJ 12')).toBe('oboticario');
+    expect(id('PAG*Cinemark')).toBe('cinemark');
+    expect(brandOf('Decathlon')?.logo).toBe(true);
+    expect(brandOf('Vivo Fibra')?.logo).toBe(true);
+    expect(id('Metalurgica Silva')).toBeUndefined();
     expect(id('Padaria da esquina')).toBeUndefined();
     expect(id('Uberlandia Auto Pecas')).toBeUndefined();
   });

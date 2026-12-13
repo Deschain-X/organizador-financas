@@ -5,8 +5,10 @@ import path from 'node:path';
 import { allocation, categoryReport, monthTotals, netWorth, suggestions, addMonths, splitContribution } from '../shared/analysis';
 import { assetClassFromTicker, categorize } from '../shared/categorize';
 import { brandLogo } from './logos';
+import { buildIpcaIndex } from '../shared/benchmark';
+import { sanitizeGoals } from '../shared/goals';
 import { cardSummaries, curveValue, netWorthByDay, netWorthByMonth, portfolioEarnings } from '../shared/history';
-import { ASSET_CLASSES, CATEGORIES, type Category, type Dashboard, type FixedExpense, type Investment, type Liability, type Account } from '../shared/types';
+import { ASSET_CLASSES, CATEGORIES, type Category, type Dashboard, type FixedExpense, type Goal, type Investment, type Liability, type Account } from '../shared/types';
 import type { DB } from './db';
 import { parseStatement } from './importers';
 import { allItemIds, type PluggyLike } from './pluggy';
@@ -102,6 +104,14 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
       let idx = 1;
       return Object.keys(daily).sort().map((d) => [d, (idx *= 1 + daily[d] / 100)] as [string, number]);
     })(),
+    ...(() => {
+      // IPCA acumulado desde o primeiro dia do histórico do CDI (ou 3 anos), para a comparação da carteira com a inflação.
+      const first = Object.keys(db.getSetting<Record<string, number>>('cdiDaily', {})).sort()[0];
+      const from = first ? first.slice(0, 7) : addMonths(month, -36);
+      const { index, officialThrough } = buildIpcaIndex(db.getSetting<Record<string, number>>('ipcaMonthly', {}), from, month, db.ipcaProjection());
+      return { ipcaIndex: index, ipcaOfficialThrough: officialThrough };
+    })(),
+    goals: db.getSetting<Goal[]>('goals', []),
     lastSync: status,
   };
 }
@@ -188,6 +198,11 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
     else delete map[key];
     db.setSetting('cancelledSubs', map);
     res.json(map);
+  });
+  api.put('/goals', (req, res) => {
+    const goals = sanitizeGoals(req.body, today?.() ?? todayBr());
+    db.setSetting('goals', goals);
+    res.json(goals);
   });
   api.put('/fixed-expenses', (req, res) => {
     const list = Array.isArray(req.body) ? req.body : [];

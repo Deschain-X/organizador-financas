@@ -4,15 +4,16 @@ import { IncomeExpenseChart, NetWorthDailyChart, NetWorthMonthlyChart } from './
 import { assetProjection } from '../../shared/history';
 import { SuggestionList } from './Suggestions';
 import { Money } from './Money';
-import { CalendarClock, CalendarRange, ChartColumn, ChartLine, Gem, Landmark, Lightbulb, ShoppingBag, Telescope, TrendingUp } from 'lucide-react';
+import { CalendarClock, CalendarRange, Target, ChartColumn, ChartLine, Gem, Landmark, Lightbulb, ShoppingBag, Telescope, TrendingUp } from 'lucide-react';
 import { Ic } from './Ic';
 import { useMemo } from 'react';
 import { detectSubscriptions } from '../../shared/subscriptions';
 import { BrandLogo, displayName } from './BrandLogo';
 import { Journey } from './Journey';
+import { goalProgress } from '../../shared/goals';
 import { useValuation, ValuationToggle } from './Valuation';
 
-type GoTo = (tab: 'overview' | 'subs' | 'spending' | 'portfolio' | 'projection' | 'suggestions' | 'settings') => void;
+type GoTo = (tab: 'overview' | 'goals' | 'subs' | 'spending' | 'portfolio' | 'projection' | 'suggestions' | 'settings') => void;
 
 export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
   const { netWorth: nw, spending } = data;
@@ -68,6 +69,27 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
       </div>
 
       {!empty && <Journey data={data} />}
+
+      {(data.goals ?? []).length > 0 && (
+        <div className="card">
+          <div className="card-head">
+            <h2><Ic icon={Target} tone="gold" size="sm" />Suas metas</h2>
+            <button className="btn link" onClick={() => goTo('goals')}>Ver metas</button>
+          </div>
+          <div className="goal-strip">
+            {data.goals.map((g) => {
+              const p = goalProgress(g, data, todayIso);
+              return (
+                <button key={g.id} className="goal-mini" onClick={() => goTo('goals')}>
+                  <span className="gm-top"><b>{g.name}</b><em>{pct(Math.floor(p.pct * 10) / 10)}</em></span>
+                  <span className="gm-track"><i style={{ width: `${Math.max(1.5, p.pct)}%` }} /></span>
+                  <small>{p.done ? 'Meta batida' : `${g.kind === 'divida' ? 'ainda deve' : 'falta'} ${brl(p.remaining)}${p.eta ? ` · nesse ritmo, ${monthLabel(p.eta)}` : ''}`}</small>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
         <div className="card">

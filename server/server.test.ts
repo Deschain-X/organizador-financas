@@ -4,7 +4,7 @@ import { createApp } from './app';
 import { openDb } from './db';
 import { parseStatement } from './importers';
 import { loanAnnualRate, mapTransaction, syncPluggy, type PluggyLike } from './pluggy';
-import { fetchQuote, refreshQuotes } from './quotes';
+import { fetchQuote, refreshIpca, refreshQuotes } from './quotes';
 import { foreignGain, maturityProjection } from '../shared/history';
 
 const setup = (password?: string) => {
@@ -428,5 +428,39 @@ describe('regra aprendida sobrevive à mudança de formato', () => {
     db.learnCategory('a', 'Consultório');
     db.upsertTransaction({ id: 'b', accountId: 'nu', date: '2026-03-01', description: 'Pix para LUIZA X', amount: -50, category: 'Outros gastos', source: 'pluggy' });
     expect(db.transactions().find((t) => t.id === 'b')?.category).toBe('Consultório');
+  });
+});
+
+describe('metas e inflação', () => {
+  it('salva as metas limpas e devolve no painel', async () => {
+    const { app } = setup();
+    const res = await request(app).put('/api/goals').send([
+      { name: 'Dois milhões', kind: 'patrimonio', target: 2_000_000, startValue: 1_500_000, deadline: '2030-12' },
+      { name: 'Quebrada', kind: 'nada', target: 1, startValue: 0 },
+    ]);
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    const dash = await request(app).get('/api/dashboard');
+    expect(dash.body.goals[0]).toMatchObject({ name: 'Dois milhões', kind: 'patrimonio', target: 2_000_000, deadline: '2030-12', startDate: '2026-12-12' });
+  });
+
+  it('baixa o IPCA mensal do Banco Central e monta o índice (projeção onde falta)', async () => {
+    const { app, db } = setup();
+    let calls = 0;
+    const fetcher = (async (url: string) => {
+      calls++;
+      expect(url).toContain('bcdata.sgs.433');
+      return { ok: true, json: async () => [{ data: '01/10/2026', valor: '0.50' }, { data: '01/11/2026', valor: '0.40' }] };
+    }) as never;
+    await refreshIpca(db, fetcher, '2026-12-12');
+    await refreshIpca(db, fetcher, '2026-12-12');
+    expect(calls).toBe(1);
+    expect(db.getSetting('ipcaMonthly', {})).toEqual({ '2026-10': 0.5, '2026-11': 0.4 });
+    db.setSetting('cdiDaily', { '2026-10-01': 0.05 });
+    const dash = (await request(app).get('/api/dashboard')).body;
+    expect(dash.ipcaOfficialThrough).toBe('2026-11');
+    expect(dash.ipcaIndex[0]).toEqual(['2026-09-30', 1]);
+    expect(dash.ipcaIndex[2][1]).toBeCloseTo(1.005 * 1.004, 6);
+    expect(dash.ipcaIndex).toHaveLength(4);
   });
 });
