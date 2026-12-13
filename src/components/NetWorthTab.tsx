@@ -55,7 +55,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
           <div className="hero-head"><div className="label"><Ic icon={Gem} />Patrimônio hoje</div><ValuationToggle curve={curve} onChange={setValuation} light /></div>
           <div className="value"><Money value={last.netWorth} /></div>
           <div className="sub">{curve ? `na curva; a mercado ${brl(last.netWorth - delta)}` : `a mercado; na curva ${brl(last.netWorth + delta)}`}</div>
-          <div className="sub">Em conta {brl(last.cash)} · investido {brl(last.invested)}{last.liabilities > 0 ? ` · dívidas ${brl(last.liabilities)}` : ''}</div>
+          <div className="sub">Em conta {brl(last.cash)} · investido {brl(last.invested)}{last.property > 0 ? ` · bens ${brl(last.property)}` : ''}{last.liabilities > 0 ? ` · dívidas ${brl(last.liabilities)}` : ''}</div>
         </div>
         <div className="card tile">
           <div className="label"><Ic icon={TrendingUp} tone="gold" />Cresceu em 12 meses</div>
@@ -118,7 +118,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
                     {b.net > 0 && bankTotal > 0 ? (
                       <span className="share">
                         <span className="share-bar" aria-hidden><i style={{ width: `${Math.max(3, (b.net / bankTotal) * 100)}%` }} /></span>
-                        {pct((b.net / bankTotal) * 100)}
+                        <span className="share-pct">{pct((b.net / bankTotal) * 100)}</span>
                       </span>
                     ) : '—'}
                   </td>
@@ -197,6 +197,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
                 <th>Mês</th>
                 <th className="num hide-sm">Em conta</th>
                 <th className="num">Investido</th>
+                <th className="num hide-sm">Bens</th>
                 <th className="num hide-sm">Dívidas</th>
                 <th className="num">Patrimônio</th>
                 <th className="num">Variação</th>
@@ -207,10 +208,11 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
             <tbody>
               {rows.map((r, i) => (
                 <tr key={r.month}>
-                  <td>{r.label}{i === rows.length - 1 && <span className="muted"> (hoje)</span>}<div className="muted small">{r.source === 'registrado' ? 'saldo real' : 'estimado'}</div></td>
+                  <td>{r.label}<div className="muted small">{i === rows.length - 1 ? 'hoje' : r.source === 'registrado' ? 'saldo real' : 'estimado'}</div></td>
                   <td className="num hide-sm">{brl(r.cash)}</td>
                   <td className="num">{brl(r.invested)}</td>
-                  <td className="num hide-sm">{brl(r.liabilities)}</td>
+                  <td className="num hide-sm">{r.property ? brl(r.property) : '—'}</td>
+                  <td className="num hide-sm">{r.liabilities ? `−${brl(r.liabilities)}` : '—'}</td>
                   <td className="num"><b>{brl(r.netWorth)}</b></td>
                   <td className={`num ${r.change === null ? '' : r.change < 0 ? 'neg' : 'pos'}`}>{r.change === null ? '—' : `${r.change > 0 ? '+' : ''}${brl(r.change)}`}</td>
                   <td className="num hide-sm">{r.change === null ? '—' : brl(r.surplus)}</td>
@@ -221,7 +223,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
             <tfoot>
               <tr>
                 <th>Total do período</th>
-                <th className="hide-sm" /><th /><th className="hide-sm" />
+                <th className="hide-sm" /><th /><th className="hide-sm" /><th className="hide-sm" />
                 <th className="num">{brl(last.netWorth)}</th>
                 <th className={`num ${total < 0 ? 'neg' : 'pos'}`}>{total > 0 ? '+' : ''}{brl(total)}</th>
                 <th className="num hide-sm">{brl(surplusSum)}</th>

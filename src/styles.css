@@ -1207,3 +1207,4 @@ input[type='range']::-webkit-slider-thumb { border-color: var(--orange-500); }
 .bank-table .share { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }
 .bank-table .share-bar { width: 56px; height: 6px; background: var(--grid); overflow: hidden; }
 .bank-table .share-bar i { display: block; height: 100%; background: var(--sunset, var(--series-1)); background-size: 56px 100%; }
+.bank-table .share-pct { min-width: 46px; text-align: right; }
