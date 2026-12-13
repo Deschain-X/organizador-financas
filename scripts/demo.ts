@@ -24,6 +24,7 @@ inv('i2', 'CDB Banco Master 2027', null, 'Renda fixa', null, null, 65000, { rate
 inv('i3', 'LCI 2026', null, 'Renda fixa', null, null, 30000, { rateType: 'CDI', rate: 94, amountOriginal: 27000, purchaseDate: '2025-01-15', dueDate: '2026-12-20' });
 inv('i8', 'CDB Inter IPCA 2030', null, 'Renda fixa', null, null, 24000, { rateType: 'IPCA', fixedRate: 7.2, amountOriginal: 20000, purchaseDate: '2024-09-01', dueDate: '2030-09-01' });
 inv('i9', 'CDB C6 BANK - JAN/2028', null, 'Renda fixa', null, null, 52000, { rateType: 'CDI', rate: 105, amountOriginal: 45000, purchaseDate: '2025-06-10', dueDate: '2028-01-10', gross: 53100 });
+inv('i10', 'CDB DIGIMAIS - FEV/2027', null, 'Renda fixa', null, null, 48900, { rateType: 'CDI', rate: 125, amountOriginal: 27559, purchaseDate: '2022-03-18', dueDate: '2027-02-18', gross: 51200 });
 inv('i4', 'ITUB4', 'ITUB4', 'Ações', 600, 36.2, 21720);
 inv('i5', 'WEGE3', 'WEGE3', 'Ações', 300, 52.1, 15630);
 inv('i6', 'HGLG11', 'HGLG11', 'FIIs', 120, 158, 18960);
@@ -69,7 +70,7 @@ for (let d = 120; d >= 1; d -= 3) {
 }
 // CDI diário fictício (~13,7% a.a.) para a comparação das fichas.
 const cdi: Record<string, number> = {};
-for (let d = 900; d >= 1; d--) {
+for (let d = 2000; d >= 1; d--) {
   const dt = new Date(Date.now() - d * 86400000);
   if (dt.getDay() % 6) cdi[dt.toISOString().slice(0, 10)] = 0.0511;
 }
