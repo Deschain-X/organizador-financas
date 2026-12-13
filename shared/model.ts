@@ -7,6 +7,7 @@ import { curveValue, projectedAnnualRate } from './history';
 import { receivedByInvestment, type ReceivedSummary } from './income';
 import { fundProfile } from './funds';
 import { paysAlongTheWay } from './report';
+import { indexerOf, subclassOf } from './subclass';
 
 export type Mode = 'mercado' | 'curva';
 
@@ -42,6 +43,10 @@ export interface Position {
   gainEstimated: boolean;
   /** Taxa esperada ao ano no modo: na curva, a contratada; a mercado, a que o preço de hoje dá até o vencimento. */
   expectedRate: number | null;
+  /** Tipo dentro da classe (ex.: CRI, Bancários com FGC, Multimercado, Bonds); null quando a classe não se divide. */
+  subclass: string | null;
+  /** Renda fixa e Tesouro: Pós-fixado (CDI), Inflação (IPCA+) ou Prefixado. */
+  indexer: string | null;
   /** Para o Desempenho: null quando não há como comparar (o motivo vem em trackMissing). */
   track: Track | null;
   trackMissing: string | null;
@@ -159,7 +164,7 @@ export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransact
       gainPct = (track.value / track.applied - 1) * 100;
       annualPct = heldDays && heldDays >= 180 ? ((track.value / track.applied) ** (365 / heldDays) - 1) * 100 : null;
     }
-    return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, gainEstimated, expectedRate, track, trackMissing };
+    return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, gainEstimated, expectedRate, track, trackMissing, subclass: subclassOf(i), indexer: indexerOf(i) };
   });
   const sum = (f: (p: Position) => number) => positions.reduce((s, p) => s + f(p), 0);
   const marketTotal = sum((p) => p.market);

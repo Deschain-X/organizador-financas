@@ -1220,3 +1220,11 @@ input[type='range']::-webkit-slider-thumb { border-color: var(--orange-500); }
 .month-table tfoot th:first-child, .bank-table tfoot th:first-child { border-left: 0; }
 .month-table tfoot .pos { color: #8fe3b0; }
 .month-table tfoot .neg { color: #ffb3b3; }
+/* Carteira: grupos dentro da classe (tipo ou indexador). */
+.class-body .sub-toggle { margin: 4px 0 10px; }
+.class-body .sub-group + .sub-group { margin-top: 14px; }
+.class-body .sub-head { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: baseline; padding: 6px 2px 6px 10px; border-bottom: 1px solid var(--border); margin-bottom: 4px; background: linear-gradient(90deg, color-mix(in oklab, var(--c, var(--blue-500)) 12%, transparent), transparent 70%); }
+.class-body .sub-head > b { font-size: 13px; letter-spacing: .01em; }
+.class-body .sub-head > small { grid-column: 1; grid-row: 2; font-size: 11px; color: var(--text-secondary); }
+.class-body .sub-head .sub-num { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-end; }
+.class-body .sub-head .sub-num small { font-size: 11px; color: var(--text-secondary); }

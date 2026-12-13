@@ -11,6 +11,7 @@ import { Briefcase, Building2, ChartPie, ChevronDown, FileText, Sparkles, Target
 import { Ic } from './Ic';
 import { AssetReport } from './AssetReport';
 import { otherModeTotal } from '../../shared/model';
+import { INDEXER_ORDER, SUBCLASS_ORDER } from '../../shared/subclass';
 import { GlobalValuationToggle } from './Valuation';
 
 const pctSigned = (v: number) => `${v > 0 ? '+' : ''}${pct(v)}`;
@@ -49,6 +50,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
   const [openClass, setOpenClass] = useState<string | null>(null);
   const [classFilter, setClassFilter] = useState<string>('');
   const [report, setReport] = useState<string | null>(null);
+  const [groupMode, setGroupMode] = useState<'tipo' | 'indexador'>('tipo');
 
   const expectedRate = (i: { id: string }) => pos(i)?.expectedRate ?? null;
   const weighted = (list: typeof data.investments) => {
@@ -123,7 +125,8 @@ export function Portfolio({ data }: { data: Dashboard }) {
                 </button>
                 {open && (
                   <div className="class-body">
-                    {assets.map((i) => {
+                    {(() => {
+                      const renderAsset = (i: (typeof assets)[number]) => {
                       const er = expectedRate(i);
                       const g = gainOf(i);
                       return (
@@ -154,7 +157,41 @@ export function Portfolio({ data }: { data: Dashboard }) {
                           {report === i.id && pos(i) && <AssetReport p={pos(i)!} model={model} cdiIndex={data.cdiIndex ?? []} />}
                         </div>
                       );
-                    })}
+};
+                      // Grupos dentro da classe, lidos da base única (tipo ou indexador de cada aplicação).
+                      const byIndexer = groupMode === 'indexador' || r.assetClass === 'Tesouro Direto';
+                      const keyOf = (i: (typeof assets)[number]) => (byIndexer ? pos(i)?.indexer : pos(i)?.subclass) ?? null;
+                      const keys = [...new Set(assets.map(keyOf))];
+                      const canIndex = r.assetClass === 'Renda fixa';
+                      if (keys.length <= 1 && !canIndex) return assets.map(renderAsset);
+                      const order = byIndexer ? INDEXER_ORDER : SUBCLASS_ORDER;
+                      keys.sort((x, y) => (order.indexOf(x ?? '') + 1 || 99) - (order.indexOf(y ?? '') + 1 || 99));
+                      return (
+                        <>
+                          {canIndex && (
+                            <div className="sub-toggle period-toggle" role="group" aria-label="Agrupar a renda fixa">
+                              <button aria-pressed={!byIndexer} onClick={() => setGroupMode('tipo')}>Por tipo</button>
+                              <button aria-pressed={byIndexer} onClick={() => setGroupMode('indexador')}>Por indexador</button>
+                            </div>
+                          )}
+                          {keys.map((k) => {
+                            const list = assets.filter((i) => keyOf(i) === k);
+                            const sum = list.reduce((t, i) => t + i.balance, 0);
+                            const w = weighted(list);
+                            return (
+                              <div key={k ?? 'outros'} className="sub-group">
+                                <div className="sub-head">
+                                  <b>{k ?? 'Outros'}</b>
+                                  <small>{list.length} {list.length === 1 ? 'ativo' : 'ativos'}{w.rate !== null && ` · ≈ ${pct(w.rate)} a.a.`}</small>
+                                  <span className="sub-num"><b>{brl(sum)}</b><small>{pct((sum / Math.max(1, r.value)) * 100)} da classe</small></span>
+                                </div>
+                                {list.map(renderAsset)}
+                              </div>
+                            );
+                          })}
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
