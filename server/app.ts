@@ -7,6 +7,8 @@ import { assetClassFromTicker, categorize } from '../shared/categorize';
 import { brandLogo } from './logos';
 import { buildIpcaIndex } from '../shared/benchmark';
 import { sanitizeGoals } from '../shared/goals';
+import { refreshVehicles, type Vehicle } from './fipe';
+import type { Fetcher } from './quotes';
 import { cardSummaries, curveValue, netWorthByDay, netWorthByMonth, portfolioEarnings } from '../shared/history';
 import { ASSET_CLASSES, CATEGORIES, type Category, type Dashboard, type FixedExpense, type Goal, type Investment, type Liability, type Account } from '../shared/types';
 import type { DB } from './db';
@@ -29,6 +31,8 @@ export interface AppDeps {
   today?: () => string;
   /** Cotação (injetável nos testes). */
   quote?: (code: string, currency?: 'BRL' | 'USD') => Promise<number | null>;
+  /** Acesso à internet para a FIPE (injetável nos testes). */
+  fetcher?: Fetcher;
 }
 
 const monthEndOf = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
@@ -133,7 +137,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
 
 const num = (v: unknown) => (v === '' || v === null || v === undefined ? null : Number(v));
 
-export function createApp({ db, status, runSync, password, today, pluggy, quote = (c, cur) => fetchQuote(c, fetch, cur === 'USD' ? '' : undefined, cur) }: AppDeps) {
+export function createApp({ db, status, runSync, password, today, pluggy, fetcher, quote = (c, cur) => fetchQuote(c, fetch, cur === 'USD' ? '' : undefined, cur) }: AppDeps) {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
   app.use(express.text({ limit: '5mb', type: ['text/*', 'application/x-ofx'] }));
@@ -298,6 +302,26 @@ export function createApp({ db, status, runSync, password, today, pluggy, quote 
     db.upsertAccount(a);
     recordSnapshot(db);
     res.status(201).json(a);
+  });
+  // Veículo pela Tabela FIPE: cria o bem e passa a atualizar o valor todo mês.
+  api.post('/vehicles', async (req, res) => {
+    const b = req.body ?? {};
+    const fipeCode = String(b.fipeCode ?? '').trim();
+    const yearId = String(b.yearId ?? '').trim();
+    if (!/^\d{6}-\d$/.test(fipeCode) || !/^\d{4}-\d$/.test(yearId)) return void res.status(400).json({ error: 'Informe o código FIPE (ex.: 024197-0) e o ano (ex.: 2023-1).' });
+    const id = `manual:veiculo:${fipeCode}:${yearId}`;
+    const prev = db.accounts().find((a) => a.id === id);
+    db.upsertAccount({ id, source: 'manual', institution: 'Veículo', name: String(b.name || prev?.name || 'Carro'), kind: 'bem', balance: prev?.balance ?? Number(b.balance ?? 0), updatedAt: new Date().toISOString() });
+    const list = db.getSetting<Vehicle[]>('vehicles', []).filter((v) => v.accountId !== id);
+    list.push({ accountId: id, fipeCode, yearId });
+    db.setSetting('vehicles', list);
+    try {
+      await refreshVehicles(db, fetcher ?? fetch, today?.() ?? todayBr(), true);
+    } catch (e) {
+      return void res.status(201).json({ id, warning: `Cadastrado, mas a FIPE não respondeu agora (${(e as Error).message}).` });
+    }
+    recordSnapshot(db);
+    res.status(201).json({ id, vehicle: db.getSetting<Vehicle[]>('vehicles', []).find((v) => v.accountId === id) });
   });
   api.delete('/accounts/:id', (req, res) => {
     db.remove('accounts', req.params.id);

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { createApp, recordSnapshot, type SyncStatus } from './app';
 import { openDb } from './db';
 import { allItemIds, pluggyFromEnv, syncPluggy } from './pluggy';
+import { refreshVehicles } from './fipe';
 import { marketOpen, refreshCdi, refreshIpca, refreshMonthlyCloses, refreshQuotes } from './quotes';
 
 const db = openDb();
@@ -48,6 +49,7 @@ async function runAll() {
   await refreshMonthlyCloses(db).catch(() => {});
   await refreshCdi(db).catch((e) => console.warn('[cdi]', (e as Error).message));
   await refreshIpca(db).catch((e) => console.warn('[ipca]', (e as Error).message));
+  await refreshVehicles(db).catch((e) => console.warn('[fipe]', (e as Error).message));
   recordSnapshot(db);
   return { banks, quotes };
 }

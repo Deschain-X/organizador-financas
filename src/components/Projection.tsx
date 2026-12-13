@@ -37,8 +37,10 @@ function simulate(start: number, monthly: number, annualRate: number, years: num
 const realRate = (nominal: number, real: boolean) => (real ? ((1 + nominal / 100) / (1 + INFLATION / 100) - 1) * 100 : nominal);
 
 export function Projection({ data }: { data: Dashboard }) {
-  // Parte do patrimônio líquido de hoje (mesmo número do placar), sem o imóvel: só o dinheiro que rende.
-  const start = Math.max(0, data.netWorth.netWorth - data.netWorth.property);
+  // Parte do patrimônio líquido de hoje (mesmo número do placar), sem os bens (imóvel, carro) e sem os financiamentos
+  // deles: só o dinheiro que rende, já descontada a fatura do cartão.
+  const loans = data.liabilities.reduce((s, l) => s + l.outstanding, 0);
+  const start = Math.max(0, data.netWorth.netWorth - data.netWorth.property + loans);
   const recent = data.spending.monthly.filter((m) => m.income > 0 || m.expenses > 0).slice(-4, -1);
   const avgLeft = recent.length ? recent.reduce((t, m) => t + m.income - m.expenses, 0) / recent.length : 0;
   const avgExpenses = recent.length ? recent.reduce((t, m) => t + m.expenses, 0) / recent.length : data.spending.expenses;

@@ -87,6 +87,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
                 <th>Banco ou corretora</th>
                 <th className="num hide-sm">Em conta</th>
                 <th className="num">Investido</th>
+                <th className="num hide-sm">Bens</th>
                 <th className="num hide-sm">Fatura e dívidas</th>
                 <th className="num">Total</th>
                 <th className="num hide-sm">Fatia</th>
@@ -99,11 +100,12 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
                     <span className="acct-tag big">{brandOf(b.bank) && <BrandMark brand={brandOf(b.bank)!} size={28} />}<b>{brandOf(b.bank)?.name ?? b.bank}</b></span>
                     <div className="bank-meter"><i className={b.net < 0 ? 'neg' : ''} style={{ width: `${(Math.abs(b.net) / bankMax) * 100}%` }} /></div>
                   </td>
-                  <td className="num hide-sm">{b.cash || b.property ? brl(b.cash + b.property) : '—'}</td>
+                  <td className="num hide-sm">{b.cash ? brl(b.cash) : '—'}</td>
                   <td className="num">
                     {b.invested ? brl(b.invested) : '—'}
                     {!curve && b.grossInvested - b.invested > 1 && <div className="muted small">bruto {brl(b.grossInvested)}</div>}
                   </td>
+                  <td className="num hide-sm">{b.property ? brl(b.property) : '—'}</td>
                   <td className="num hide-sm">{b.cards + b.loans ? `−${brl(b.cards + b.loans)}` : '—'}</td>
                   <td className={`num ${b.net < 0 ? 'neg' : ''}`}><b>{brl(b.net)}</b></td>
                   <td className="num hide-sm">{b.net > 0 && bankTotal > 0 ? pct((b.net / bankTotal) * 100) : '—'}</td>
@@ -113,8 +115,9 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
             <tfoot>
               <tr>
                 <th>Total</th>
-                <th className="num hide-sm">{brl(banks.reduce((s, b) => s + b.cash + b.property, 0))}</th>
+                <th className="num hide-sm">{brl(banks.reduce((s, b) => s + b.cash, 0))}</th>
                 <th className="num">{brl(banks.reduce((s, b) => s + b.invested, 0))}</th>
+                <th className="num hide-sm">{brl(banks.reduce((s, b) => s + b.property, 0))}</th>
                 <th className="num hide-sm">−{brl(banks.reduce((s, b) => s + b.cards + b.loans, 0))}</th>
                 <th className="num">{brl(bankTotal)}</th>
                 <th className="hide-sm" />

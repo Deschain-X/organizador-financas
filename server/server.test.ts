@@ -493,3 +493,25 @@ describe('compra informada à mão', () => {
     expect(i.amountOriginal).toBeCloseTo(4060);
   });
 });
+
+describe('veículo pela FIPE', () => {
+  it('cadastra o carro, busca o preço e guarda como bem', async () => {
+    const db = openDb(':memory:');
+    let calls = 0;
+    const fetcher = (async (url: string) => {
+      calls++;
+      expect(url).toContain('/cars/024197-0/years/2023-1');
+      return { ok: true, json: async () => ({ price: 'R$ 80.251,00', referenceMonth: 'dezembro de 2026', model: '208 Griffe' }) };
+    }) as never;
+    const app = createApp({ db, status: { pluggy: null, quotes: null, error: null }, runSync: async () => 'ok', today: () => '2026-12-13', fetcher });
+    await request(app).post('/api/vehicles').send({ fipeCode: 'abc', yearId: '2023-1' }).expect(400);
+    const r = await request(app).post('/api/vehicles').send({ name: 'Peugeot 208 Griffe', fipeCode: '024197-0', yearId: '2023-1' }).expect(201);
+    expect(r.body.vehicle.price).toBe(80251);
+    const acc = db.accounts().find((a) => a.id === r.body.id)!;
+    expect(acc.kind).toBe('bem');
+    expect(acc.balance).toBe(80251);
+    const { refreshVehicles } = await import('./fipe');
+    await refreshVehicles(db, fetcher, '2026-12-20');
+    expect(calls).toBe(1); // mesmo mês: não consulta de novo
+  });
+});
