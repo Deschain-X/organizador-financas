@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { brandOf } from '../../shared/brands';
 import { BrandMark } from './BrandLogo';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Building2, CalendarDays, Car, Home, Landmark, ChartColumn, ChartLine, Gem, Layers, TrendingDown, TrendingUp } from 'lucide-react';
+import { Building2, CalendarDays, Car, Home, Ticket, Landmark, ChartColumn, ChartLine, Gem, Layers, TrendingDown, TrendingUp } from 'lucide-react';
 import type { Dashboard } from '../../shared/types';
 import { INCOME } from '../../shared/types';
 import { isSpending, monthOf, netWorthByBank } from '../../shared/analysis';
@@ -15,6 +15,21 @@ import { impliedRate, sacSchedule } from '../../shared/loans';
 import type { Liability } from '../../shared/types';
 import { Area, AreaChart } from 'recharts';
 import { Money } from './Money';
+
+type AssetKind = 'imovel' | 'veiculo' | 'titulo';
+/** Tipo do bem pela conta: veículo (FIPE), imóvel (FipeZAP) ou título de clube (valor de revenda). */
+function assetKind(b: { bank: string; detail?: string }): AssetKind {
+  const text = `${b.detail ?? ''} ${b.bank}`;
+  if (b.detail === 'Veículo') return 'veiculo';
+  if (/t[íi]tulo|clube|n[áa]utico|quota/i.test(text)) return 'titulo';
+  if (/im[óo]vel|apart|casa|terreno/i.test(text)) return 'imovel';
+  return 'veiculo';
+}
+const ASSET_LABEL: Record<AssetKind, string> = {
+  imovel: 'Imóvel · estimativa FipeZAP',
+  veiculo: 'Veículo · Tabela FIPE',
+  titulo: 'Título de clube · valor de revenda',
+};
 
 /** Aba Patrimônio: evolução mês a mês, variação de cada mês e de onde ela veio (sobra do trabalho x rendimento). */
 export function NetWorthTab({ data }: { data: Dashboard }) {
@@ -101,11 +116,11 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
                   <td>
                     <span className="acct-tag big">
                       {b.kind === 'bem'
-                        ? <span className="asset-mark" aria-hidden>{/imóvel|imovel|apart|casa/i.test(`${b.detail} ${b.bank}`) ? <Home size={16} strokeWidth={1.8} /> : <Car size={16} strokeWidth={1.8} />}</span>
+                        ? <span className="asset-mark" aria-hidden>{(() => { const k = assetKind(b); return k === 'imovel' ? <Home size={16} strokeWidth={1.8} /> : k === 'veiculo' ? <Car size={16} strokeWidth={1.8} /> : <Ticket size={16} strokeWidth={1.8} />; })()}</span>
                         : brandOf(b.bank) && <BrandMark brand={brandOf(b.bank)!} size={28} />}
                       <span className="bank-name">
                         <b>{b.bank === 'XP' ? 'XP Investimentos' : b.bank}</b>
-                        {b.kind === 'bem' ? <small>{b.detail === 'Veículo' ? 'Veículo · Tabela FIPE' : 'Imóvel · estimativa FipeZAP'}</small> : b.bank === 'XP Global' ? <small>Exterior · em US$</small> : null}
+                        {b.kind === 'bem' ? <small>{ASSET_LABEL[assetKind(b)]}</small> : b.bank === 'XP Global' ? <small>Exterior · em US$</small> : null}
                       </span>
                     </span>
                   </td>
