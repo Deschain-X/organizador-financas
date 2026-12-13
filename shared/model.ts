@@ -1,0 +1,142 @@
+// Base única da carteira. Cada aplicação é calculada uma vez aqui: valor a mercado e na curva, custo e data de compra,
+// pagamentos recebidos, ganho e taxa esperada. Todas as telas (placar, patrimônio, carteira, fichas, desempenho,
+// projeções, crescimento) leem destas posições em vez de refazer as contas. Trocar "a mercado | na curva" troca a base
+// inteira de uma vez.
+import type { Dashboard, Investment } from './types';
+import { curveValue, projectedAnnualRate } from './history';
+import { receivedByInvestment, type ReceivedSummary } from './income';
+import { fundProfile } from './funds';
+
+export type Mode = 'mercado' | 'curva';
+
+const DAY = 86_400_000;
+const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
+
+export interface Position {
+  /** A aplicação como o banco informa (valores a mercado). */
+  inv: Investment;
+  id: string;
+  /** Líquido de IR, a mercado (o que entra no patrimônio a mercado). */
+  market: number;
+  /** Bruto, a mercado (antes do IR). */
+  gross: number;
+  /** Pela taxa contratada. Ativos sem curva (fundos, ações, manuais) = valor de mercado. */
+  curve: number;
+  /** Valor no modo escolhido: entra nos totais, alocação, patrimônio por banco e projeções. */
+  value: number;
+  /** Valor bruto no modo escolhido, para medir ganho e comparar com CDI/IPCA (que são brutos). */
+  grossValue: number;
+  /** Aplicado: o do banco ou, em fundos com vários aportes, o custo médio das cotas de hoje. */
+  cost: number | null;
+  boughtOn: string | null;
+  heldDays: number | null;
+  /** Juros, aluguéis, rendimentos e amortizações que caíram na conta. */
+  received: ReceivedSummary;
+  /** Ganho = valor bruto (no modo) + juros recebidos − aplicado. Amortização não soma: o banco já abate do aplicado. */
+  gain: number | null;
+  gainPct: number | null;
+  /** Só com 6+ meses: antes disso a oscilação do preço distorce a conta. */
+  annualPct: number | null;
+  /** Taxa esperada ao ano no modo: na curva, a contratada; a mercado, a que o preço de hoje dá até o vencimento. */
+  expectedRate: number | null;
+}
+
+export interface Model {
+  mode: Mode;
+  today: string;
+  positions: Position[];
+  byId: Map<string, Position>;
+  /** Soma de (na curva − a mercado) das aplicações. */
+  curveDelta: number;
+  /** Totais da carteira nos dois modos. */
+  invested: { market: number; curve: number; value: number };
+  /** Primeira data com extrato: pagamentos anteriores não aparecem. */
+  statementSince: string | null;
+}
+
+const isFixedIncome = (i: Investment) => i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto';
+
+/** Taxa ao ano a mercado: quem leva até o vencimento ganha a contratada mais a diferença entre curva e preço de hoje. */
+function rateAtMarket(i: Investment, contracted: number, curve: number, today: string): number {
+  if (!i.dueDate || i.balance <= 0 || !isFixedIncome(i)) return contracted;
+  const years = (Date.parse(i.dueDate) - Date.parse(today)) / (365 * DAY);
+  if (years < 0.5) return contracted;
+  return ((1 + contracted / 100) * (curve / i.balance) ** (1 / years) - 1) * 100;
+}
+
+export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransactions' | 'rates'>, mode: Mode, today: string): Model {
+  const active = data.investments.filter((i) => i.status !== 'withdrawn');
+  const received = receivedByInvestment(active, data.recentTransactions);
+  const statementSince = data.recentTransactions.reduce<string | null>((m, t) => (!m || t.date < m ? t.date : m), null);
+  const positions = active.map((i): Position => {
+    const market = i.balance;
+    const gross = Math.max(i.gross ?? market, market);
+    const curve = curveValue(i, today, data.rates);
+    const value = mode === 'curva' ? curve : market;
+    const grossValue = mode === 'curva' ? curve : gross;
+    const cost = i.amountOriginal && i.amountOriginal > 0 ? i.amountOriginal : i.costBasis && i.costBasis > 0 ? i.costBasis : null;
+    const boughtOn = i.purchaseDate ?? i.costDate ?? null;
+    const heldDays = boughtOn ? days(boughtOn, today) : null;
+    const rec = received.get(i.id) ?? { interest: 0, amortization: 0, payments: [], since: statementSince, complete: false };
+    const end = grossValue + rec.interest;
+    const gain = cost ? end - cost : null;
+    const gainPct = cost ? (end / cost - 1) * 100 : null;
+    const annualPct = cost && heldDays && heldDays >= 180 && end > 0 ? ((end / cost) ** (365 / heldDays) - 1) * 100 : null;
+    const contracted = projectedAnnualRate(i, data.rates);
+    const expectedRate =
+      contracted !== null ? (mode === 'curva' ? contracted : rateAtMarket(i, contracted, curve, today)) : fundProfile(i)?.expectedRate ?? i.twelveMonthRate ?? null;
+    return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, expectedRate };
+  });
+  const sum = (f: (p: Position) => number) => positions.reduce((s, p) => s + f(p), 0);
+  const marketTotal = sum((p) => p.market);
+  const curveTotal = sum((p) => p.curve);
+  return {
+    mode,
+    today,
+    positions,
+    byId: new Map(positions.map((p) => [p.id, p])),
+    curveDelta: curveTotal - marketTotal,
+    invested: { market: marketTotal, curve: curveTotal, value: mode === 'curva' ? curveTotal : marketTotal },
+    statementSince,
+  };
+}
+
+/**
+ * O painel inteiro na forma escolhida, derivado da base: cada aplicação vale o valor do modo, e os totais, a alocação,
+ * a evolução mês a mês e o rendimento acompanham. As telas recebem isto e não precisam saber do modo para somar.
+ */
+export function viewOf(data: Dashboard, mode: Mode, today: string): Dashboard {
+  const model = buildModel(data, mode, today);
+  const delta = mode === 'curva' ? model.curveDelta : 0;
+  const investments = data.investments.map((i) => {
+    const p = model.byId.get(i.id);
+    return p ? { ...i, balance: p.value } : i;
+  });
+  const byClass = new Map<string, number>();
+  for (const p of model.positions) byClass.set(p.inv.assetClass, (byClass.get(p.inv.assetClass) ?? 0) + p.value - p.market);
+  const invested = data.netWorth.invested + delta;
+  const curveMode = mode === 'curva' && Math.abs(model.curveDelta) >= 1;
+  const nwTotal = { ...data.netWorth, invested, assets: data.netWorth.assets + delta, netWorth: data.netWorth.netWorth + delta };
+  // O mês de hoje na evolução é o próprio patrimônio de hoje (mesma base), nos dois modos; meses passados são reconstruções.
+  const series = (curveMode && data.netWorthMonthlyCurve?.length ? data.netWorthMonthlyCurve : data.netWorthMonthly).map((r) =>
+    r.month === data.month ? { ...r, assets: nwTotal.assets, liabilities: nwTotal.liabilities, netWorth: nwTotal.netWorth } : r,
+  );
+  return {
+    ...data,
+    model,
+    investments,
+    netWorth: nwTotal,
+    allocation: data.allocation.map((r) => {
+      const value = r.value + (mode === 'curva' ? byClass.get(r.assetClass) ?? 0 : 0);
+      const pct = invested > 0 ? (value / invested) * 100 : 0;
+      return { ...r, value, pct, diff: r.targetPct !== null ? (r.targetPct / 100) * invested - value : r.diff };
+    }),
+    netWorthMonthly: series,
+    portfolioEarnings: curveMode ? data.portfolioEarningsCurve ?? data.portfolioEarnings : data.portfolioEarnings,
+  };
+}
+
+/** O valor no outro modo, para o subtítulo "a mercado; na curva R$ X". */
+export function otherModeTotal(model: Model, totalInMode: number): number {
+  return model.mode === 'curva' ? totalInMode - model.curveDelta : totalInMode + model.curveDelta;
+}

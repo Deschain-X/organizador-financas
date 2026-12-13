@@ -3,7 +3,7 @@
 // Só fatos e contas; nenhuma recomendação.
 import type { Investment } from './types';
 import { issuerProfile } from './asset-reports';
-import type { ReceivedSummary } from './income';
+import type { Model, Position } from './model';
 
 const DAY = 86_400_000;
 const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
@@ -44,11 +44,14 @@ export interface AssetMetrics {
   applied: number | null;
   market: number;
   gross: number;
+  curve: number;
+  /** Valor no modo escolhido (a mercado ou na curva). */
+  value: number;
   taxEstimate: number;
   heldDays: number | null;
   /** Juros/rendimentos e amortizações que já caíram na conta (desde o início do extrato). */
   received: { interest: number; amortization: number; complete: boolean; since: string | null } | null;
-  /** Ganho desde a compra: valor bruto de hoje + o que já foi pago na conta − aplicado. */
+  /** Ganho desde a compra, no modo escolhido: valor bruto + juros recebidos − aplicado. */
   gain: number | null;
   totalPct: number | null;
   annualPct: number | null;
@@ -57,7 +60,7 @@ export interface AssetMetrics {
   pctOfCdi: number | null;
   /** Por que a comparação com o CDI ficou de fora, quando ficou. */
   cdiNote: string | null;
-  /** Papel que costuma pagar juros/amortizar: o valor de hoje não inclui o que já caiu na conta. */
+  /** Papel que paga juros/amortiza e cujo extrato não cobre todo o período. */
   paysCoupons: boolean;
   /** O que o mesmo dinheiro teria virado a 100% do CDI. */
   atCdi: number | null;
@@ -67,57 +70,57 @@ export interface AssetMetrics {
   taxed: boolean | null;
 }
 
-export function assetMetrics(i: Investment, all: Investment[], cdiIndex: [string, number][], today: string, rec?: ReceivedSummary): AssetMetrics {
-  const market = i.balance;
-  const gross = Math.max(i.gross ?? market, market);
-  const cost = i.amountOriginal && i.amountOriginal > 0 ? i.amountOriginal : i.costBasis && i.costBasis > 0 ? i.costBasis : null;
-  const applied = cost;
-  const bought = i.purchaseDate ?? i.costDate ?? null;
-  const heldDays = bought ? days(bought, today) : null;
-  // Só juros/rendimentos entram no ganho. A amortização devolve principal e a corretora já abate do valor aplicado
-  // que informa (o custo passa a ser o que sobrou), então somá-la contaria o mesmo dinheiro duas vezes.
-  const paid = rec ? rec.interest : 0;
-  const end = gross + paid;
-  const gain = applied ? end - applied : null;
-  const totalPct = applied ? (end / applied - 1) * 100 : null;
-  const annualPct = applied && heldDays && heldDays >= 180 && end > 0 ? ((end / applied) ** (365 / heldDays) - 1) * 100 : null;
-  // Só CDB/LCI/LCA/RDB pagam tudo no vencimento com certeza; debêntures, CRI, CRA e Tesouro podem pagar juros ou amortizar.
+/** Só CDB/LCI/LCA/RDB pagam tudo no vencimento; debêntures, CRI, CRA, Tesouro com cupom e FIIs pagam pelo caminho. */
+export function paysAlongTheWay(i: Investment): boolean {
   const fixedIncome = i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto';
-  const paysCoupons = COUPON_PAYERS.test(i.name) || (fixedIncome && !FGC_ELIGIBLE.test(i.name));
-  const cdiPct = bought && i.currency !== 'USD' ? cdiBetween(cdiIndex, bought, today) : null;
+  return COUPON_PAYERS.test(i.name) || i.assetClass === 'FIIs' || /\b(fii|fip)\b/i.test(i.name) || (fixedIncome && !FGC_ELIGIBLE.test(i.name) && !/tesouro selic|\blft\b|\bltn\b|prefixado/i.test(i.name));
+}
+
+/** Números da ficha, lidos da posição da base única (shared/model.ts). */
+export function assetMetrics(p: Position, model: Model, cdiIndex: [string, number][]): AssetMetrics {
+  const i = p.inv;
+  const today = model.today;
+  const rec = p.received;
+  const pays = paysAlongTheWay(i) && i.assetClass !== 'Fundos';
+  const fullHistory = rec.complete;
+  const cdiPct = p.boughtOn && i.currency !== 'USD' ? cdiBetween(cdiIndex, p.boughtOn, today) : null;
   let cdiNote: string | null = null;
-  const fullHistory = !!rec?.complete;
-  if (cdiPct !== null && paysCoupons && !fullHistory) cdiNote = (rec?.since ? `Este papel paga juros ou amortiza e o extrato só começa em ${rec.since.split('-').reverse().join('/')}: os pagamentos de antes não entram, então a comparação com o CDI não seria justa.` : 'Este tipo de papel costuma pagar juros ou amortizar: o valor de hoje não inclui o que já caiu na conta, então a comparação com o CDI não seria justa.');
-  else if (cdiPct !== null && heldDays !== null && heldDays < 180) cdiNote = 'Comprado há menos de 6 meses: a oscilação do preço de mercado ainda pesa mais que o rendimento.';
-  const pctOfCdi = !cdiNote && cdiPct !== null && totalPct !== null && cdiPct > 0.5 ? (totalPct / cdiPct) * 100 : null;
-  const atCdi = cdiPct !== null && applied ? applied * (1 + cdiPct / 100) : null;
-  const active = all.filter((x) => x.status !== 'withdrawn');
-  const total = active.reduce((s, x) => s + x.balance, 0);
+  if (cdiPct !== null && pays && !fullHistory)
+    cdiNote = rec.since
+      ? `Este papel paga juros ou amortiza e o extrato só começa em ${rec.since.split('-').reverse().join('/')}: os pagamentos de antes não entram, então a comparação com o CDI não seria justa.`
+      : 'Este tipo de papel costuma pagar juros ou amortizar: o valor de hoje não inclui o que já caiu na conta, então a comparação com o CDI não seria justa.';
+  else if (cdiPct !== null && p.heldDays !== null && p.heldDays < 180) cdiNote = 'Comprado há menos de 6 meses: a oscilação do preço de mercado ainda pesa mais que o rendimento.';
+  const pctOfCdi = !cdiNote && cdiPct !== null && p.gainPct !== null && cdiPct > 0.5 ? (p.gainPct / cdiPct) * 100 : null;
+  const atCdi = !cdiNote && cdiPct !== null && p.cost ? p.cost * (1 + cdiPct / 100) : null;
+  const total = model.invested.value;
   const prof = issuerProfile(i);
   let issuer: AssetMetrics['issuer'] = null;
   if (prof) {
-    const same = active.filter((x) => issuerProfile(x)?.id === prof.id);
-    const sum = same.reduce((s, x) => s + x.balance, 0);
-    const fgc = prof.fgc ? same.filter((x) => FGC_ELIGIBLE.test(x.name)).reduce((s, x) => s + Math.max(x.gross ?? x.balance, x.balance), 0) : null;
+    const same = model.positions.filter((x) => issuerProfile(x.inv)?.id === prof.id);
+    const sum = same.reduce((s, x) => s + x.value, 0);
+    // O FGC cobre o valor bruto atualizado (principal + juros), independente do modo de avaliação.
+    const fgc = prof.fgc ? same.filter((x) => FGC_ELIGIBLE.test(x.inv.name)).reduce((s, x) => s + x.gross, 0) : null;
     issuer = { name: prof.issuer, total: sum, pct: total > 0 ? (sum / total) * 100 : 0, count: same.length, fgcTotal: fgc };
   }
   return {
-    applied,
-    market,
-    gross,
-    taxEstimate: Math.max(0, gross - market),
-    heldDays,
-    gain,
-    totalPct,
-    annualPct,
+    applied: p.cost,
+    market: p.market,
+    gross: p.gross,
+    curve: p.curve,
+    value: p.value,
+    taxEstimate: Math.max(0, p.gross - p.market),
+    heldDays: p.heldDays,
+    gain: p.gain,
+    totalPct: p.gainPct,
+    annualPct: p.annualPct,
     cdiPct,
     pctOfCdi,
-    atCdi: cdiNote ? null : atCdi,
+    atCdi,
     cdiNote,
-    paysCoupons: paysCoupons && !fullHistory,
-    received: rec && rec.interest + rec.amortization > 0.5 ? { interest: rec.interest, amortization: rec.amortization, complete: rec.complete, since: rec.since } : null,
+    paysCoupons: pays && !fullHistory,
+    received: rec.interest + rec.amortization > 0.5 ? { interest: rec.interest, amortization: rec.amortization, complete: rec.complete, since: rec.since } : null,
     daysToMaturity: i.dueDate ? days(today, i.dueDate) : null,
-    portfolioPct: total > 0 ? (market / total) * 100 : 0,
+    portfolioPct: total > 0 ? (p.value / total) * 100 : 0,
     issuer,
     taxed: i.gross != null ? i.gross - i.balance > 1 : null,
   };

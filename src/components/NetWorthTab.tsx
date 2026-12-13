@@ -7,7 +7,6 @@ import type { Dashboard } from '../../shared/types';
 import { INCOME } from '../../shared/types';
 import { isSpending, monthOf, netWorthByBank } from '../../shared/analysis';
 import { INVESTMENT_INCOME, normalize } from '../../shared/categorize';
-import { curveValue } from '../../shared/history';
 import { useValuation, ValuationToggle } from './Valuation';
 import { brl, monthLabel, pct } from '../api';
 import { NetWorthMonthlyChart, axis, compact } from './Charts';
@@ -30,9 +29,8 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
   }, [data.netWorthMonthly, data.recentTransactions]);
 
   const [curve, setValuation] = useValuation();
-  const delta = data.valuation?.delta ?? 0;
+  const delta = data.model?.curveDelta ?? 0;
   const banks = useMemo(() => {
-    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
     // data.investments já vem na forma escolhida (a mercado ou na curva).
     return netWorthByBank(data.accounts, data.investments, data.liabilities);
   }, [data.accounts, data.investments, data.liabilities]);

@@ -284,8 +284,8 @@ export interface Dashboard {
   /** Patrimônio mês a mês com a renda fixa na curva (mesma reconstrução, partindo do valor na curva de hoje). */
   netWorthMonthlyCurve?: Dashboard['netWorthMonthly'];
   portfolioEarningsCurve?: { accrued: number; estimated: number; byClass: { assetClass: string; gain: number }[] };
-  /** Preenchido no navegador: como a renda fixa está sendo avaliada e a diferença para a outra forma. */
-  valuation?: { curve: boolean; delta: number; market: Investment[] };
+  /** Preenchido no navegador: a base única da carteira no modo escolhido (shared/model.ts). */
+  model?: import('./model').Model;
   /** CDI acumulado por dia útil [data, índice], do Banco Central. */
   cdiIndex: [string, number][];
   /** IPCA acumulado no fim de cada mês [data, índice], do Banco Central (IBGE); meses sem número oficial usam a projeção. */

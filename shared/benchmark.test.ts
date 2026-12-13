@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { benchmark, buildIpcaIndex, indexAt } from './benchmark';
 import type { Investment } from './types';
+import { buildModel } from './model';
 
 const inv = (p: Partial<Investment>): Investment => ({
   id: p.name!, source: 'pluggy', institution: 'XP', name: '', code: null, assetClass: 'Renda fixa',
@@ -43,7 +44,7 @@ describe('carteira contra CDI e IPCA', () => {
     inv({ name: 'Bond', balance: 20_000, currency: 'USD', amountOriginal: 18_000, purchaseDate: '2026-02-01' }),
     inv({ name: 'CDB antigo', balance: 10_000, amountOriginal: 9_000, purchaseDate: '2024-02-01' }),
   ];
-  const b = benchmark(list, cdi, ipca, today);
+  const b = benchmark(buildModel({ investments: list, recentTransactions: [], rates: { cdi: 14, ipca: 4.5 } }, 'mercado', today), cdi, ipca);
 
   it('só entra o que dá para comparar, e diz o que ficou de fora', () => {
     expect(b.assets.map((a) => a.name)).toEqual(['CDB C6 BANK', 'LCA BANCO PINE']);

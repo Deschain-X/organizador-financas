@@ -1,6 +1,9 @@
 // Carteira contra o CDI e o IPCA: o mesmo dinheiro, aplicado nas mesmas datas, em três caminhos.
-// Só entram aplicações em que a comparação é justa (têm valor e data de compra e não pagam juros pelo caminho).
+// Só entram aplicações em que a comparação é justa: têm valor e data de compra e, se pagam juros/aluguéis pelo caminho,
+// o extrato cobre todo o período (aí os pagamentos recebidos somam no valor).
 import type { Investment } from './types';
+import type { ReceivedSummary } from './income';
+import type { Model, Position } from './model';
 import { cdiAt, COUPON_PAYERS, FGC_ELIGIBLE } from './report';
 import { addMonths, monthOf } from './analysis';
 import { monthEnd } from './history';
@@ -50,8 +53,10 @@ export interface BenchmarkAsset {
   assetClass: string;
   purchaseDate: string;
   applied: number;
-  /** Bruto de hoje (antes do IR), para comparar com o CDI, que também é bruto. */
+  /** Bruto de hoje (antes do IR) + juros/rendimentos já recebidos, para comparar com o CDI, que também é bruto. */
   value: number;
+  /** Juros, aluguéis e rendimentos que caíram na conta (já somados em value). */
+  received: number;
   atCdi: number;
   atIpca: number;
   totalPct: number;
@@ -81,14 +86,18 @@ export interface Benchmark {
 }
 
 /** Por que uma aplicação fica fora da comparação (null = entra). */
-export function benchmarkExclusion(i: Investment, firstCdi: string | null): string | null {
+export function benchmarkExclusion(p: Position, firstCdi: string | null): string | null {
+  const i: Investment = p.inv;
+  const rec: ReceivedSummary = p.received;
   if (i.currency === 'USD') return 'Em dólar (o câmbio distorce a comparação)';
-  if (!i.amountOriginal || !(i.amountOriginal > 0) || !i.purchaseDate) return 'Sem valor ou data de compra';
-  if (!firstCdi || i.purchaseDate < firstCdi) return 'Comprada antes do histórico do CDI';
+  if (!p.cost || !p.boughtOn) return 'Sem valor ou data de compra';
+  if (!firstCdi || p.boughtOn < firstCdi) return 'Comprada antes do histórico do CDI';
   const fixedIncome = i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto';
-  if (COUPON_PAYERS.test(i.name) || /juros semestrais/i.test(i.name) || (fixedIncome && !FGC_ELIGIBLE.test(i.name) && !/tesouro|lft|ltn|selic|prefixado/i.test(i.name)))
-    return 'Paga juros ou amortiza pelo caminho (o valor de hoje não inclui o que já caiu na conta)';
-  if (i.assetClass === 'FIIs') return 'Fundo imobiliário (os rendimentos mensais não entram no valor da cota)';
+  const pays =
+    COUPON_PAYERS.test(i.name) || /juros semestrais/i.test(i.name) || i.assetClass === 'FIIs' || /\bfii\b|\bfip\b/i.test(i.name) ||
+    (fixedIncome && !FGC_ELIGIBLE.test(i.name) && !/tesouro selic|lft|ltn|prefixado/i.test(i.name));
+  // Paga pelo caminho: entra se o extrato cobre todo o tempo desde a compra (os pagamentos somam no valor).
+  if (pays && !rec?.complete) return 'Paga juros, aluguéis ou amortiza, e foi comprada antes do início do extrato (pagamentos antigos não aparecem)';
   return null;
 }
 
@@ -97,8 +106,10 @@ export function benchmarkExclusion(i: Investment, firstCdi: string | null): stri
  * O ponto de hoje é o valor real; entre a compra e hoje, o caminho é estimado em ritmo constante.
  * Aplicações já resgatadas não entram.
  */
-export function benchmark(investments: Investment[], cdiIndex: [string, number][], ipcaIndex: [string, number][], today: string, maxMonths = 36): Benchmark {
-  const act = investments.filter((i) => i.status !== 'withdrawn' && i.balance > 0);
+export function benchmark(model: Model, cdiIndex: [string, number][], ipcaIndex: [string, number][], maxMonths = 36): Benchmark {
+  // Lê as posições da base única: valor no modo escolhido (bruto), custo, data de compra e pagamentos recebidos.
+  const today = model.today;
+  const act = model.positions.filter((p) => p.value > 0);
   const firstCdi = cdiIndex[0]?.[0] ?? null;
   const cdiNow = cdiAt(cdiIndex, today);
   const ipcaNow = indexAt(ipcaIndex, today);
@@ -106,20 +117,24 @@ export function benchmark(investments: Investment[], cdiIndex: [string, number][
   const assets: BenchmarkAsset[] = [];
   const bases: { a: BenchmarkAsset; cdi0: number; ipca0: number }[] = [];
 
-  for (const i of act) {
-    let reason = benchmarkExclusion(i, firstCdi);
-    const cdi0 = reason ? null : cdiAt(cdiIndex, dayBefore(i.purchaseDate!)) ?? 1;
-    const ipca0 = reason ? null : indexAt(ipcaIndex, i.purchaseDate!);
+  for (const pos of act) {
+    const i = pos.inv;
+    let reason = benchmarkExclusion(pos, firstCdi);
+    const cdi0 = reason ? null : cdiAt(cdiIndex, dayBefore(pos.boughtOn!)) ?? 1;
+    const ipca0 = reason ? null : indexAt(ipcaIndex, pos.boughtOn!);
     if (!reason && (!cdiNow || !ipcaNow || !ipca0)) reason = 'Sem histórico de CDI ou IPCA para o período';
     if (reason) {
       const row = excludedMap.get(reason) ?? { reason, count: 0, value: 0 };
       row.count += 1;
-      row.value += i.balance;
+      row.value += pos.value;
       excludedMap.set(reason, row);
       continue;
     }
-    const applied = i.amountOriginal!;
-    const value = Math.max(i.gross ?? i.balance, i.balance);
+    const applied = pos.cost!;
+    // Só juros/rendimentos: a amortização já sai do aplicado que o banco informa.
+    const got = pos.received.interest;
+    // Valor bruto no modo (na curva ou a mercado antes do IR) + o que já caiu na conta.
+    const value = pos.grossValue + got;
     const atCdi = applied * (cdiNow! / cdi0!);
     const atIpca = applied * (ipcaNow! / ipca0!);
     const totalPct = (value / applied - 1) * 100;
@@ -129,9 +144,10 @@ export function benchmark(investments: Investment[], cdiIndex: [string, number][
       id: i.id,
       name: i.name,
       assetClass: i.assetClass,
-      purchaseDate: i.purchaseDate!,
+      purchaseDate: pos.boughtOn!,
       applied,
       value,
+      received: got,
       atCdi,
       atIpca,
       totalPct,
@@ -172,8 +188,9 @@ export function benchmark(investments: Investment[], cdiIndex: [string, number][
     }
   }
 
-  const all = act.reduce((s, i) => s + i.balance, 0);
-  const inValue = act.filter((i) => assets.some((a) => a.id === i.id)).reduce((s, i) => s + i.balance, 0);
+  const all = act.reduce((s, p) => s + p.value, 0);
+  const ids = new Set(assets.map((a) => a.id));
+  const inValue = act.filter((p) => ids.has(p.id)).reduce((s, p) => s + p.value, 0);
   return {
     assets: assets.sort((a, b) => b.value - a.value),
     points,

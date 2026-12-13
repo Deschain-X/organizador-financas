@@ -40,10 +40,48 @@ describe('pagamentos recebidos por aplicação', () => {
     expect(r.get(fuji.id)!.interest + r.get(fuji.id)!.amortization).toBe(0);
   });
   it('ganho soma o recebido e, com extrato completo, compara com o CDI', () => {
-    const m = assetMetrics(caramuruA, [caramuruA], [['2025-12-05', 1], ['2026-12-12', 1.12]], '2026-12-12', r.get(caramuruA.id));
+    const model = buildModel({ investments: [caramuruA, caramuruB], recentTransactions: txs, rates: { cdi: 14, ipca: 4.5 } }, 'mercado', '2026-12-12');
+    const m = assetMetrics(model.byId.get(caramuruA.id)!, model, [['2025-12-05', 1], ['2026-12-12', 1.12]]);
     // Amortização não soma (já sai do aplicado); só os juros de 300.
     expect(m.gain).toBeCloseTo(300);
     expect(m.cdiNote).toBeNull();
     expect(m.pctOfCdi).toBeCloseTo((300 / 3000) * 100 / 12 * 100, 0);
+  });
+});
+
+import { benchmark } from './benchmark';
+import { buildModel } from './model';
+describe('desempenho com aluguéis e juros', () => {
+  it('FII comprado depois do início do extrato entra, com os rendimentos somados', () => {
+    const fii = inv({ name: 'BGR Galpões Feeder FII', assetClass: 'FIIs', balance: 50500, amountOriginal: 49000, purchaseDate: '2026-03-06' });
+    const old = inv({ name: 'CRA ANTIGO', ref: 'CRA0000001', balance: 10000, amountOriginal: 9000, purchaseDate: '2024-01-01' });
+    const txs = [tx('2025-12-05', 'x', -1), tx('2026-12-07', 'RENDIMENTO FUNDO FECHADO BALCÃO BGR GALPOES', 3942)];
+    const cdi: [string, number][] = [['2020-01-01', 1], ['2026-12-12', 1.6]];
+    const ipca: [string, number][] = [['2019-12-31', 1], ['2026-12-31', 1.4]];
+    const b = benchmark(buildModel({ investments: [fii, old], recentTransactions: txs, rates: { cdi: 14, ipca: 4.5 } }, 'mercado', '2026-12-12'), cdi, ipca);
+    expect(b.assets.map((a) => a.id)).toEqual([fii.id]);
+    expect(b.assets[0].value).toBeCloseTo(50500 + 3942);
+    expect(b.excluded[0].reason).toMatch(/antes do início do extrato/);
+  });
+});
+
+describe('base única: trocar o modo troca tudo junto', () => {
+  it('valor, ganho, totais e taxa esperada acompanham a escolha', () => {
+    const cdb = inv({ name: 'CDB C6 BANK', rateType: 'CDI', rate: 110, balance: 9500, gross: 9800, amountOriginal: 9000, purchaseDate: '2025-06-01', dueDate: '2029-06-01' });
+    const data = { investments: [cdb], recentTransactions: [], rates: { cdi: 14, ipca: 4.5 } };
+    const mkt = buildModel(data, 'mercado', '2026-12-12');
+    const crv = buildModel(data, 'curva', '2026-12-12');
+    const a = mkt.byId.get(cdb.id)!;
+    const b = crv.byId.get(cdb.id)!;
+    expect(a.value).toBe(9500);
+    expect(b.value).toBe(b.curve);
+    expect(a.gain).toBeCloseTo(9800 - 9000);
+    expect(b.gain).toBeCloseTo(b.curve - 9000);
+    expect(mkt.invested.value).toBe(mkt.invested.market);
+    expect(crv.invested.value).toBe(crv.invested.curve);
+    expect(crv.curveDelta).toBeCloseTo(mkt.curveDelta);
+    expect(b.curve).toBeGreaterThan(9500);
+    // Comprado abaixo da curva: a mercado, quem leva até o vencimento ganha mais que a taxa contratada.
+    expect(a.expectedRate!).toBeGreaterThan(b.expectedRate!);
   });
 });

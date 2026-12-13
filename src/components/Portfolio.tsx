@@ -3,15 +3,15 @@ import { brandOf } from '../../shared/brands';
 import { BrandMark } from './BrandLogo';
 import type { Dashboard } from '../../shared/types';
 import { fundProfile } from '../../shared/funds';
-import { curveValue, foreignGain, investmentGain, maturityProjection, projectedAnnualRate, rateLabel } from '../../shared/history';
+import { foreignGain, maturityProjection, rateLabel } from '../../shared/history';
 import { api, brl, dateBr, pct, usd } from '../api';
 import { AllocationStrip, classColor } from './Charts';
 import { Money } from './Money';
 import { Briefcase, Building2, ChartPie, ChevronDown, FileText, Sparkles, Target, Scale } from 'lucide-react';
 import { Ic } from './Ic';
 import { AssetReport } from './AssetReport';
-import { receivedByInvestment } from '../../shared/income';
-import { GlobalValuationToggle, rateAtValue } from './Valuation';
+import { otherModeTotal } from '../../shared/model';
+import { GlobalValuationToggle } from './Valuation';
 
 const pctSigned = (v: number) => `${v > 0 ? '+' : ''}${pct(v)}`;
 
@@ -19,18 +19,19 @@ export function Portfolio({ data }: { data: Dashboard }) {
   const rows = data.allocation;
   const total = data.netWorth.invested;
   const today = new Date().toLocaleDateString('sv-SE');
-  // Juros, rendimentos e amortizações que já caíram na conta entram no ganho de cada aplicação.
-  const received = useMemo(() => receivedByInvestment(data.valuation?.market ?? data.investments, data.recentTransactions), [data.valuation?.market, data.investments, data.recentTransactions]);
-  // Só juros/rendimentos: a amortização já sai do valor aplicado que a corretora informa.
-  const paidOf = (id: string) => received.get(id)?.interest ?? 0;
-  const gainOf = (i: (typeof data.investments)[number]) => investmentGain({ ...i, balance: i.balance + paidOf(i.id), amountOriginal: i.amountOriginal ?? i.costBasis, purchaseDate: i.purchaseDate ?? i.costDate }, today);
-  const receivedSince = [...received.values()][0]?.since ?? null;
-  const withOrig = data.investments.filter((i) => i.amountOriginal && i.amountOriginal > 0);
-  const origSum = withOrig.reduce((s, i) => s + i.amountOriginal!, 0);
-  const balWithOrig = withOrig.reduce((s, i) => s + i.balance + paidOf(i.id), 0);
-  const curveMode = !!data.valuation?.curve;
-  const marketOf = new Map((data.valuation?.market ?? data.investments).map((i) => [i.id, i]));
-  const mkt = (i: (typeof data.investments)[number]) => marketOf.get(i.id)?.balance ?? i.balance;
+  // Tudo vem da base única (shared/model.ts): valor no modo, custo, pagamentos recebidos, ganho e taxa esperada.
+  const model = data.model!;
+  const pos = (i: { id: string }) => model.byId.get(i.id);
+  const gainOf = (i: { id: string }) => {
+    const p = pos(i);
+    return p && p.gain !== null ? { gain: p.gain, totalPct: p.gainPct!, annualPct: p.annualPct } : null;
+  };
+  const receivedSince = model.statementSince;
+  const withOrig = model.positions.filter((p) => p.cost !== null);
+  const origSum = withOrig.reduce((s, p) => s + p.cost!, 0);
+  const balWithOrig = withOrig.reduce((s, p) => s + p.grossValue + p.received.interest, 0);
+  const curveMode = model.mode === 'curva';
+  const mkt = (i: { id: string; balance: number }) => pos(i)?.market ?? i.balance;
   const proj = new Map(data.investments.map((i) => [i.id, maturityProjection(i, today, data.rates)]));
   const fixedIncome = data.investments.filter((i) => i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto');
   const projected = fixedIncome.filter((i) => proj.get(i.id));
@@ -49,10 +50,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
   const [classFilter, setClassFilter] = useState<string>('');
   const [report, setReport] = useState<string | null>(null);
 
-  const expectedRate = (i: (typeof data.investments)[number]) => {
-    const r = projectedAnnualRate(i, data.rates);
-    return r !== null ? rateAtValue(i, r, data) : fundProfile(i)?.expectedRate ?? i.twelveMonthRate ?? null;
-  };
+  const expectedRate = (i: { id: string }) => pos(i)?.expectedRate ?? null;
   const weighted = (list: typeof data.investments) => {
     const known = list.filter((i) => expectedRate(i) !== null);
     const sum = known.reduce((s, i) => s + i.balance, 0);
@@ -85,7 +83,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
           <div style={{ flex: 1 }}>
             <h2 style={{ marginBottom: 4 }}><Ic icon={ChartPie} tone="gold" size="sm" />Sua carteira</h2>
             <div className="alloc-total"><Money value={total} /></div>
-            {Math.abs(data.valuation?.delta ?? 0) > 10 && <div className="muted">{curveMode ? `na curva; a mercado ${brl(total - data.valuation!.delta)}` : `a mercado; na curva ${brl(total + data.valuation!.delta)}`}</div>}
+            {Math.abs(model.curveDelta) > 10 && <div className="muted">{curveMode ? `na curva; a mercado ${brl(otherModeTotal(model, total))}` : `a mercado; na curva ${brl(otherModeTotal(model, total))}`}</div>}
             <div className="muted">
               {carteiraRate !== null
                 ? <>Rende cerca de <b className="pos">{pct(carteiraRate)} ao ano</b> {curveMode ? 'pelas taxas contratadas' : 'pelo valor de mercado até o vencimento'} ({pct(knownShare)} da carteira com taxa conhecida)</>
@@ -145,16 +143,15 @@ export function Portfolio({ data }: { data: Dashboard }) {
                               {g ? `${pctSigned(g.totalPct)} desde a compra` : `${pct((i.balance / Math.max(1, r.value)) * 100)} da classe`}
                             </small>
                             {(() => {
-                              const mk = marketOf.get(i.id) ?? i;
-                              const c = curveValue(mk, today, data.rates);
-                              if (Math.abs(c - mk.balance) <= 10) return null;
-                              return <small className="muted">{curveMode ? `a mercado ${brl(mk.balance)}` : `na curva ${brl(c)}`}</small>;
+                              const p = pos(i);
+                              if (!p || Math.abs(p.curve - p.market) <= 10) return null;
+                              return <small className="muted">{curveMode ? `a mercado ${brl(p.market)}` : `na curva ${brl(p.curve)}`}</small>;
                             })()}
                             <button className="report-btn" onClick={() => setReport(report === i.id ? null : i.id)} aria-expanded={report === i.id}>
                               <FileText size={13} strokeWidth={2} />{report === i.id ? 'Fechar relatório' : 'Relatório'}
                             </button>
                           </span>
-                          {report === i.id && <AssetReport received={received.get(i.id)} i={marketOf.get(i.id) ?? i} all={data.valuation?.market ?? data.investments} cdiIndex={data.cdiIndex ?? []} today={today} curve={curveValue(marketOf.get(i.id) ?? i, today, data.rates)} />}
+                          {report === i.id && pos(i) && <AssetReport p={pos(i)!} model={model} cdiIndex={data.cdiIndex ?? []} />}
                         </div>
                       );
                     })}
@@ -287,10 +284,10 @@ export function Portfolio({ data }: { data: Dashboard }) {
                       {expectedRate(i) !== null && <div className="muted">≈ {pct(expectedRate(i)!)} a.a.</div>}
                     </td>
                     <td className="hide-sm">
-                      {i.purchaseDate ? dateBr(i.purchaseDate) : '—'}
+                      {pos(i)?.boughtOn ? dateBr(pos(i)!.boughtOn!) : '—'}
                       {i.dueDate && <div className="muted">vence {dateBr(i.dueDate)}</div>}
                     </td>
-                    <td className="num">{i.amountOriginal ? brl(i.amountOriginal) : '—'}</td>
+                    <td className="num">{pos(i)?.cost ? brl(pos(i)!.cost!) : '—'}{!i.amountOriginal && pos(i)?.cost ? <div className="muted">custo médio</div> : null}</td>
                     <td className="num">{brl(i.balance)}{total > 0 && <div className="muted">{pct((i.balance / total) * 100)} da carteira</div>}</td>
                     <td className={`num ${g ? (g.gain < 0 ? 'neg' : 'pos') : fg?.usdPct != null ? (fg.usdPct < 0 ? 'neg' : 'pos') : ''}`}>
                       {fg && (fg.usdPct !== null || fg.fxPct !== null) ? (
@@ -330,7 +327,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
             </tbody>
             <tfoot>
               <tr>
-                <th colSpan={3}>Total{withOrig.length < data.investments.length && <span className="muted"> (aplicado e ganho só dos {withOrig.length} com valor de compra)</span>}</th>
+                <th colSpan={3}>Total{withOrig.length < model.positions.length && <span className="muted"> (aplicado e ganho só dos {withOrig.length} com valor de compra)</span>}</th>
                 <th className="num">{brl(origSum)}</th>
                 <th className="num">{brl(total)}</th>
                 <th className={`num ${balWithOrig - origSum < 0 ? 'neg' : 'pos'}`}>{origSum > 0 ? pctSigned((balWithOrig / origSum - 1) * 100) : '—'}<div className="muted">{brl(balWithOrig - origSum)}</div></th>
@@ -340,7 +337,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
           </table>
         </div>
         <p className="muted">
-          Ganho = valor atual + juros e rendimentos que já caíram na conta − aplicado (amortizações já saem do aplicado); "a.a." é o ganho convertido para o ano.
+          Ganho = valor atual antes do IR + juros e rendimentos que já caíram na conta − aplicado (amortizações já saem do aplicado); "a.a." é o ganho convertido para o ano.
           {receivedSince && ` O extrato começa em ${dateBr(receivedSince)}: pagamentos anteriores não entram, então títulos mais antigos que pagam juros ainda aparecem com ganho menor.`}
         </p>
       </div>

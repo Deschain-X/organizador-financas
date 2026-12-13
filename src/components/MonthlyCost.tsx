@@ -119,7 +119,7 @@ export function MonthlyCost({ data, reload }: { data: Dashboard; reload: () => P
             <tr><td><Ic icon={Coins} size="sm" /> Salário (empresa)</td><td className="num">{brl(earn.salary)}</td><td className="num muted">{brl(earn.salary / 12)}/mês</td></tr>
             <tr><td><Ic icon={Coins} size="sm" /> Atendimentos</td><td className="num">{brl(earn.visits)}</td><td className="num muted">{brl(earn.visits / 12)}/mês</td></tr>
             <tr><td><Ic icon={TrendingUp} tone="gold" size="sm" /> Juros, cupons e dividendos pagos em conta</td><td className="num">{brl(earn.interest)}</td><td className="num muted">{brl(earn.interest / 12)}/mês</td></tr>
-            <tr><td><Ic icon={TrendingUp} tone="gold" size="sm" /> Rendimento acumulado da carteira (sem cair em conta, {data.valuation?.curve ? 'na curva' : 'a mercado'})</td><td className="num">{brl(earn.accrued)}</td><td className="num muted">{brl(earn.accrued / 12)}/mês</td></tr>
+            <tr><td><Ic icon={TrendingUp} tone="gold" size="sm" /> Rendimento acumulado da carteira (sem cair em conta, {(data.model?.mode === 'curva') ? 'na curva' : 'a mercado'})</td><td className="num">{brl(earn.accrued)}</td><td className="num muted">{brl(earn.accrued / 12)}/mês</td></tr>
             <tr><td><b>Total</b></td><td className="num"><b>{brl(earn.all)}</b></td><td className="num muted">{brl(earn.all / 12)}/mês</td></tr>
           </tbody>
         </table>

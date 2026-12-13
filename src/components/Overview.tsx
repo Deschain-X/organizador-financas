@@ -19,7 +19,7 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
   const { netWorth: nw, spending } = data;
   const monthlyYield = assetProjection(data.investments, data.rates, 0).reduce((t, a) => t + a.monthlyYield, 0);
   const [curve, setValuation] = useValuation();
-  const delta = data.valuation?.delta ?? 0;
+  const delta = data.model?.curveDelta ?? 0;
   const other = curve ? nw.netWorth - delta : nw.netWorth + delta;
   const todayIso = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
   const upcoming = useMemo(() => {

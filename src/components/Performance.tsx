@@ -3,6 +3,7 @@ import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip,
 import { CalendarDays, ChartLine, Flame, Gauge, ListChecks, Scale, Trophy } from 'lucide-react';
 import type { Dashboard } from '../../shared/types';
 import { benchmark } from '../../shared/benchmark';
+import { GlobalValuationToggle } from './Valuation';
 import { brandOf } from '../../shared/brands';
 import { brl, dateBr, monthLabel, pct } from '../api';
 import { axis, compact } from './Charts';
@@ -11,7 +12,6 @@ import { CatIcon } from '../categories';
 import { Ic } from './Ic';
 import { Money } from './Money';
 
-const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const money = (v: number) => `${v >= 0 ? '+' : '−'}${brl(Math.abs(v))}`;
 const signed = (v: number) => `${v >= 0 ? '+' : '−'}${pct(Math.abs(v))}`;
 
@@ -23,8 +23,10 @@ const C = { portfolio: 'var(--series-1)', cdi: 'var(--series-2)', ipca: 'var(--t
  * Informação neutra: mostra a conta e o que ficou de fora dela.
  */
 export function Performance({ data }: { data: Dashboard }) {
-  const today = todayIso();
-  const b = useMemo(() => benchmark(data.investments, data.cdiIndex ?? [], data.ipcaIndex ?? [], today), [data.investments, data.cdiIndex, data.ipcaIndex, today]);
+  const model = data.model!;
+  const curve = model.mode === 'curva';
+  const b = useMemo(() => benchmark(model, data.cdiIndex ?? [], data.ipcaIndex ?? []), [model, data.cdiIndex, data.ipcaIndex]);
+  const receivedTotal = b.assets.reduce((s, a) => s + a.received, 0);
   const t = b.totals;
   const gain = t.portfolio - t.applied;
   const last = b.points[b.points.length - 1];
@@ -47,11 +49,12 @@ export function Performance({ data }: { data: Dashboard }) {
 
   return (
     <div className="stack">
+      <div className="card-head" style={{ justifyContent: 'flex-end' }}><GlobalValuationToggle /></div>
       <div className="kpis">
         <div className="card tile hero">
           <div className="label"><Ic icon={ChartLine} />Sua carteira rendeu</div>
           <div className="value">{gain >= 0 ? '+' : '−'}<Money value={Math.abs(gain)} /></div>
-          <div className="sub">{signed((t.portfolio / t.applied - 1) * 100)} sobre {brl(t.applied)} aplicados · antes do IR</div>
+          <div className="sub">{signed((t.portfolio / t.applied - 1) * 100)} sobre {brl(t.applied)} aplicados · antes do IR · {curve ? 'na curva' : 'a mercado'}{receivedTotal > 0.5 && ` · inclui ${brl(receivedTotal)} de juros e aluguéis recebidos`}</div>
         </div>
         <div className="card tile">
           <div className="label"><Ic icon={Gauge} tone="gold" />Contra o CDI</div>

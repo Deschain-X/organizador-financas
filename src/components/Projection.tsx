@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { GlobalValuationToggle, rateAtValue } from './Valuation';
+import { GlobalValuationToggle } from './Valuation';
 import { Award, Briefcase, ChartArea, CircleCheck, Coins, Gauge, Gem, Lock, Medal, Repeat, Shield, Sparkles, Square, SquareCheck, Sun, Telescope, Trophy, Zap } from 'lucide-react';
 import { Ic, type Tone } from './Ic';
 import type { Dashboard } from '../../shared/types';
-import { projectedAnnualRate } from '../../shared/history';
-import { fundProfile } from '../../shared/funds';
 import { brl, pct } from '../api';
 import { ProjectionChart, type ProjectionPoint } from './Charts';
 import { Money } from './Money';
@@ -47,13 +45,8 @@ export function Projection({ data }: { data: Dashboard }) {
 
   const [monthly, setMonthly] = useState(suggestedMonthly || 1000);
   // Taxa média ponderada da carteira, pelas taxas contratadas (CDI e IPCA projetados) e pela rentabilidade de 12 meses dos fundos.
-  const known = data.investments
-    .map((i) => {
-      const p = projectedAnnualRate(i, data.rates);
-      // Mesma conta da aba Carteira: taxa contratada (ou a mercado até o vencimento), senão a ficha do fundo, senão 12 meses.
-      return { b: i.balance, r: p !== null ? rateAtValue(i, p, data) : fundProfile(i)?.expectedRate ?? i.twelveMonthRate ?? null };
-    })
-    .filter((x) => x.r !== null);
+  // Mesma taxa da aba Carteira: vem da base única (taxa contratada na curva; a mercado, a que o preço de hoje dá até o vencimento).
+  const known = (data.model?.positions ?? []).map((p) => ({ b: p.value, r: p.expectedRate })).filter((x) => x.r !== null);
   const knownSum = known.reduce((s, x) => s + x.b, 0);
   const carteiraRate = knownSum > 0 ? Math.round((known.reduce((s, x) => s + x.b * x.r!, 0) / knownSum) * 2) / 2 : null;
   const [rate, setRate] = useState(carteiraRate ?? 11);
@@ -124,8 +117,8 @@ export function Projection({ data }: { data: Dashboard }) {
           <GlobalValuationToggle />
         </div>
         <p className="muted" style={{ marginTop: -4 }}>
-          Começa de {brl(start)} {data.valuation?.curve ? 'com a renda fixa na curva (taxa contratada)' : 'a mercado (o que você receberia vendendo hoje)'}
-          {carteiraRate !== null && `; a carteira rende ${pct(carteiraRate)} ao ano ${data.valuation?.curve ? 'pelas taxas contratadas' : 'pelo preço de mercado até o vencimento'}`}.
+          Começa de {brl(start)} {(data.model?.mode === 'curva') ? 'com a renda fixa na curva (taxa contratada)' : 'a mercado (o que você receberia vendendo hoje)'}
+          {carteiraRate !== null && `; a carteira rende ${pct(carteiraRate)} ao ano ${(data.model?.mode === 'curva') ? 'pelas taxas contratadas' : 'pelo preço de mercado até o vencimento'}`}.
         </p>
         <div className="proj-controls">
           <label>
