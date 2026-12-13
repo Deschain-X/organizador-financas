@@ -191,7 +191,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
       <div className="card">
         <h2><Ic icon={CalendarDays} tone="blue" size="sm" />Mês a mês</h2>
         <div style={{ overflowX: 'auto' }}>
-          <table>
+          <table className="month-table">
             <thead>
               <tr>
                 <th>Mês</th>
@@ -208,7 +208,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
             <tbody>
               {rows.map((r, i) => (
                 <tr key={r.month}>
-                  <td>{r.label}<div className="muted small">{i === rows.length - 1 ? 'hoje' : r.source === 'registrado' ? 'saldo real' : 'estimado'}</div></td>
+                  <td>{r.label}<span className={`src-tag${r.source === 'registrado' || i === rows.length - 1 ? ' real' : ''}`}>{i === rows.length - 1 ? 'hoje' : r.source === 'registrado' ? 'real' : 'estimado'}</span></td>
                   <td className="num hide-sm">{brl(r.cash)}</td>
                   <td className="num">{brl(r.invested)}</td>
                   <td className="num hide-sm">{r.property ? brl(r.property) : '—'}</td>
@@ -234,7 +234,7 @@ export function NetWorthTab({ data }: { data: Dashboard }) {
         </div>
         <p className="muted">
           {real} de {rows.length} meses com saldo real gravado; o app grava a soma dos saldos todo dia, então daqui para frente cada fim de mês entra como saldo real.
-          Os meses anteriores são estimados a partir dos saldos de hoje. "Rendimentos e ajustes" é a variação que não veio da sobra do trabalho: juros, valorização, câmbio e também erros da estimativa nos meses estimados (por isso alguns meses podem sair negativos sem ter havido perda). O rendimento real da carteira está em Custo e ganhos.
+          Os meses anteriores são estimados a partir dos saldos de hoje; imóvel, carro e financiamento entram pelo valor de hoje em todos os meses. "Rendimentos e ajustes" é a variação que não veio da sobra do trabalho: juros, valorização, câmbio e também erros da estimativa nos meses estimados (por isso alguns meses podem sair negativos sem ter havido perda). O rendimento real da carteira está em Custo e ganhos.
         </p>
       </div>
     </div>

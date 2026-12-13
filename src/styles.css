@@ -1208,3 +1208,8 @@ input[type='range']::-webkit-slider-thumb { border-color: var(--orange-500); }
 .bank-table .share-bar { width: 56px; height: 6px; background: var(--grid); overflow: hidden; }
 .bank-table .share-bar i { display: block; height: 100%; background: var(--sunset, var(--series-1)); background-size: 56px 100%; }
 .bank-table .share-pct { min-width: 46px; text-align: right; }
+/* Tabelas do Patrimônio: sem a faixa colorida na lateral de cada linha (fica só o cartão da linha). */
+.bank-table tbody td:first-child, .month-table tbody td:first-child,
+.bank-table tbody tr:hover td:first-child, .month-table tbody tr:hover td:first-child { box-shadow: none; }
+.month-table .src-tag { display: inline-block; margin-left: 8px; padding: 1px 6px; font-size: 10px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--text-secondary); border: 1px solid var(--border); vertical-align: 1px; }
+.month-table .src-tag.real { color: var(--blue-700, var(--text)); border-color: var(--blue-300); }
