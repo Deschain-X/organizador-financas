@@ -2,3 +2,5 @@ node_modules
 dist
 data/*.db*
 .env
+data/logos/
+data/server.log
