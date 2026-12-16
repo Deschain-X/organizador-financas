@@ -1353,3 +1353,4 @@ input:focus, select:focus { border-color: var(--purple-500); box-shadow: 0 0 0 3
 .credit-watch .credit-changes li, .credit-watch .credit-queue li { margin: 2px 0; }
 .credit-watch .pos { color: var(--ok, #1a7f37); font-weight: 600; }
 .credit-watch .neg { color: var(--bad, #c0392b); font-weight: 600; }
+.credit-issuers .credit-badge { font-size: 14px; min-width: 34px; text-align: center; display: inline-block; }

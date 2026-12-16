@@ -10,7 +10,7 @@ import { Money } from './Money';
 import { Briefcase, Building2, ChartPie, ChevronDown, FileText, Sparkles, Target, Scale } from 'lucide-react';
 import { Ic } from './Ic';
 import { AssetReport } from './AssetReport';
-import { CreditWatch } from './CreditScore';
+import { CreditByIssuer, CreditWatch } from './CreditScore';
 import { CreditBadge } from './CreditScore';
 import { otherModeTotal } from '../../shared/model';
 import { GlobalValuationToggle } from './Valuation';
@@ -203,6 +203,8 @@ export function Portfolio({ data }: { data: Dashboard }) {
         </div>
         {!hasTargets && <p className="muted">Defina a alocação-alvo em Contas e ajustes para ver o que comprar a cada aporte.</p>}
       </div>
+
+      <CreditByIssuer model={model} />
 
       {hasTargets && (
         <div className="card">

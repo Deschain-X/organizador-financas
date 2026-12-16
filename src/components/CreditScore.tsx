@@ -1,5 +1,5 @@
 // Selo e ficha do score de risco de crédito. Só lê o que a base única (buildModel → credit-score) já calculou.
-import type { Position } from '../../shared/model';
+import type { Model, Position } from '../../shared/model';
 import type { CreditView } from '../../shared/credit-score';
 import { CREDIT_METHOD } from '../../shared/credit-score';
 import { useEffect, useState } from 'react';
@@ -113,6 +113,54 @@ export function CreditWatch() {
           ))}
         </ol>
       )}
+    </div>
+  );
+}
+
+/** Cada emissor de crédito privado da carteira com o score ao lado: o que André olha primeiro. */
+export function CreditByIssuer({ model }: { model: Model }) {
+  const groups = new Map<string, { name: string; value: number | null; label: string; est: boolean; pd: number | null; total: number; n: number; overFgc: boolean; reason?: string }>();
+  for (const p of model.positions) {
+    const c = p.credit;
+    if (!c) continue;
+    const key = c.value === null ? `?:${p.inv.name}` : c.issuerId;
+    if (c.value !== null && c.issuerId === 'tesouro') continue;
+    const g = groups.get(key) ?? (c.value === null
+      ? { name: p.inv.name, value: null, label: 'sem score', est: false, pd: null, total: 0, n: 0, overFgc: false, reason: c.reason }
+      : { name: c.issuerName, value: c.value, label: c.label, est: c.method === 'mercado', pd: c.pd, total: 0, n: 0, overFgc: false });
+    g.total += p.value;
+    g.n += 1;
+    g.overFgc ||= !!p.fgc?.overLimit;
+    groups.set(key, g);
+  }
+  const list = [...groups.values()].sort((a, b) => (a.value ?? 999) - (b.value ?? 999) || b.total - a.total);
+  if (!list.length) return null;
+  return (
+    <div className="card credit-issuers">
+      <h2>Risco de crédito dos emissores</h2>
+      <p className="muted">Score de 0 a 100 de cada empresa ou banco que te deve dinheiro na carteira (do mais arriscado para o mais seguro). Atualiza sozinho a cada importação. * = estimado só pela taxa.</p>
+      <table className="table">
+        <thead>
+          <tr><th>Score</th><th>Emissor</th><th className="num">Você tem</th><th className="hide-sm">Chance de calote em 1 ano</th></tr>
+        </thead>
+        <tbody>
+          {list.map((g) => (
+            <tr key={g.name}>
+              <td>
+                {g.value === null
+                  ? <span className="credit-badge none" title={g.reason}>?</span>
+                  : <span className={`credit-badge ${toneOf(g.value)}`}>{g.value}{g.est ? '*' : ''}</span>}
+              </td>
+              <td>
+                {g.name}
+                <div className="muted">{g.value === null ? g.reason : g.label}{g.n > 1 ? ` · ${g.n} papéis` : ''}{g.overFgc ? ' · acima do limite do FGC' : ''}</div>
+              </td>
+              <td className="num">{brl(g.total)}</td>
+              <td className="hide-sm">{g.pd !== null ? pctBr(g.pd) : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
