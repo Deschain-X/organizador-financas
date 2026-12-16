@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { RISK_SCALE, riskOf, toneOf } from './CreditScore';
 import { BadgeCheck, Building2, CircleAlert, Landmark, Radar as RadarIcon, RefreshCw, Search, ShieldCheck, TrendingUp } from 'lucide-react';
 import { api } from '../api';
 import { GROUP_ORDER, KIND_ORDER, radarMetrics, type RadarGroup, type RadarItem, type RadarKind, type RadarMetrics } from '../../shared/radar';
@@ -168,7 +169,7 @@ export function Radar() {
                     <small className="radar-sub">
                       {item.kind}{item.taxFree ? ' · isento de IR' : ''}{item.distributor ? ` · via ${item.distributor}` : ''}{item.minInvestment ? ` · mín. R$ ${Math.ceil(item.minInvestment).toLocaleString('pt-BR')}` : ''}
                       {owned && <span className="badge radar-owned"><BadgeCheck size={12} /> na sua carteira</span>}
-                      {item.score && <span className="badge" title="Score de risco do emissor (0 a 100)">score {Math.round(item.score.value)}{item.score.label ? ` · ${item.score.label}` : ''}</span>}
+                      {item.score && <span className={`badge credit-badge ${toneOf(item.score.value)}`} title={RISK_SCALE}>risco {riskOf(Math.round(item.score.value))}{item.score.label ? ` · ${item.score.label}` : ''}</span>}
                       {m.highSpread && <span className="badge radar-risk"><CircleAlert size={12} /> spread muito alto</span>}
                     </small>
                   </td>

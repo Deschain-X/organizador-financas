@@ -12,6 +12,10 @@ tem fonte e data.
 Regra do André: informação neutra e de qualidade. Nunca diga "compre", "venda", "resgate" ou "mantenha".
 Descreva o risco, os fatos e as fontes; a decisão é dele.
 
+**Como mostrar ao André:** a tela mostra o RISCO = 100 − nota de solidez. Risco 0 = Tesouro (mais seguro),
+100 = calote (mais arriscado). Ele pediu assim (16/12/2026): número baixo tem de ser produto seguro. Internamente o
+motor continua calculando a nota de solidez (`value`, 0 a 100, maior = mais sólido); converta com `riskOf`.
+
 ## Onde mora no app
 
 Repositório `organizador-financas` (TypeScript). Arquitetura de base única: as telas só leem.

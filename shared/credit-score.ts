@@ -298,6 +298,6 @@ export function scoreRadarItems(items: RadarItem[], market: CreditMarket) {
 export const CREDIT_METHOD = {
   researchDate: CREDIT_RESEARCH_DATE,
   text:
-    'Score de 0 a 100 a partir da chance de calote em 1 ano. Junta o rating das agências (convertido pela taxa histórica de calote da S&P, 1981-2024) com o prêmio que o mercado cobra hoje sobre o Tesouro (ANBIMA). 85 ≈ rating máximo no Brasil (brAAA), 57 ≈ B global, 20 ≈ CCC, 0 = calote. Informação, não recomendação.',
+    'Calculado pela chance de calote em 1 ano. Junta o rating das agências (convertido pela taxa histórica de calote da S&P, 1981-2024) com o prêmio que o mercado cobra hoje (ANBIMA). Risco 15 ≈ rating máximo no Brasil (brAAA), 43 ≈ B global, 80 ≈ CCC, 100 = calote. Informação, não recomendação.',
   pct: pctBr,
 };

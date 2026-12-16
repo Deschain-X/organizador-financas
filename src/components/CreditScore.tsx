@@ -8,15 +8,18 @@ import type { CreditOverview } from '../../server/credit';
 
 const pctBr = (x: number) => `${(x * 100).toFixed(x < 0.01 ? 2 : 1).replace('.', ',')}%`;
 export const toneOf = (v: number) => (v >= 80 ? 'ok' : v >= 60 ? 'mid' : v >= 45 ? 'warn' : 'bad');
+/** O que a tela mostra é o RISCO: 0 = mais seguro (Tesouro), 100 = mais arriscado (calote). É 100 menos a nota de solidez. */
+export const riskOf = (score: number) => 100 - score;
+export const RISK_SCALE = 'Risco de 0 a 100: quanto menor, mais seguro (0 = Tesouro); quanto maior, mais arriscado (100 = calote).';
 
 export function CreditBadge({ p }: { p: Position }) {
   const c = p.credit;
   if (!c) return null;
-  if (c.value === null) return <span className="credit-badge none" title={c.reason}>score ?</span>;
+  if (c.value === null) return <span className="credit-badge none" title={c.reason}>risco ?</span>;
   const est = c.method === 'mercado';
   return (
     <span className={`credit-badge ${toneOf(c.value)}`} title={`${c.issuerName}: ${c.label}${est ? ' (estimado só pela taxa, emissor na fila de análise)' : ''}. Chance de calote em 1 ano ≈ ${pctBr(c.pd)}.`}>
-      score {c.value}{est ? '*' : ''}
+      risco {riskOf(c.value)}{est ? '*' : ''}
     </span>
   );
 }
@@ -28,7 +31,7 @@ export function CreditSection({ p }: { p: Position }) {
     return (
       <section>
         <h4>Risco de crédito</h4>
-        <p>Sem score: {c.reason}</p>
+        <p>Sem nota de risco: {c.reason}</p>
       </section>
     );
   const v = c as CreditView;
@@ -36,7 +39,7 @@ export function CreditSection({ p }: { p: Position }) {
     <section>
       <h4>Risco de crédito · {v.issuerName}{v.method === 'mercado' ? ' · estimado pela taxa' : ''}</h4>
       <div className="credit-head">
-        <span className={`credit-score-big ${toneOf(v.value)}`}>{v.value}</span>
+        <span className={`credit-score-big ${toneOf(v.value)}`}>{riskOf(v.value)}</span>
         <span>
           <b>{v.label}</b>
           <small>
@@ -63,7 +66,7 @@ export function CreditSection({ p }: { p: Position }) {
           Fontes: {v.sources.map((s, k) => <span key={s.url}>{k > 0 && ' · '}<a href={s.url} target="_blank" rel="noreferrer">{s.title}</a></span>)}
         </p>
       )}
-      <p className="muted">{CREDIT_METHOD.text} Pesquisa de {dateBr(v.asOf)}.</p>
+      <p className="muted">{RISK_SCALE} {CREDIT_METHOD.text} Pesquisa de {dateBr(v.asOf)}.</p>
     </section>
   );
 }
@@ -78,10 +81,10 @@ export function CreditWatch() {
   if (!o?.lastRun) return null;
   const mine = o.queue.filter((q) => q.inPortfolio);
   const arrow = (c: CreditOverview['changes'][number]) =>
-    c.from === null ? `entrou com ${c.to ?? '?'}` : c.to === null ? `${c.from} → sem nota` : `${c.from} → ${c.to}`;
+    c.from === null ? `entrou com risco ${c.to === null ? '?' : riskOf(c.to)}` : c.to === null ? `risco ${riskOf(c.from)} → sem nota` : `risco ${riskOf(c.from)} → ${riskOf(c.to)}`;
   return (
     <div className="card credit-watch">
-      <h3>Score de crédito: mudanças e fila de análise</h3>
+      <h3>Risco de crédito: mudanças e fila de análise</h3>
       <p className="muted">
         Roda sozinho a cada importação (radar de produtos e sincronização da carteira). Última rodada {dateBr(o.lastRun.date)}: {o.lastRun.researched} emissores com pesquisa,{' '}
         {o.lastRun.estimated} estimados pela taxa (marcados com *), {o.lastRun.queued} na fila de análise.
@@ -90,7 +93,7 @@ export function CreditWatch() {
         <ul className="credit-changes">
           {o.changes.slice(0, 12).map((c) => (
             <li key={c.key + c.date}>
-              <span className={c.to !== null && c.from !== null && c.to < c.from ? 'neg' : 'pos'}>{arrow(c)}</span> {c.name}
+              <span className={c.to !== null && c.from !== null && c.to < c.from ? 'neg' : 'pos'} title={c.to !== null && c.from !== null && c.to < c.from ? 'ficou mais arriscado' : 'ficou mais seguro'}>{arrow(c)}</span> {c.name}
               {c.inPortfolio && <b> · na carteira</b>} <small className="muted">({dateBr(c.date)}{c.method === 'mercado' ? ', estimado' : ''})</small>
             </li>
           ))}
@@ -100,7 +103,7 @@ export function CreditWatch() {
       )}
       {mine.length > 0 && (
         <p>
-          <b>Na sua carteira sem pesquisa ainda:</b> {mine.map((q) => `${q.name}${q.estimate !== null ? ` (${q.estimate}*)` : ''}`).join(' · ')}
+          <b>Na sua carteira sem pesquisa ainda:</b> {mine.map((q) => `${q.name}${q.estimate !== null ? ` (risco ${riskOf(q.estimate)}*)` : ''}`).join(' · ')}
         </p>
       )}
       <button className="btn link" onClick={() => setOpen(!open)}>{open ? 'Esconder a fila' : `Ver a fila de análise (${o.queue.length})`}</button>
@@ -108,7 +111,7 @@ export function CreditWatch() {
         <ol className="credit-queue">
           {o.queue.slice(0, 60).map((q) => (
             <li key={q.key}>
-              {q.name} <small className="muted">{q.offers > 0 ? `${q.offers} ofertas` : ''}{q.estimate !== null ? ` · estimado ${q.estimate}` : ' · sem taxa'} · desde {dateBr(q.firstSeen)}</small>
+              {q.name} <small className="muted">{q.offers > 0 ? `${q.offers} ofertas` : ''}{q.estimate !== null ? ` · risco estimado ${riskOf(q.estimate)}` : ' · sem taxa'} · desde {dateBr(q.firstSeen)}</small>
             </li>
           ))}
         </ol>
@@ -126,7 +129,7 @@ export function CreditByIssuer({ model }: { model: Model }) {
     const key = c.value === null ? `?:${p.inv.name}` : c.issuerId;
     if (c.value !== null && c.issuerId === 'tesouro') continue;
     const g = groups.get(key) ?? (c.value === null
-      ? { name: p.inv.name, value: null, label: 'sem score', est: false, pd: null, total: 0, n: 0, overFgc: false, reason: c.reason }
+      ? { name: p.inv.name, value: null, label: 'sem nota', est: false, pd: null, total: 0, n: 0, overFgc: false, reason: c.reason }
       : { name: c.issuerName, value: c.value, label: c.label, est: c.method === 'mercado', pd: c.pd, total: 0, n: 0, overFgc: false });
     g.total += p.value;
     g.n += 1;
@@ -138,10 +141,10 @@ export function CreditByIssuer({ model }: { model: Model }) {
   return (
     <div className="card credit-issuers">
       <h2>Risco de crédito dos emissores</h2>
-      <p className="muted">Score de 0 a 100 de cada empresa ou banco que te deve dinheiro na carteira (do mais arriscado para o mais seguro). Atualiza sozinho a cada importação. * = estimado só pela taxa.</p>
+      <p className="muted">Cada empresa ou banco que te deve dinheiro na carteira, do mais arriscado para o mais seguro. {RISK_SCALE} Atualiza sozinho a cada importação. * = estimado só pela taxa.</p>
       <table className="table">
         <thead>
-          <tr><th>Score</th><th>Emissor</th><th className="num">Você tem</th><th className="hide-sm">Chance de calote em 1 ano</th></tr>
+          <tr><th>Risco</th><th>Emissor</th><th className="num">Você tem</th><th className="hide-sm">Chance de calote em 1 ano</th></tr>
         </thead>
         <tbody>
           {list.map((g) => (
@@ -149,7 +152,7 @@ export function CreditByIssuer({ model }: { model: Model }) {
               <td>
                 {g.value === null
                   ? <span className="credit-badge none" title={g.reason}>?</span>
-                  : <span className={`credit-badge ${toneOf(g.value)}`}>{g.value}{g.est ? '*' : ''}</span>}
+                  : <span className={`credit-badge ${toneOf(g.value)}`}>{riskOf(g.value)}{g.est ? '*' : ''}</span>}
               </td>
               <td>
                 {g.name}
