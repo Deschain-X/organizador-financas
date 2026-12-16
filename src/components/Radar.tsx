@@ -15,6 +15,7 @@ type Term = 'todos' | 'curto' | 'medio' | 'longo';
 const BASIS_LABEL: Record<Basis, string> = { todos: 'Todos', pos: 'Pós (CDI)', pre: 'Prefixado', ipca: 'IPCA+' };
 const TERM_LABEL: Record<Term, string> = { todos: 'Qualquer prazo', curto: 'Até 2 anos', medio: '2 a 6 anos', longo: 'Mais de 6 anos' };
 const GROUP_ICON: Record<RadarGroup, typeof Landmark> = { Tesouro: Landmark, Bancários: Building2, 'Crédito privado': TrendingUp };
+const whenOf = (i: RadarItem) => i.maturityLabel ?? monthYear(i.maturity);
 const basisOf = (i: RadarItem): Basis => (i.basis === 'cdi_pct' || i.basis === 'cdi_plus' ? 'pos' : i.basis);
 
 interface Row { item: RadarItem; m: RadarMetrics; owned: boolean }
@@ -34,6 +35,7 @@ export function Radar() {
   const [taxFree, setTaxFree] = useState(false);
   const [hideRisky, setHideRisky] = useState(true);
   const [q, setQ] = useState('');
+  const [where, setWhere] = useState('todos');
   const [limit, setLimit] = useState(60);
 
   const refresh = async () => {
@@ -74,8 +76,10 @@ export function Radar() {
       (term === 'todos' || m.term === term) &&
       (!taxFree || item.taxFree) &&
       (!hideRisky || !m.highSpread || owned) &&
-      (!needle || `${item.name} ${item.issuer} ${item.code ?? ''}`.toLowerCase().includes(needle)));
-  }, [rows, group, kind, basis, term, taxFree, hideRisky, q]);
+      (where === 'todos' || item.distributor === where) &&
+      (!needle || `${item.name} ${item.issuer} ${item.code ?? ''} ${item.distributor ?? ''}`.toLowerCase().includes(needle)));
+  }, [rows, group, kind, basis, term, taxFree, hideRisky, q, where]);
+  const distributors = useMemo(() => [...new Set(rows.map((r) => r.item.distributor).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'pt-BR')), [rows]);
 
   const risky = rows.filter((r) => r.m.highSpread).length;
   const kindsHere = KIND_ORDER.filter((k) => rows.some((r) => r.item.kind === k && (group === 'todos' || r.item.group === group)));
@@ -95,7 +99,7 @@ export function Radar() {
             <button key={g} className={`card tile radar-tile${group === g ? ' on' : ''}`} onClick={() => { setGroup(group === g ? 'todos' : g); setKind('todos'); }}>
               <div className="label"><Ic icon={Icon} tone={g === 'Tesouro' ? 'navy' : g === 'Bancários' ? 'blue' : 'gold'} />Maior líquido · {g}</div>
               <div className="value">{b ? pc(b.m.net) : '—'}</div>
-              <div className="sub">{b ? `${b.item.name} · ${b.item.rateText} · ${monthYear(b.item.maturity)}` : 'sem dados ainda'}</div>
+              <div className="sub">{b ? `${b.item.name} · ${b.item.rateText} · ${whenOf(b.item)}${b.item.distributor ? ` · ${b.item.distributor}` : ''}` : 'sem dados ainda'}</div>
             </button>
           );
         })}
@@ -132,7 +136,13 @@ export function Radar() {
           <div className="chips">
             <button className="chip" aria-pressed={taxFree} onClick={() => setTaxFree(!taxFree)}><ShieldCheck size={14} /> Só isentos de IR</button>
             <button className="chip" aria-pressed={hideRisky} onClick={() => setHideRisky(!hideRisky)}><CircleAlert size={14} /> Esconder spread muito alto ({risky})</button>
-            <label className="radar-search"><Search size={14} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Emissor ou código" /></label>
+            {distributors.length > 0 && (
+              <select className="radar-where" value={where} onChange={(e) => setWhere(e.target.value)} aria-label="Onde comprar">
+                <option value="todos">Onde comprar: todos</option>
+                {distributors.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+            )}
+            <label className="radar-search"><Search size={14} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Emissor, código ou banco" /></label>
           </div>
         </div>
 
@@ -156,13 +166,14 @@ export function Radar() {
                   <td>
                     <b>{item.name}</b>
                     <small className="radar-sub">
-                      {item.kind}{item.taxFree ? ' · isento de IR' : ''}{item.minInvestment ? ` · mín. R$ ${Math.ceil(item.minInvestment).toLocaleString('pt-BR')}` : ''}
+                      {item.kind}{item.taxFree ? ' · isento de IR' : ''}{item.distributor ? ` · via ${item.distributor}` : ''}{item.minInvestment ? ` · mín. R$ ${Math.ceil(item.minInvestment).toLocaleString('pt-BR')}` : ''}
                       {owned && <span className="badge radar-owned"><BadgeCheck size={12} /> na sua carteira</span>}
+                      {item.score && <span className="badge" title="Score de risco do emissor (0 a 100)">score {Math.round(item.score.value)}{item.score.label ? ` · ${item.score.label}` : ''}</span>}
                       {m.highSpread && <span className="badge radar-risk"><CircleAlert size={12} /> spread muito alto</span>}
                     </small>
                   </td>
-                  <td>{item.rateText}</td>
-                  <td>{monthYear(item.maturity)}<small className="radar-sub">{m.days < 730 ? `${Math.round(m.days / 30.44)} meses` : `${(m.days / 365).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} anos`}</small></td>
+                  <td>{item.rateText}{item.rateRange && <small className="radar-sub">praticado: {item.rateRange}</small>}</td>
+                  <td>{whenOf(item)}<small className="radar-sub">{item.maturityLabel ? 'faixa de prazo' : m.days < 730 ? `${Math.round(m.days / 30.44)} meses` : `${(m.days / 365).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} anos`}</small></td>
                   <td className="num"><b>{pc(m.net)}</b></td>
                   <td className="num hide-sm">{pc(m.grossEquivalent)}</td>
                   <td className="num hide-sm">{pc(m.pctCdi, 0)}</td>
@@ -189,6 +200,7 @@ export function Radar() {
           <li><b>Líquido a.a.</b>: rentabilidade estimada por ano levando até o vencimento, já sem IR (tabela regressiva pelo prazo) e, no Tesouro, sem a custódia da B3 de 0,20%. Pós-fixados usam o CDI atual e IPCA+ usa o IPCA acima; se os dois mudarem, o resultado muda.</li>
           <li><b>Bruto equiv.</b> e <b>% do CDI</b>: quanto um CDB tributado teria de pagar para empatar. Só difere do bruto nos isentos (LCI, LCA, debêntures incentivadas).</li>
           <li><b>Debêntures</b>: taxa indicativa da ANBIMA no mercado secundário do dia útil anterior. Nem toda debênture está à venda na XP, e a taxa da corretora costuma ser um pouco menor. Não há rating aqui: taxa alta costuma refletir risco de crédito alto. CRI e CRA ficam de fora porque a fonte pública da ANBIMA exige cadastro.</li>
+          <li><b>Open Finance</b>: CDB, LCI, LCA e RDB que cada banco ou corretora publica nos dados abertos do Open Finance Brasil, com a taxa mais praticada nas emissões recentes e a faixa de todas. A fonte só informa a faixa de prazo (até 1 ano, 1 a 3 anos, mais de 3 anos), então o líquido usa o fim da faixa e é aproximado. Taxas promocionais (ex.: 200% do CDI para cliente novo, com limite de valor) aparecem como spread muito alto. Em cooperativas (Sicoob, Sicredi, Unicred) só associados compram. A oferta do dia no app da instituição pode ser diferente.</li>
           <li><b>Sem FGC</b>: debêntures e Tesouro não têm FGC (o Tesouro tem a garantia do governo). CDB, LCI e LCA têm FGC até R$ 250 mil por instituição.</li>
         </ul>
         <div className="radar-sources">

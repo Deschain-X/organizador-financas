@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAnbimaDebentures, parseInfoMoney, parseTesouro, refreshRadar } from './radar';
+import { openFinanceEndpoints, openFinanceTerm, parseAnbimaDebentures, parseInfoMoney, parseOpenFinance, parseTesouro, refreshRadar, setRadarScorer, shortIssuer } from './radar';
 import { parseRateText, radarMetrics, type RadarItem } from '../shared/radar';
 import { openDb } from './db';
 
@@ -101,7 +101,85 @@ describe('radar: atualização', () => {
     const r = await refreshRadar(db, fetcher, '2026-12-13', true);
     expect(r.items.filter((i) => i.group === 'Tesouro')).toHaveLength(1);
     expect(r.items.filter((i) => i.group === 'Crédito privado')).toHaveLength(4);
-    expect(r.sources.map((s) => s.ok)).toEqual([true, true, false]);
+    expect(r.sources.map((s) => s.ok)).toEqual([true, true, false, false]);
     expect(r.sources[1].asOf).toBe('2026-12-11');
+  });
+});
+
+const ofRow = (type: string, indexer: string, prices: [number, number][], period: string, extra: Record<string, unknown> = {}) => ({
+  issuerInstitutionCnpjNumber: '11285104000106',
+  issuerInstitutionName: 'NEON FINANCEIRA - CREDITO, FINANCIAMENTO E INVESTIMENTO S.A',
+  investmentType: type,
+  index: { indexer, issueRemunerationRate: { prices: prices.map(([value, operationRate], k) => ({ interval: `${k + 1}_FAIXA`, value: String(value), operationRate: String(operationRate) })), minimum: '0.000100', maximum: '4.000000' } },
+  investmentConditions: { minimumAmount: '100.00', expirationPeriod: period },
+  targetAudience: 'PESSOA_NATURAL',
+  ...extra,
+});
+
+describe('radar: Open Finance', () => {
+  it('lista um endpoint por URL, com o nome de pessoa física', () => {
+    const dir = [
+      { OrganisationName: 'ITAU UNIBANCO S.A.', Status: 'Active', AuthorisationServers: [
+        { CustomerFriendlyName: 'Íon', ApiResources: [{ ApiFamilyType: 'opendata-investments_bank-fixed-incomes', ApiDiscoveryEndpoints: [{ ApiEndpoint: 'https://api.itau/x/bank-fixed-incomes' }] }] },
+        { CustomerFriendlyName: 'Itaú', ApiResources: [{ ApiFamilyType: 'opendata-investments_bank-fixed-incomes', ApiDiscoveryEndpoints: [{ ApiEndpoint: 'https://api.itau/x/bank-fixed-incomes' }] }] },
+        { CustomerFriendlyName: 'Itaú Empresas', ApiResources: [{ ApiFamilyType: 'opendata-investments_bank-fixed-incomes', ApiDiscoveryEndpoints: [{ ApiEndpoint: 'https://api.itau/pj/bank-fixed-incomes' }] }] },
+      ] },
+      { OrganisationName: 'Outro', Status: 'Active', AuthorisationServers: [{ CustomerFriendlyName: 'Outro', ApiResources: [{ ApiFamilyType: 'opendata-loans_personal-loans', ApiDiscoveryEndpoints: [{ ApiEndpoint: 'https://outro/loans' }] }] }] },
+    ];
+    expect(openFinanceEndpoints(dir)).toEqual([{ name: 'Itaú', url: 'https://api.itau/x/bank-fixed-incomes' }]);
+  });
+
+  it('traduz as faixas de prazo', () => {
+    expect(openFinanceTerm('1_360')).toEqual({ days: 360, label: 'até 1 ano' });
+    expect(openFinanceTerm('361_1080')).toEqual({ days: 1080, label: '1 a 3 anos' });
+    expect(openFinanceTerm('1081+')).toEqual({ days: 1446, label: 'mais de 3 anos' });
+    expect(openFinanceTerm('xx')).toBeNull();
+  });
+
+  it('encurta o nome do emissor', () => {
+    expect(shortIssuer('Neon Financeira - Credito, Financiamento e Investimento S.A')).toBe('Neon Financeira');
+    expect(shortIssuer('China Construction Bank (Brasil) Bco Multiplo S.A.')).toBe('China Construction Bank (Brasil)');
+    expect(shortIssuer('Bco do Brasil S.A.')).toBe('Banco do Brasil');
+  });
+
+  it('usa a taxa mais praticada, junta linhas iguais e descarta o implausível', () => {
+    const items = parseOpenFinance([
+      ofRow('CDB', 'CDI', [[1.0, 0.2], [1.05, 0.7], [1.1, 0.1]], '361_1080'),
+      ofRow('CDB', 'CDI', [[1.08, 1]], '361_1080', { investmentConditions: { minimumAmount: '50', expirationPeriod: '361_1080' } }),
+      ofRow('LCA', 'PRE_FIXADO', [[0.112, 1], [0, 0]], '1081+'),
+      ofRow('LCI', 'IPCA', [[0.062, 0.1], [0.069, 0.9]], '1_360'),
+      ofRow('CDB', 'CDI', [[0.001, 1]], '1_360'), // 0,1% do CDI: erro de unidade
+      ofRow('CDB', 'CDI', [[1.0, 1]], '1_360', { targetAudience: 'PESSOA_JURIDICA' }),
+      ofRow('CDB', 'OUTROS', [[1.0, 1]], '1_360'),
+    ], 'Neon', '2026-12-16');
+    expect(items.map((i) => [i.kind, i.basis, i.rate, i.rateText, i.maturityLabel, i.taxFree])).toEqual([
+      ['CDB', 'cdi_pct', 108, '108% do CDI', '1 a 3 anos', false],
+      ['LCA', 'pre', 11.2, '11,2% a.a.', 'mais de 3 anos', true],
+      ['LCI', 'ipca', 6.9, 'IPCA + 6,9%', 'até 1 ano', true],
+    ]);
+    expect(items[0]).toMatchObject({ issuer: 'Neon Financeira', issuerCnpj: '11285104000106', distributor: 'Neon', minInvestment: 50, rateRange: '100% a 110% do CDI', maturity: '2029-11-30', group: 'Bancários' });
+  });
+
+  it('entra na atualização, sem duplicar marcas com a mesma prateleira, e passa pelo score', async () => {
+    const db = openDb(':memory:');
+    const ep = (name: string, url: string) => ({ OrganisationName: name, Status: 'Active', AuthorisationServers: [{ CustomerFriendlyName: name, ApiResources: [{ ApiFamilyType: 'opendata-investments_bank-fixed-incomes', ApiDiscoveryEndpoints: [{ ApiEndpoint: url }] }] }] });
+    const shelf = { data: [ofRow('CDB', 'CDI', [[1.05, 1]], '361_1080')], meta: { totalPages: 1 } };
+    const fetcher = async (url: string) => {
+      if (url.includes('directory')) return new Response(JSON.stringify([ep('BTG Banking', 'https://a/bfi'), ep('BTG Investimentos', 'https://b/bfi'), ep('Caído', 'https://c/bfi')]));
+      if (url.startsWith('https://a/') || url.startsWith('https://b/')) return new Response(JSON.stringify(shelf));
+      return new Response('', { status: 500 });
+    };
+    setRadarScorer((i) => ({ value: i.kind === 'CDB' ? 80 : 50 }));
+    try {
+      const r = await refreshRadar(db, fetcher, '2026-12-16', true);
+      const of = r.items.filter((i) => i.source === 'Open Finance (dados abertos)');
+      expect(of).toHaveLength(1);
+      expect(of[0].distributor).toBe('BTG Banking / BTG Investimentos');
+      expect(of[0].score).toEqual({ value: 80 });
+      const src = r.sources.find((s) => s.url.includes('directory'))!;
+      expect(src).toMatchObject({ ok: true, count: 1, error: 'sem resposta: Caído' });
+    } finally {
+      setRadarScorer(null);
+    }
   });
 });

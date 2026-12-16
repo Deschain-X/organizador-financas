@@ -12,6 +12,7 @@ export type RadarKind =
   | 'LCI'
   | 'LCA'
   | 'LC'
+  | 'RDB'
   | 'Debênture'
   | 'Debênture incentivada';
 
@@ -32,6 +33,16 @@ export interface RadarItem {
   /** A taxa como a fonte escreve. */
   rateText: string;
   maturity: string; // AAAA-MM-DD
+  /** Quando a fonte só dá a faixa de prazo (Open Finance: "até 1 ano"); aí maturity é uma data aproximada no fim da faixa. */
+  maturityLabel?: string;
+  /** Faixa das taxas praticadas, quando a fonte informa a distribuição ("100% a 110% do CDI"). */
+  rateRange?: string;
+  /** Onde comprar (banco ou corretora que distribui), quando difere da fonte. */
+  distributor?: string;
+  /** CNPJ do emissor, só dígitos, quando a fonte informa (Open Finance). */
+  issuerCnpj?: string;
+  /** Score de risco do emissor (0 a 100), preenchido na importação pela função de score. */
+  score?: { value: number; label?: string } | null;
   taxFree: boolean;
   minInvestment?: number | null;
   /** Prazo médio em dias úteis (debêntures ANBIMA). */
@@ -136,6 +147,6 @@ export function parseRateText(text: string): { basis: RateBasis; rate: number } 
 
 export const KIND_ORDER: RadarKind[] = [
   'Tesouro Selic', 'Tesouro Prefixado', 'Tesouro IPCA+', 'Tesouro Renda+', 'Tesouro Educa+',
-  'CDB', 'LC', 'LCI', 'LCA', 'Debênture', 'Debênture incentivada',
+  'CDB', 'LC', 'RDB', 'LCI', 'LCA', 'Debênture', 'Debênture incentivada',
 ];
 export const GROUP_ORDER: RadarGroup[] = ['Tesouro', 'Bancários', 'Crédito privado'];

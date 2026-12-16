@@ -1313,6 +1313,7 @@ input:focus, select:focus { border-color: var(--purple-500); box-shadow: 0 0 0 3
 .radar-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
 .radar-search { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-1); color: var(--text-secondary); }
 .radar-search input { border: none; background: transparent; box-shadow: none; padding: 6px 0; width: 170px; outline: none; color: var(--text-primary, inherit); }
+.radar-where { padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-1); color: var(--text-primary, inherit); font: inherit; font-size: 13px; max-width: 240px; }
 .radar-table td { vertical-align: top; }
 .radar-table td b { font-weight: 600; }
 .radar-table td.num b { color: var(--purple-700); font-size: 14px; }

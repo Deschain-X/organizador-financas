@@ -330,7 +330,7 @@ export function createApp({ db, status, runSync, password, today, pluggy, fetche
     recordSnapshot(db);
     res.status(201).json({ id, vehicle: db.getSetting<Vehicle[]>('vehicles', []).find((v) => v.accountId === id) });
   });
-  // Radar de produtos: taxas do dia (Tesouro, debêntures ANBIMA, prateleira bancária da XP).
+  // Radar de produtos: taxas do dia (Tesouro, debêntures ANBIMA, prateleira bancária da XP e dos bancos no Open Finance).
   const radarPayload = (radar: Radar) => {
     // Códigos de debênture que já estão na carteira (pelo nome, código ou ref do banco).
     const text = db.investments().map((i) => `${i.name} ${i.code ?? ''} ${i.ref ?? ''}`.toUpperCase()).join(' ');

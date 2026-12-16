@@ -1,10 +1,14 @@
 import 'dotenv/config';
+import { trustSystemCertificates } from './radar';
 import { createApp, recordSnapshot, type SyncStatus } from './app';
 import { openDb } from './db';
 import { allItemIds, pluggyFromEnv, syncPluggy } from './pluggy';
 import { refreshVehicles } from './fipe';
 import { refreshRadar } from './radar';
 import { marketOpen, refreshCdi, refreshIpca, refreshMonthlyCloses, refreshQuotes } from './quotes';
+
+// Bancos com certificado da ICP-Brasil (Caixa, Bradesco, Inter, Sicoob…) só abrem confiando nas raízes do Windows.
+trustSystemCertificates();
 
 const db = openDb();
 // Guarda a hora da última atualização no banco, para não aparecer "nunca" depois de reiniciar.

@@ -1,6 +1,8 @@
 // Busca diária do Radar de produtos: Tesouro Direto (taxas de compra), debêntures ANBIMA (taxas indicativas do
-// mercado secundário) e a prateleira bancária da XP publicada no "Renda Fixa Hoje" do InfoMoney.
+// mercado secundário), a prateleira bancária da XP publicada no "Renda Fixa Hoje" do InfoMoney e as taxas de CDB,
+// LCI, LCA e RDB que bancos e corretoras publicam nos dados abertos do Open Finance Brasil.
 // Fontes públicas, sem login. Cada fonte falha sozinha: o radar guarda o que conseguiu e diz o que faltou.
+import tls from 'node:tls';
 import type { DB } from './db';
 import type { Fetcher } from './quotes';
 import { EMPTY_RADAR, num, parseRateText, type Radar, type RadarItem, type RadarKind, type RadarSource } from '../shared/radar';
@@ -178,6 +180,257 @@ export function parseInfoMoney(html: string, asOf: string): { items: RadarItem[]
   return { items, highlights };
 }
 
+// ---------- Open Finance Brasil: dados abertos de renda fixa bancária ----------
+// Cada instituição participante publica, sem login, a distribuição das taxas praticadas em CDB, RDB, LCI e LCA
+// (endpoint opendata-investments/v1/bank-fixed-incomes). O diretório público lista os endpoints de todas.
+
+export const OPEN_FINANCE_DIRECTORY = 'https://data.directory.openbankingbrasil.org.br/participants';
+export const OPEN_FINANCE_SOURCE = 'Open Finance (dados abertos)';
+const OF_FAMILY = 'opendata-investments_bank-fixed-incomes';
+const OF_BUSINESS = /empresas|jur[ií]dica|corporate|\bPJ\b/i;
+
+export interface OpenFinanceEndpoint { name: string; url: string }
+
+const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Soma às raízes do Node as do sistema (no Windows inclui a ICP-Brasil, usada por vários bancos no Open Finance). */
+export function trustSystemCertificates() {
+  try {
+    const t = tls as typeof tls & { getCACertificates?: (k: string) => string[]; setDefaultCACertificates?: (c: string[]) => void };
+    if (!t.getCACertificates || !t.setDefaultCACertificates) return;
+    t.setDefaultCACertificates([...new Set([...t.getCACertificates('default'), ...t.getCACertificates('system')])]);
+  } catch (e) {
+    console.warn('[radar] certificados do sistema:', (e as Error).message);
+  }
+}
+
+/** "Neon Financeira - Credito, Financiamento e Investimento S.A." → "Neon Financeira"; "Bco" → "Banco". */
+export function shortIssuer(name: string): string {
+  const t = name
+    .replace(/\s+-\s+.*$/, '')
+    .replace(/\s*-\s*(Cr[eé]dito|Sociedade).*$/i, '')
+    .replace(/\b(Sociedade de Cr[eé]dito|Cr[eé]dito,? Financiamento e Investimento|Banco M[uú]ltiplo|Bco M[uú]ltiplo|M[uú]ltiplo)\b.*$/i, '')
+    .replace(/\bS\.?\/?A\.?(?=\s|$)|\bLtda\.?/gi, '')
+    .replace(/^Bco\b/i, 'Banco')
+    .replace(/[\s,.-]+$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return t || name;
+}
+
+/** Endpoints de renda fixa bancária do diretório, um por URL, com o nome comercial voltado a pessoa física. */
+export function openFinanceEndpoints(participants: unknown): OpenFinanceEndpoint[] {
+  const byUrl = new Map<string, string[]>();
+  const orgOf = new Map<string, string>();
+  for (const org of Array.isArray(participants) ? participants : []) {
+    if (org?.Status && org.Status !== 'Active') continue;
+    for (const srv of org?.AuthorisationServers ?? []) {
+      for (const r of srv?.ApiResources ?? []) {
+        if (r?.ApiFamilyType !== OF_FAMILY) continue;
+        for (const e of r?.ApiDiscoveryEndpoints ?? []) {
+          const url = String(e?.ApiEndpoint ?? '').trim();
+          if (!/^https:\/\//.test(url)) continue;
+          const name = String(srv?.CustomerFriendlyName || org?.OrganisationName || '').trim();
+          byUrl.set(url, [...(byUrl.get(url) ?? []), name]);
+          orgOf.set(url, String(org?.OrganisationName ?? ''));
+        }
+      }
+    }
+  }
+  const out: OpenFinanceEndpoint[] = [];
+  for (const [url, names] of byUrl) {
+    const pf = names.filter((n) => n && !OF_BUSINESS.test(n));
+    if (!pf.length) continue; // só atende empresas
+    // Vários nomes no mesmo endpoint (Itaú e Íon): fica o que aparece na razão social, senão o mais curto.
+    const org = plain(orgOf.get(url) ?? '');
+    const pick = [...pf].sort((a, b) => Number(org.includes(plain(b).split(' ')[0])) - Number(org.includes(plain(a).split(' ')[0])) || a.length - b.length)[0];
+    const name = pick.replace(/\s+(S\.?A\.?|Pessoa F[ií]sica|PF)$/i, '').trim();
+    out.push({ name, url });
+  }
+  return out;
+}
+
+/** "1_360" → até 360 dias; "361_1080"; "1081+" (sem fim: um ano a mais que o começo). */
+export function openFinanceTerm(period: string): { days: number; label: string } | null {
+  const t = String(period ?? '').trim();
+  let m = t.match(/^(\d+)_(\d+)$/);
+  const lo = m ? Number(m[1]) : (t.match(/^(\d+)\+$/) ? Number(t.match(/^(\d+)\+$/)![1]) : NaN);
+  if (!Number.isFinite(lo)) return null;
+  const hi = m ? Number(m[2]) : NaN;
+  const yrs = (d: number) => Math.round(d / 360);
+  if (Number.isFinite(hi)) {
+    const label = lo <= 1 ? (hi <= 360 ? `até ${hi <= 180 ? `${Math.round(hi / 30)} meses` : '1 ano'}` : `até ${yrs(hi)} anos`) : `${lo <= 361 ? '1' : yrs(lo)} a ${yrs(hi)} anos`;
+    return { days: hi, label };
+  }
+  return { days: lo + 365, label: `mais de ${yrs(lo - 1)} anos` };
+}
+
+interface OfPrice { value?: string | number; operationRate?: string | number }
+interface OfRow {
+  issuerInstitutionCnpjNumber?: string;
+  issuerInstitutionName?: string;
+  investmentType?: string;
+  index?: { indexer?: string; issueRemunerationRate?: { prices?: OfPrice[]; minimum?: string | number; maximum?: string | number } };
+  investmentConditions?: { minimumAmount?: string | number; expirationPeriod?: string };
+  targetAudience?: string;
+}
+
+const OF_KINDS: Record<string, RadarKind> = { CDB: 'CDB', RDB: 'RDB', LCI: 'LCI', LCA: 'LCA' };
+const pctTxt = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+const ofRateText = (basis: RadarItem['basis'], v: number) =>
+  basis === 'cdi_pct' ? `${pctTxt(v)}% do CDI` : basis === 'ipca' ? `IPCA + ${pctTxt(v)}%` : `${pctTxt(v)}% a.a.`;
+
+const ofRangeText = (basis: RadarItem['basis'], lo: number, hi: number) =>
+  basis === 'cdi_pct' ? `${pctTxt(lo)}% a ${pctTxt(hi)}% do CDI` : basis === 'ipca' ? `IPCA + ${pctTxt(lo)}% a ${pctTxt(hi)}%` : `${pctTxt(lo)}% a ${pctTxt(hi)}% a.a.`;
+
+/** Uma linha do Open Finance → taxa mais praticada (a faixa com mais operações) e o intervalo. */
+function ofRow(r: OfRow): { kind: RadarKind; basis: RadarItem['basis']; rate: number; min: number; max: number; term: { days: number; label: string }; minAmount: number | null } | null {
+  if (r.targetAudience && r.targetAudience !== 'PESSOA_NATURAL') return null;
+  const kind = OF_KINDS[String(r.investmentType ?? '').toUpperCase()];
+  const indexer = String(r.index?.indexer ?? '').toUpperCase();
+  const basis = /^(CDI|DI|SELIC)$/.test(indexer) ? 'cdi_pct' : indexer === 'PRE_FIXADO' ? 'pre' : /IPCA|IGP/.test(indexer) ? 'ipca' : null;
+  const term = openFinanceTerm(String(r.investmentConditions?.expirationPeriod ?? ''));
+  if (!kind || !basis || !term) return null;
+  const irr = r.index?.issueRemunerationRate;
+  const bands = (irr?.prices ?? []).map((p) => ({ v: Number(p.value) * 100, w: Number(p.operationRate) })).filter((p) => p.v > 0 && Number.isFinite(p.v));
+  const lo = Number(irr?.minimum) * 100;
+  const hi = Number(irr?.maximum) * 100;
+  const weighted = bands.filter((p) => p.w > 0).sort((a, b) => b.w - a.w || b.v - a.v)[0];
+  const rate = weighted?.v ?? (hi > 0 ? hi : lo > 0 ? lo : bands[0]?.v);
+  if (!Number.isFinite(rate) || !rate) return null;
+  // Fora do plausível é erro de unidade na fonte (ex.: 0,95 em vez de 95%).
+  const plausible = (v: number) => (basis === 'cdi_pct' ? v >= 50 && v <= 250 : basis === 'pre' ? v >= 3 && v <= 40 : v > 0 && v <= 20);
+  if (!plausible(rate)) return null;
+  const vals = [rate, ...(bands.length ? bands.filter((b) => b.w > 0).map((b) => b.v) : [lo, hi])].filter(plausible);
+  const minAmount = Number(r.investmentConditions?.minimumAmount);
+  return { kind, basis, rate, min: Math.min(...vals), max: Math.max(...vals), term, minAmount: minAmount > 0 ? minAmount : null };
+}
+
+/**
+ * Linhas de bank-fixed-incomes de um distribuidor → itens do radar, um por emissor + tipo + indexador + faixa de prazo
+ * (a mais alta das taxas mais praticadas do grupo, com o intervalo de todas). O vencimento vira o fim da faixa.
+ */
+export function parseOpenFinance(rows: unknown[], distributor: string, asOf: string): RadarItem[] {
+  const groups = new Map<string, { r: NonNullable<ReturnType<typeof ofRow>>; issuer: string; cnpj: string; min: number; max: number; minAmount: number | null }>();
+  for (const raw of rows) {
+    const row = raw as OfRow;
+    const r = ofRow(row);
+    if (!r) continue;
+    const cnpj = String(row.issuerInstitutionCnpjNumber ?? '').replace(/\D/g, '');
+    const issuer = shortIssuer(titleCase(String(row.issuerInstitutionName ?? '').replace(/\s+/g, ' ').trim())) || distributor;
+    const key = `${cnpj || issuer}:${r.kind}:${r.basis}:${r.term.days}`;
+    const g = groups.get(key);
+    if (!g) {
+      groups.set(key, { r, issuer, cnpj, min: r.min, max: r.max, minAmount: r.minAmount });
+      continue;
+    }
+    if (r.rate > g.r.rate) g.r = r;
+    g.min = Math.min(g.min, r.min);
+    g.max = Math.max(g.max, r.max);
+    if (r.minAmount != null) g.minAmount = g.minAmount == null ? r.minAmount : Math.min(g.minAmount, r.minAmount);
+  }
+  return [...groups.entries()].map(([key, g]) => ({
+    id: `of:${distributor}:${key}`,
+    group: 'Bancários' as const,
+    kind: g.r.kind,
+    name: `${g.r.kind} ${g.issuer}`,
+    issuer: g.issuer,
+    basis: g.r.basis,
+    rate: Math.round(g.r.rate * 100) / 100,
+    rateText: ofRateText(g.r.basis, g.r.rate),
+    rateRange: g.max - g.min >= 0.01 ? ofRangeText(g.r.basis, g.min, g.max) : undefined,
+    maturity: addDays(asOf, g.r.term.days),
+    maturityLabel: g.r.term.label,
+    distributor,
+    issuerCnpj: g.cnpj || undefined,
+    taxFree: g.r.kind === 'LCI' || g.r.kind === 'LCA',
+    minInvestment: g.minAmount,
+    source: OPEN_FINANCE_SOURCE,
+    asOf,
+  }));
+}
+
+/** Busca todas as páginas de um endpoint (até maxPages), com prazo por requisição. */
+async function fetchOpenFinance(fetcher: Fetcher, url: string, maxPages = 40): Promise<unknown[]> {
+  const rows: unknown[] = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const res = await fetcher(`${url}?page=${page}&page-size=1000`, { headers: { ...UA, Accept: 'application/json' }, signal: AbortSignal.timeout(25_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const j = (await res.json()) as { data?: unknown[]; meta?: { totalPages?: number } };
+    rows.push(...(Array.isArray(j.data) ? j.data : []));
+    if (!(Number(j.meta?.totalPages) > page)) break;
+  }
+  return rows;
+}
+
+/** Varre os distribuidores do diretório com poucas conexões ao mesmo tempo. Cada um falha sozinho. */
+export async function loadOpenFinance(fetcher: Fetcher, asOf: string, concurrency = 8): Promise<{ items: RadarItem[]; ok: string[]; failed: string[] }> {
+  const dir = await fetcher(OPEN_FINANCE_DIRECTORY, { headers: { ...UA, Accept: 'application/json' }, signal: AbortSignal.timeout(60_000) });
+  if (!dir.ok) throw new Error(`diretório HTTP ${dir.status}`);
+  const endpoints = openFinanceEndpoints(await dir.json());
+  if (!endpoints.length) throw new Error('diretório sem endpoints de renda fixa');
+  const items: RadarItem[] = [];
+  const ok: string[] = [];
+  const failed: string[] = [];
+  const seen = new Map<string, RadarItem[]>();
+  let next = 0;
+  const worker = async () => {
+    while (next < endpoints.length) {
+      const ep = endpoints[next++];
+      try {
+        const list = parseOpenFinance(await fetchOpenFinance(fetcher, ep.url), ep.name, asOf);
+        if (!list.length) continue;
+        // Duas marcas do mesmo grupo com a mesma prateleira (BTG Banking e BTG Investimentos): uma linha só, com os dois nomes.
+        const sig = list.map((i) => `${i.kind}|${i.issuer}|${i.basis}|${i.rate}|${i.maturityLabel}`).sort().join('\n');
+        const twin = seen.get(sig);
+        if (twin) {
+          const both = `${twin[0].distributor} / ${ep.name}`;
+          for (const i of twin) { i.distributor = both; i.id = i.id.replace(/^of:[^:]*:/, `of:${both}:`); }
+        } else {
+          seen.set(sig, list);
+          items.push(...list);
+        }
+        ok.push(ep.name);
+      } catch {
+        failed.push(ep.name);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, endpoints.length) }, worker));
+  return { items, ok: [...new Set(ok)].sort(), failed: [...new Set(failed)].sort() };
+}
+
+/**
+ * Ponto único onde todo produto importado recebe o score de risco do emissor.
+ * A função de score vem da thread do score de crédito; enquanto não estiver ligada, os itens ficam sem score.
+ */
+export type RadarScorer = (item: RadarItem) => RadarItem['score'];
+let scorer: RadarScorer | null = null;
+export const setRadarScorer = (fn: RadarScorer | null) => { scorer = fn; triedModule = fn !== null; };
+let triedModule = false;
+/** Liga sozinho o scoreRadarItem de shared/credit-score.ts quando o arquivo existir (sem quebrar enquanto não existe). */
+async function loadScorer() {
+  if (scorer || triedModule) return;
+  triedModule = true;
+  const path = '../shared/credit-score';
+  try {
+    const mod = (await import(/* @vite-ignore */ path)) as { scoreRadarItem?: RadarScorer };
+    if (typeof mod.scoreRadarItem === 'function') scorer = mod.scoreRadarItem;
+  } catch {
+    // score ainda não disponível: os itens ficam com score null
+  }
+}
+export async function applyScores(items: RadarItem[]) {
+  await loadScorer();
+  if (!scorer) {
+    for (const i of items) i.score = null;
+    return;
+  }
+  for (const i of items) {
+    try { i.score = scorer(i) ?? null; } catch { i.score = null; }
+  }
+}
+
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 async function latest(fetcher: Fetcher, urlOf: (d: string) => string, today: string, back = 7) {
@@ -242,6 +495,24 @@ export async function refreshRadar(db: DB, fetcher: Fetcher = fetch, today = new
     sources.push({ name: 'XP · Renda Fixa Hoje (InfoMoney)', url: infoMoneyUrl(today), ok: false, count: 0, error: (e as Error).message });
   }
 
+  try {
+    const of = await loadOpenFinance(fetcher, today);
+    if (!of.items.length) throw new Error(of.failed.length ? `nenhuma instituição respondeu (${of.failed.length} falharam)` : 'sem ofertas para pessoa física');
+    items.push(...of.items);
+    sources.push({
+      name: `Open Finance · ${of.ok.length} bancos e corretoras`,
+      url: OPEN_FINANCE_DIRECTORY,
+      ok: true,
+      asOf: today,
+      count: of.items.length,
+      error: of.failed.length ? `sem resposta: ${of.failed.join(', ')}` : null,
+    });
+  } catch (e) {
+    items.push(...keep(OPEN_FINANCE_SOURCE));
+    sources.push({ name: 'Open Finance (bancos e corretoras)', url: OPEN_FINANCE_DIRECTORY, ok: false, count: 0, error: (e as Error).message });
+  }
+
+  await applyScores(items);
   const radar: Radar = { updatedAt: new Date().toISOString(), sources, items, highlights };
   db.setSetting('radar', radar);
   return radar;
