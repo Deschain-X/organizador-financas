@@ -16,7 +16,8 @@ type Term = 'todos' | 'curto' | 'medio' | 'longo';
 const BASIS_LABEL: Record<Basis, string> = { todos: 'Todos', pos: 'Pós (CDI)', pre: 'Prefixado', ipca: 'IPCA+' };
 const TERM_LABEL: Record<Term, string> = { todos: 'Qualquer prazo', curto: 'Até 2 anos', medio: '2 a 6 anos', longo: 'Mais de 6 anos' };
 const GROUP_ICON: Record<RadarGroup, typeof Landmark> = { Tesouro: Landmark, Bancários: Building2, 'Crédito privado': TrendingUp };
-const whenOf = (i: RadarItem) => i.maturityLabel ?? monthYear(i.maturity);
+// Data final completa (dd/mm/aaaa). Banco pelo Open Finance só informa a faixa de prazo: mostra a faixa e até quando ela vai.
+const whenOf = (i: RadarItem) => (i.maturityLabel ? (/^mais de/i.test(i.maturityLabel) ? i.maturityLabel : `${i.maturityLabel} (até ${dateBr(i.maturity)})`) : dateBr(i.maturity));
 const basisOf = (i: RadarItem): Basis => (i.basis === 'cdi_pct' || i.basis === 'cdi_plus' ? 'pos' : i.basis);
 
 interface Row { item: RadarItem; m: RadarMetrics; owned: boolean }

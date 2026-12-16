@@ -22,7 +22,7 @@ export function CreditBadge({ p }: { p: Position }) {
   const fgcText = r.covered !== null ? ` Com FGC: ${r.covered >= 1 ? 'todo o valor coberto' : `${Math.round(r.covered * 100)}% coberto`}; o banco sozinho tem risco ${r.issuerRisk}.` : '';
   return (
     <span className={`credit-badge ${toneRisk(r.risk)}`} title={`${c.issuerName}: ${c.label}${est ? ' (estimado só pela taxa, emissor na fila de análise)' : ''}.${fgcText}`}>
-      risco {r.risk}{est ? '*' : ''}{r.covered !== null ? ' · FGC' : ''}
+      risco {r.risk}{est ? '*' : ''}{r.covered !== null ? ' · FGC' : ''}{p.inv.dueDate ? ` · até ${dateBr(p.inv.dueDate)}` : ''}
     </span>
   );
 }
@@ -48,6 +48,7 @@ export function CreditSection({ p }: { p: Position }) {
           <b>{r.covered !== null ? (r.covered >= 1 ? 'Coberto pelo FGC' : `FGC cobre ${Math.round(r.covered * 100)}% do que você tem neste banco`) : v.label}</b>
           <small>
             {r.covered !== null && `Banco sozinho: risco ${r.issuerRisk} (${v.label.toLowerCase()}). `}
+            {p.inv.dueDate ? `Vence em ${dateBr(p.inv.dueDate)}. ` : ''}
             Chance de calote do {v.kind === 'banco' ? 'banco' : 'emissor'} em 1 ano ≈ {pctBr(v.pd)}
             {v.pdToMaturity !== null && ` · até o vencimento ≈ ${pctBr(v.pdToMaturity)}`} · confiança {v.confidence}
           </small>
