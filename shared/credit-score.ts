@@ -280,12 +280,20 @@ export function creditOf(inv: Pick<Investment, 'name' | 'assetClass' | 'code' | 
 export function scoreRadarItem(item: RadarItem, market?: CreditMarket | null): { value: number; label?: string } | null {
   if (item.group === 'Tesouro') return { value: 100, label: 'Tesouro' };
   const s = scoreIssuer({ name: item.issuer, cnpj: item.issuerCnpj, code: item.code }, market);
-  if (s) return { value: s.value, label: s.label };
-  // Emissor que o radar acabou de trazer e ainda não foi pesquisado: estimativa pela taxa, marcada como tal.
-  const o = marketFor(market, { cnpj: item.issuerCnpj, name: item.issuer });
-  if (!o) return null;
-  const v = estimatedView(o, item.issuerCnpj ? `cnpj:${cnpjRoot(item.issuerCnpj)}` : `name:${item.issuer}`, null);
-  return { value: v.value, label: `${v.label} (estimado pela taxa)` };
+  let issuer: { value: number; pd: number; label: string } | null = s ? { value: s.value, pd: s.pd, label: s.label } : null;
+  if (!issuer) {
+    // Emissor que o radar acabou de trazer e ainda não foi pesquisado: estimativa pela taxa, marcada como tal.
+    const o = marketFor(market, { cnpj: item.issuerCnpj, name: item.issuer });
+    if (!o) return null;
+    const v = estimatedView(o, item.issuerCnpj ? `cnpj:${cnpjRoot(item.issuerCnpj)}` : `name:${item.issuer}`, null);
+    issuer = { value: v.value, pd: v.pd, label: `${v.label}, estimado pela taxa` };
+  }
+  // Régua única do produto: CDB, LCA, LCI, LC e RDB têm FGC (até R$ 250 mil por banco somando o que você já tem lá).
+  if (FGC_PRODUCT.test(item.kind)) {
+    const r = productRisk(issuer.value, issuer.pd, { issuerTotal: 0 });
+    return { value: 100 - r.risk, label: `com FGC até R$ 250 mil · banco: risco ${r.issuerRisk}` };
+  }
+  return { value: issuer.value, label: issuer.label };
 }
 
 /** Score de todos os itens do radar de uma vez, com o sinal de mercado do mesmo dia. */
@@ -293,6 +301,40 @@ export function scoreRadarItems(items: RadarItem[], market: CreditMarket) {
   for (const i of items) {
     try { i.score = scoreRadarItem(i, market); } catch { i.score = null; }
   }
+}
+
+// ---------- Risco do PRODUTO (régua única para comparar tudo: Tesouro, bancos com FGC, empresas, fundos) ----------
+/** Limite do FGC por CPF em cada conglomerado; o teto global é R$ 1 milhão a cada 4 anos. */
+export const FGC_LIMIT = 250_000;
+export const FGC_GLOBAL_LIMIT = 1_000_000;
+/** Chance de o próprio FGC não pagar: fundo privado bancado por todo o sistema; fica no topo da régua (risco 5). */
+const FGC_PD = 0.001;
+/** Papéis bancários garantidos pelo FGC. */
+export const FGC_PRODUCT = /\b(CDB|RDB|LCI|LCA|LC)\b/i;
+
+export interface ProductRisk {
+  /** Risco do produto, 0 (Tesouro) a 100 (calote): o número que a tela mostra e que compara tudo. */
+  risk: number;
+  /** Risco do emissor sozinho (sem o FGC). */
+  issuerRisk: number;
+  /** Chance de perder dinheiro em 1 ano já contando o FGC. */
+  pd: number;
+  /** Fração do valor coberta pelo FGC (0 a 1); null quando o produto não tem FGC. */
+  covered: number | null;
+}
+
+/**
+ * Risco do produto. Sem FGC (debênture, CRI, CRA, fundo, crowdfunding): é o risco do emissor.
+ * Com FGC: a parte coberta tem o risco do FGC (perto do Tesouro; o que pesa é o prazo para receber, não a perda);
+ * a parte acima de R$ 250 mil no mesmo banco tem o risco cheio do banco.
+ */
+export function productRisk(issuerScore: number, issuerPd: number, fgc: { issuerTotal: number } | null, soberano = false): ProductRisk {
+  const issuerRisk = 100 - issuerScore;
+  if (soberano) return { risk: 0, issuerRisk: 0, pd: 0, covered: null };
+  if (!fgc) return { risk: issuerRisk, issuerRisk, pd: issuerPd, covered: null };
+  const covered = fgc.issuerTotal > 0 ? Math.min(1, FGC_LIMIT / fgc.issuerTotal) : 1;
+  const pd = covered * Math.min(FGC_PD, issuerPd) + (1 - covered) * issuerPd;
+  return { risk: Math.min(issuerRisk, 100 - pdToScore(pd)), issuerRisk, pd, covered };
 }
 
 export const CREDIT_METHOD = {

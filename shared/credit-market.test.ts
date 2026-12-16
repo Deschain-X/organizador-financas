@@ -33,8 +33,10 @@ describe('sinal de mercado automático', () => {
     expect(novo.label).toMatch(/estimado pela taxa/);
     expect(novo.value).toBeLessThan(50);
     expect(solido.value).toBe(75);
+    // CDB de banco novo: o banco sai arriscado, mas o produto tem FGC e fica no topo da régua (risco 5).
     const banco = scoreRadarItem(items[items.length - 1], m)!;
-    expect(banco.value).toBeLessThan(solido.value);
+    expect(banco.value).toBe(95);
+    expect(Number(banco.label!.match(/banco: risco (\d+)/)![1])).toBeGreaterThan(100 - solido.value);
   });
   it('sem o sinal do dia, emissor desconhecido continua sem nota', () => {
     expect(scoreRadarItem(items[10])).toBeNull();
@@ -52,6 +54,15 @@ describe('sinal de mercado automático', () => {
     const after = scoreIssuer({ name: 'Localiza' }, market)!;
     expect(after.method).toBe('pesquisa');
     expect(after.value).toBeLessThan(before.value);
+  });
+  it('régua única do produto: FGC protege até R$ 250 mil; acima disso vale o risco do banco; empresa não tem FGC', async () => {
+    const { productRisk } = await import('./credit-score');
+    expect(productRisk(20, 0.26, { issuerTotal: 66_000 }).risk).toBe(5); // Digimais dentro do FGC
+    const c6 = productRisk(70, 0.014, { issuerTotal: 362_000 });
+    expect(c6.risk).toBeGreaterThan(5);
+    expect(c6.risk).toBeLessThan(c6.issuerRisk);
+    expect(productRisk(75, 0.011, null).risk).toBe(25); // debênture: risco do emissor
+    expect(productRisk(100, 0, null, true).risk).toBe(0);
   });
   it('casa banco pela raiz do CNPJ (variações de nome e de filial)', () => {
     expect(scoreIssuer({ name: 'Btgp', cnpj: '59281253000123' })?.issuerId).toBe('btg');

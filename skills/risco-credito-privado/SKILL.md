@@ -16,6 +16,13 @@ Descreva o risco, os fatos e as fontes; a decisão é dele.
 100 = calote (mais arriscado). Ele pediu assim (16/12/2026): número baixo tem de ser produto seguro. Internamente o
 motor continua calculando a nota de solidez (`value`, 0 a 100, maior = mais sólido); converta com `riskOf`.
 
+**Régua única do produto (pedido do André, 16/12/2026):** tudo se compara na mesma escala, Tesouro, bancos,
+empresas, fundos e crowdfunding. CDB, LCA, LCI, LC e RDB dentro do FGC (R$ 250 mil por CPF por conglomerado)
+ficam com risco ≈ 5. A parte acima do limite tem o risco cheio do banco, e o resultado é a média ponderada das
+chances de calote (`productRisk` em credit-score.ts). Papel sem FGC tem o risco do emissor. O risco do emissor
+sozinho aparece ao lado, como detalhe. Acima de R$ 1 milhão coberto somando todos os bancos, mostrar o aviso do
+teto de 4 anos.
+
 ## Onde mora no app
 
 Repositório `organizador-financas` (TypeScript). Arquitetura de base única: as telas só leem.

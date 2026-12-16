@@ -10,16 +10,19 @@ const pctBr = (x: number) => `${(x * 100).toFixed(x < 0.01 ? 2 : 1).replace('.',
 export const toneOf = (v: number) => (v >= 80 ? 'ok' : v >= 60 ? 'mid' : v >= 45 ? 'warn' : 'bad');
 /** O que a tela mostra é o RISCO: 0 = mais seguro (Tesouro), 100 = mais arriscado (calote). É 100 menos a nota de solidez. */
 export const riskOf = (score: number) => 100 - score;
-export const RISK_SCALE = 'Risco de 0 a 100: quanto menor, mais seguro (0 = Tesouro); quanto maior, mais arriscado (100 = calote).';
+export const RISK_SCALE = 'Risco do produto de 0 a 100, a mesma régua para tudo: quanto menor, mais seguro (0 = Tesouro; CDB, LCA e LCI dentro do FGC ≈ 5); quanto maior, mais arriscado (100 = calote).';
+const toneRisk = (r: number) => toneOf(100 - r);
 
 export function CreditBadge({ p }: { p: Position }) {
   const c = p.credit;
   if (!c) return null;
   if (c.value === null) return <span className="credit-badge none" title={c.reason}>risco ?</span>;
   const est = c.method === 'mercado';
+  const r = p.risk ?? { risk: riskOf(c.value), issuerRisk: riskOf(c.value), covered: null };
+  const fgcText = r.covered !== null ? ` Com FGC: ${r.covered >= 1 ? 'todo o valor coberto' : `${Math.round(r.covered * 100)}% coberto`}; o banco sozinho tem risco ${r.issuerRisk}.` : '';
   return (
-    <span className={`credit-badge ${toneOf(c.value)}`} title={`${c.issuerName}: ${c.label}${est ? ' (estimado só pela taxa, emissor na fila de análise)' : ''}. Chance de calote em 1 ano ≈ ${pctBr(c.pd)}.`}>
-      risco {riskOf(c.value)}{est ? '*' : ''}
+    <span className={`credit-badge ${toneRisk(r.risk)}`} title={`${c.issuerName}: ${c.label}${est ? ' (estimado só pela taxa, emissor na fila de análise)' : ''}.${fgcText}`}>
+      risco {r.risk}{est ? '*' : ''}{r.covered !== null ? ' · FGC' : ''}
     </span>
   );
 }
@@ -35,15 +38,17 @@ export function CreditSection({ p }: { p: Position }) {
       </section>
     );
   const v = c as CreditView;
+  const r = p.risk ?? { risk: riskOf(v.value), issuerRisk: riskOf(v.value), covered: null, pd: v.pd };
   return (
     <section>
-      <h4>Risco de crédito · {v.issuerName}{v.method === 'mercado' ? ' · estimado pela taxa' : ''}</h4>
+      <h4>Risco do produto · {v.issuerName}{v.method === 'mercado' ? ' · estimado pela taxa' : ''}</h4>
       <div className="credit-head">
-        <span className={`credit-score-big ${toneOf(v.value)}`}>{riskOf(v.value)}</span>
+        <span className={`credit-score-big ${toneRisk(r.risk)}`}>{r.risk}</span>
         <span>
-          <b>{v.label}</b>
+          <b>{r.covered !== null ? (r.covered >= 1 ? 'Coberto pelo FGC' : `FGC cobre ${Math.round(r.covered * 100)}% do que você tem neste banco`) : v.label}</b>
           <small>
-            Chance de calote em 1 ano ≈ {pctBr(v.pd)}
+            {r.covered !== null && `Banco sozinho: risco ${r.issuerRisk} (${v.label.toLowerCase()}). `}
+            Chance de calote do {v.kind === 'banco' ? 'banco' : 'emissor'} em 1 ano ≈ {pctBr(v.pd)}
             {v.pdToMaturity !== null && ` · até o vencimento ≈ ${pctBr(v.pdToMaturity)}`} · confiança {v.confidence}
           </small>
         </span>
@@ -120,46 +125,62 @@ export function CreditWatch() {
   );
 }
 
-/** Cada emissor de crédito privado da carteira com o score ao lado: o que André olha primeiro. */
+/** Régua única: todo produto de renda fixa e crédito da carteira lado a lado pelo risco do produto (FGC incluído). */
 export function CreditByIssuer({ model }: { model: Model }) {
-  const groups = new Map<string, { name: string; value: number | null; label: string; est: boolean; pd: number | null; total: number; n: number; overFgc: boolean; reason?: string }>();
+  type G = { name: string; kind: string; risk: number | null; issuerRisk: number | null; pdSum: number; label: string; est: boolean; total: number; n: number; covered: number | null; fgcTotal: number; reason?: string };
+  const groups = new Map<string, G>();
   for (const p of model.positions) {
     const c = p.credit;
     if (!c) continue;
-    const key = c.value === null ? `?:${p.inv.name}` : c.issuerId;
-    if (c.value !== null && c.issuerId === 'tesouro') continue;
-    const g = groups.get(key) ?? (c.value === null
-      ? { name: p.inv.name, value: null, label: 'sem nota', est: false, pd: null, total: 0, n: 0, overFgc: false, reason: c.reason }
-      : { name: c.issuerName, value: c.value, label: c.label, est: c.method === 'mercado', pd: c.pd, total: 0, n: 0, overFgc: false });
+    const v = c.value === null ? null : (c as CreditView);
+    const fgc = !!p.fgc;
+    const key = v ? `${v.issuerId}|${fgc ? 'fgc' : 'sem'}` : `?:${p.inv.name}`;
+    const g = groups.get(key) ?? {
+      name: v ? v.issuerName : p.inv.name,
+      kind: !v ? '' : v.kind === 'soberano' ? 'Tesouro' : fgc ? 'Banco · com FGC' : v.kind === 'banco' ? 'Banco · sem FGC' : v.kind === 'fundo' ? 'Fundo de crédito' : v.kind === 'plataforma' ? 'Crowdfunding' : 'Empresa · sem FGC',
+      risk: null, issuerRisk: v ? riskOf(v.value) : null, pdSum: 0, label: v ? v.label : 'sem nota', est: v?.method === 'mercado',
+      total: 0, n: 0, covered: null, fgcTotal: 0, reason: v ? undefined : (c as { reason: string }).reason,
+    };
     g.total += p.value;
     g.n += 1;
-    g.overFgc ||= !!p.fgc?.overLimit;
+    if (p.risk) {
+      g.pdSum += p.risk.pd * p.value;
+      g.risk = Math.max(g.risk ?? 0, p.risk.risk);
+      g.covered = p.risk.covered;
+      g.fgcTotal = p.fgc?.issuerTotal ?? 0;
+    }
     groups.set(key, g);
   }
-  const list = [...groups.values()].sort((a, b) => (a.value ?? 999) - (b.value ?? 999) || b.total - a.total);
+  const list = [...groups.values()].sort((a, b) => (b.risk ?? -1) - (a.risk ?? -1) || b.total - a.total);
   if (!list.length) return null;
+  const fgcAll = list.filter((g) => g.covered !== null).reduce((s, g) => s + Math.min(g.fgcTotal, 250_000), 0);
   return (
     <div className="card credit-issuers">
-      <h2>Risco de crédito dos emissores</h2>
-      <p className="muted">Cada empresa ou banco que te deve dinheiro na carteira, do mais arriscado para o mais seguro. {RISK_SCALE} Atualiza sozinho a cada importação. * = estimado só pela taxa.</p>
+      <h2>Risco de cada produto, na mesma régua</h2>
+      <p className="muted">Tudo o que você tem em renda fixa e crédito comparado entre si, do mais arriscado para o mais seguro. {RISK_SCALE} * = estimado só pela taxa. Atualiza sozinho a cada importação.</p>
+      {fgcAll > 1_000_000 && <p className="neg">Você tem {brl(fgcAll)} cobertos pelo FGC somando todos os bancos: o FGC paga no máximo R$ 1 milhão por CPF a cada 4 anos se vários bancos quebrarem.</p>}
       <table className="table">
         <thead>
-          <tr><th>Risco</th><th>Emissor</th><th className="num">Você tem</th><th className="hide-sm">Chance de calote em 1 ano</th></tr>
+          <tr><th>Risco</th><th>Produto / emissor</th><th className="num">Você tem</th><th className="hide-sm">Emissor sozinho</th></tr>
         </thead>
         <tbody>
           {list.map((g) => (
-            <tr key={g.name}>
+            <tr key={g.name + g.kind}>
               <td>
-                {g.value === null
+                {g.risk === null
                   ? <span className="credit-badge none" title={g.reason}>?</span>
-                  : <span className={`credit-badge ${toneOf(g.value)}`}>{riskOf(g.value)}{g.est ? '*' : ''}</span>}
+                  : <span className={`credit-badge ${toneRisk(g.risk)}`}>{g.risk}{g.est ? '*' : ''}</span>}
               </td>
               <td>
                 {g.name}
-                <div className="muted">{g.value === null ? g.reason : g.label}{g.n > 1 ? ` · ${g.n} papéis` : ''}{g.overFgc ? ' · acima do limite do FGC' : ''}</div>
+                <div className="muted">
+                  {g.risk === null ? g.reason : g.kind}
+                  {g.covered !== null && (g.covered >= 1 ? ' · todo o valor coberto' : ` · ${brl(g.fgcTotal - 250_000)} acima do limite do FGC`)}
+                  {g.n > 1 ? ` · ${g.n} papéis` : ''}
+                </div>
               </td>
               <td className="num">{brl(g.total)}</td>
-              <td className="hide-sm">{g.pd !== null ? pctBr(g.pd) : '—'}</td>
+              <td className="hide-sm">{g.issuerRisk !== null && g.kind !== 'Tesouro' ? <>risco {g.issuerRisk} <small className="muted">({g.label.toLowerCase()})</small></> : '—'}</td>
             </tr>
           ))}
         </tbody>
