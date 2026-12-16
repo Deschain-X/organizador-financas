@@ -10,6 +10,7 @@ import { Money } from './Money';
 import { Briefcase, Building2, ChartPie, ChevronDown, FileText, Sparkles, Target, Scale } from 'lucide-react';
 import { Ic } from './Ic';
 import { AssetReport } from './AssetReport';
+import { CreditBadge } from './CreditScore';
 import { otherModeTotal } from '../../shared/model';
 import { GlobalValuationToggle } from './Valuation';
 
@@ -133,6 +134,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
                           <span className="asset-name">
                             <b>{i.code ?? i.name}</b>
                             <small>{i.code && i.name !== i.code ? `${i.name} · ` : ''}{i.institution}{i.dueDate ? ` · vence ${dateBr(i.dueDate)}` : ''}</small>
+                            {pos(i) && <CreditBadge p={pos(i)!} />}
                             {fundProfile(i) && <small className="fund-desc">{fundProfile(i)!.description} Risco {fundProfile(i)!.risk}; {fundProfile(i)!.liquidity}.</small>}
                           </span>
                           <span className="asset-rate">

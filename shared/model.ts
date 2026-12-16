@@ -8,6 +8,7 @@ import { receivedByInvestment, type ReceivedSummary } from './income';
 import { fundProfile } from './funds';
 import { paysAlongTheWay } from './report';
 import { indexerOf, subclassOf } from './subclass';
+import { creditOf, type CreditView, type CreditMissing } from './credit-score';
 
 export type Mode = 'mercado' | 'curva';
 
@@ -50,6 +51,10 @@ export interface Position {
   /** Para o Desempenho: null quando não há como comparar (o motivo vem em trackMissing). */
   track: Track | null;
   trackMissing: string | null;
+  /** Score de risco de crédito do emissor/devedor (null quando não é crédito: ações, FII, multimercado, ouro). */
+  credit: CreditView | CreditMissing | null;
+  /** Papéis com FGC (CDB/LCI/LCA/LC/RDB): quanto há no mesmo banco e se passa do limite de R$ 250 mil por CPF. */
+  fgc: { issuerTotal: number; overLimit: boolean } | null;
 }
 
 /**
@@ -164,8 +169,20 @@ export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransact
       gainPct = (track.value / track.applied - 1) * 100;
       annualPct = heldDays && heldDays >= 180 ? ((track.value / track.applied) ** (365 / heldDays) - 1) * 100 : null;
     }
-    return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, gainEstimated, expectedRate, track, trackMissing, subclass: subclassOf(i), indexer: indexerOf(i) };
+    return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, gainEstimated, expectedRate, track, trackMissing, subclass: subclassOf(i), indexer: indexerOf(i), credit: creditOf(i, today), fgc: null };
   });
+  // FGC: soma por banco (CPF único) dos papéis garantidos; o limite é de R$ 250 mil por instituição.
+  const FGC_LIMIT = 250_000;
+  const fgcPapers = positions.filter((p) => /\b(CDB|RDB|LCI|LCA|LC)\b/i.test(p.inv.name) && p.credit && p.credit.value !== null);
+  const fgcTotals = new Map<string, number>();
+  for (const p of fgcPapers) {
+    const k = (p.credit as CreditView).issuerId;
+    fgcTotals.set(k, (fgcTotals.get(k) ?? 0) + Math.max(p.market, p.curve));
+  }
+  for (const p of fgcPapers) {
+    const t = fgcTotals.get((p.credit as CreditView).issuerId)!;
+    p.fgc = { issuerTotal: t, overLimit: t > FGC_LIMIT };
+  }
   const sum = (f: (p: Position) => number) => positions.reduce((s, p) => s + f(p), 0);
   const marketTotal = sum((p) => p.market);
   const curveTotal = sum((p) => p.curve);

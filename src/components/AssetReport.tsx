@@ -3,6 +3,7 @@ import { assetMetrics } from '../../shared/report';
 import { instrumentNotes, issuerProfile } from '../../shared/asset-reports';
 import { fundProfile } from '../../shared/funds';
 import { brl, dateBr, pct } from '../api';
+import { CreditSection } from './CreditScore';
 
 const signed = (v: number) => `${v > 0 ? '+' : ''}${pct(v)}`;
 const FGC_LIMIT = 250_000;
@@ -72,6 +73,8 @@ export function AssetReport({ p, model, cdiIndex }: { p: Position; model: Model;
           </ul>
         </section>
       )}
+
+      <CreditSection p={p} />
 
       {(prof || fund) && (
         <section>
