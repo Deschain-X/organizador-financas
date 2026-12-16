@@ -9,6 +9,8 @@ import { buildIpcaIndex } from '../shared/benchmark';
 import { sanitizeGoals } from '../shared/goals';
 import { refreshVehicles, type Vehicle } from './fipe';
 import { refreshRadar } from './radar';
+import { creditOverview, recordCreditRun } from './credit';
+import { EMPTY_CREDIT_MARKET } from '../shared/credit-market';
 import { EMPTY_RADAR, type Radar } from '../shared/radar';
 import { buildModel } from '../shared/model';
 import type { Fetcher } from './quotes';
@@ -124,6 +126,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     fixedExpenses: db.fixedExpenses(),
     cancelledSubs: db.getSetting<Record<string, string>>('cancelledSubs', {}),
     firstSeen: db.firstSeen(),
+    creditMarket: db.getSetting('creditMarket', EMPTY_CREDIT_MARKET),
     cdiIndex: (() => {
       // CDI acumulado dia a dia (base 1 no primeiro dia), para comparar cada aplicação com o CDI do período.
       const daily = db.getSetting<Record<string, number>>('cdiDaily', {});
@@ -161,6 +164,16 @@ export function createApp({ db, status, runSync, password, today, pluggy, fetche
   }
 
   const api = express.Router();
+  // Toda importação que muda a carteira (arquivo, lançamento manual, exterior, sincronização) roda o score de novo.
+  api.use((req, res, next) => {
+    if (req.method === 'POST' && /^\/(import|investments|foreign-positions|sync|pluggy\/items)\b/.test(req.path)) {
+      res.on('finish', () => {
+        if (res.statusCode >= 400) return;
+        try { recordCreditRun(db, today?.() ?? todayBr(), 'carteira'); } catch (e) { console.warn('[score]', (e as Error).message); }
+      });
+    }
+    next();
+  });
   api.get('/dashboard', (_req, res) => {
     db.materializeFixed(today?.() ?? todayBr());
     res.json(buildDashboard(db, status, today?.()));
@@ -337,6 +350,14 @@ export function createApp({ db, status, runSync, password, today, pluggy, fetche
     const owned = radar.items.filter((i) => i.code && new RegExp(`\\b${i.code}\\b`).test(text)).map((i) => i.id);
     return { ...radar, owned, cdi: db.referenceRate(), ipca: db.ipcaProjection() };
   };
+  api.get('/credit', (_req, res) => {
+    res.json(creditOverview(db, today?.() ?? todayBr()));
+  });
+  api.post('/credit/run', (_req, res) => {
+    const t = today?.() ?? todayBr();
+    recordCreditRun(db, t, 'manual');
+    res.json(creditOverview(db, t));
+  });
   api.get('/radar', (_req, res) => {
     res.json(radarPayload(db.getSetting<Radar>('radar', EMPTY_RADAR)));
   });

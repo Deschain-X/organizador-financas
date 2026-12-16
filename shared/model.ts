@@ -119,7 +119,7 @@ function rateAtMarket(i: Investment, contracted: number, curve: number, today: s
   return ((1 + contracted / 100) * (curve / i.balance) ** (1 / years) - 1) * 100;
 }
 
-export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransactions' | 'rates' | 'firstSeen'>, mode: Mode, today: string): Model {
+export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransactions' | 'rates' | 'firstSeen' | 'creditMarket'>, mode: Mode, today: string): Model {
   const active = data.investments.filter((i) => i.status !== 'withdrawn');
   const received = receivedByInvestment(active, data.recentTransactions);
   const statementSince = data.recentTransactions.reduce<string | null>((m, t) => (!m || t.date < m ? t.date : m), null);
@@ -169,7 +169,7 @@ export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransact
       gainPct = (track.value / track.applied - 1) * 100;
       annualPct = heldDays && heldDays >= 180 ? ((track.value / track.applied) ** (365 / heldDays) - 1) * 100 : null;
     }
-    return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, gainEstimated, expectedRate, track, trackMissing, subclass: subclassOf(i), indexer: indexerOf(i), credit: creditOf(i, today), fgc: null };
+    return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, gainEstimated, expectedRate, track, trackMissing, subclass: subclassOf(i), indexer: indexerOf(i), credit: creditOf(i, today, data.creditMarket), fgc: null };
   });
   // FGC: soma por banco (CPF único) dos papéis garantidos; o limite é de R$ 250 mil por instituição.
   const FGC_LIMIT = 250_000;

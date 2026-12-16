@@ -3,6 +3,9 @@
 // LCI, LCA e RDB que bancos e corretoras publicam nos dados abertos do Open Finance Brasil.
 // Fontes públicas, sem login. Cada fonte falha sozinha: o radar guarda o que conseguiu e diz o que faltou.
 import tls from 'node:tls';
+import { buildCreditMarket, type CreditMarket } from '../shared/credit-market';
+import { scoreRadarItems } from '../shared/credit-score';
+import { recordCreditRun } from './credit';
 import type { DB } from './db';
 import type { Fetcher } from './quotes';
 import { EMPTY_RADAR, num, parseRateText, type Radar, type RadarItem, type RadarKind, type RadarSource } from '../shared/radar';
@@ -401,34 +404,24 @@ export async function loadOpenFinance(fetcher: Fetcher, asOf: string, concurrenc
 }
 
 /**
- * Ponto único onde todo produto importado recebe o score de risco do emissor.
- * A função de score vem da thread do score de crédito; enquanto não estiver ligada, os itens ficam sem score.
+ * Ponto único onde todo produto importado recebe o score de risco do emissor (shared/credit-score.ts).
+ * A cada importação: mede o sinal de mercado do dia (quanto cada emissor paga acima dos pares), guarda na base
+ * ('creditMarket', que a carteira também lê) e pontua todos os itens com ele. Emissor sem pesquisa sai estimado pela taxa.
  */
 export type RadarScorer = (item: RadarItem) => RadarItem['score'];
 let scorer: RadarScorer | null = null;
-export const setRadarScorer = (fn: RadarScorer | null) => { scorer = fn; triedModule = fn !== null; };
-let triedModule = false;
-/** Liga sozinho o scoreRadarItem de shared/credit-score.ts quando o arquivo existir (sem quebrar enquanto não existe). */
-async function loadScorer() {
-  if (scorer || triedModule) return;
-  triedModule = true;
-  const path = '../shared/credit-score';
-  try {
-    const mod = (await import(/* @vite-ignore */ path)) as { scoreRadarItem?: RadarScorer };
-    if (typeof mod.scoreRadarItem === 'function') scorer = mod.scoreRadarItem;
-  } catch {
-    // score ainda não disponível: os itens ficam com score null
+/** Só para testes: troca a função de score. */
+export const setRadarScorer = (fn: RadarScorer | null) => { scorer = fn; };
+export function applyScores(items: RadarItem[], cdi = 14, today = new Date().toISOString().slice(0, 10)): CreditMarket {
+  const market = buildCreditMarket(items, cdi, today);
+  if (scorer) {
+    for (const i of items) {
+      try { i.score = scorer(i) ?? null; } catch { i.score = null; }
+    }
+  } else {
+    scoreRadarItems(items, market);
   }
-}
-export async function applyScores(items: RadarItem[]) {
-  await loadScorer();
-  if (!scorer) {
-    for (const i of items) i.score = null;
-    return;
-  }
-  for (const i of items) {
-    try { i.score = scorer(i) ?? null; } catch { i.score = null; }
-  }
+  return market;
 }
 
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -512,8 +505,10 @@ export async function refreshRadar(db: DB, fetcher: Fetcher = fetch, today = new
     sources.push({ name: 'Open Finance (bancos e corretoras)', url: OPEN_FINANCE_DIRECTORY, ok: false, count: 0, error: (e as Error).message });
   }
 
-  await applyScores(items);
+  const market = applyScores(items, db.referenceRate(), today);
   const radar: Radar = { updatedAt: new Date().toISOString(), sources, items, highlights };
   db.setSetting('radar', radar);
+  db.setSetting('creditMarket', market);
+  recordCreditRun(db, today, 'radar');
   return radar;
 }

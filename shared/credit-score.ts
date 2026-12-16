@@ -15,6 +15,7 @@
 import type { Investment } from './types';
 import type { RadarItem } from './radar';
 import { CREDIT_ISSUERS, CREDIT_RESEARCH_DATE, UNRESOLVED_CODES, type CreditIssuer, type AgencyRating } from './credit-issuers';
+import { cnpjRoot, marketFor, type CreditMarket, type MarketObs } from './credit-market';
 
 export interface CreditScore {
   value: number; // 0-100
@@ -24,6 +25,8 @@ export interface CreditScore {
   issuerId: string;
   issuerName: string;
   asOf: string; // AAAA-MM-DD
+  /** pesquisa = rating e fatos pesquisados (credit-issuers.ts); mercado = estimado só pela taxa, emissor ainda na fila. */
+  method: 'pesquisa' | 'mercado';
 }
 
 /** O que a carteira mostra: o score e como ele foi formado. */
@@ -121,7 +124,7 @@ interface Computed {
   marketBasis: string | null;
 }
 
-function compute(issuer: CreditIssuer): Computed {
+function compute(issuer: CreditIssuer, live: MarketObs | null = null): Computed {
   if (issuer.kind === 'soberano') return { pd: 0, ratingBasis: 'Título público federal (referência sem risco de crédito em reais)', marketBasis: null };
   const rated = issuer.ratings.map((r) => ({ r, pd: ratingPd(r) })).filter((x): x is { r: AgencyRating; pd: number } => x.pd !== null);
   let rpd = combine(rated.map((x) => x.pd));
@@ -142,22 +145,86 @@ function compute(issuer: CreditIssuer): Computed {
       .map((x) => `${x.code}: ${x.kind === 'emissão' ? 'emitido a' : 'mercado cobra'} ${x.basis === 'cdi_pct' ? `${x.rate.toString().replace('.', ',')}% do CDI` : `${BASIS_TEXT[x.basis]} ${x.rate.toFixed(2).replace('.', ',')}%`} (${x.spread.toFixed(1).replace('.', ',')} p.p. acima do Tesouro/CDI, ${x.source} ${dateBr(x.date)})`)
       .join('; ');
   }
+  if (live && live.kind === 'secundário') {
+    // Taxa negociada do dia (ANBIMA): o score acompanha o mercado a cada importação. Se a pesquisa guardou a taxa
+    // indicativa de um papel específico (ex.: o CRA que está na carteira) e o dia só trouxe outros papéis do mesmo
+    // devedor, os dois sinais contam pela metade; se não, a taxa do dia substitui a guardada.
+    const liveText = `${live.example}, ${live.source} ${dateBr(live.asOf)}${live.n > 1 ? ` (mediana de ${live.n} papéis)` : ''}`;
+    const liveCode = live.example.split(':')[0];
+    const paperSpecific = m.some((x) => x.kind === 'indicativa' && x.code !== liveCode);
+    if (mpd !== null && paperSpecific) {
+      mpd = Math.sqrt(mpd * live.pd);
+      marketBasis = `${marketBasis}; outros papéis do mesmo devedor hoje: ${liveText}`;
+    } else {
+      mpd = live.pd;
+      marketBasis = liveText;
+    }
+  }
   let pd = rpd !== null && mpd !== null ? Math.exp(0.5 * Math.log(rpd) + 0.5 * Math.log(mpd)) : (rpd ?? mpd ?? NATIONAL_PD.BBB);
   if (issuer.floorPd) pd = Math.max(pd, issuer.floorPd.pd);
   return { pd: Math.min(1, pd), ratingBasis: ratingBasis || 'Sem rating público encontrado', marketBasis };
 }
 
 const cache = new Map<string, Computed>();
-function computed(issuer: CreditIssuer): Computed {
+function liveFor(issuer: CreditIssuer, market?: CreditMarket | null, code?: string | null): MarketObs | null {
+  if (!market || issuer.kind === 'soberano') return null;
+  const byCode = code ? marketFor(market, { code }) : null;
+  if (byCode && byCode.kind === 'secundário') return byCode;
+  for (const c of issuer.codes ?? []) {
+    const o = marketFor(market, { code: c });
+    if (o?.kind === 'secundário') return o;
+  }
+  const o = marketFor(market, { cnpjs: issuer.cnpj, name: issuer.name }) ?? byMatch(market).get(issuer.id) ?? null;
+  return o?.kind === 'secundário' ? o : null;
+}
+/** Debêntures da ANBIMA vêm com a razão social ("Movida Locação de Veículos S.A."): casa pelo mesmo padrão de nome da pesquisa. */
+const matchCache = new WeakMap<CreditMarket, Map<string, MarketObs>>();
+function byMatch(market: CreditMarket): Map<string, MarketObs> {
+  let m = matchCache.get(market);
+  if (m) return m;
+  m = new Map();
+  for (const [k, o] of Object.entries(market.byKey)) {
+    if (!k.startsWith('name:') || o.kind !== 'secundário') continue;
+    const issuer = CREDIT_ISSUERS.find((i) => i.kind !== 'soberano' && i.match?.test(k.slice(5)));
+    if (issuer && (!m.has(issuer.id) || o.n > m.get(issuer.id)!.n)) m.set(issuer.id, o);
+  }
+  matchCache.set(market, m);
+  return m;
+}
+function computed(issuer: CreditIssuer, market?: CreditMarket | null, code?: string | null): Computed {
+  const live = liveFor(issuer, market, code);
+  if (live) return compute(issuer, live);
   let c = cache.get(issuer.id);
   if (!c) cache.set(issuer.id, (c = compute(issuer)));
   return c;
 }
 
-function scoreOf(issuer: CreditIssuer): CreditScore {
-  const c = computed(issuer);
+function scoreOf(issuer: CreditIssuer, market?: CreditMarket | null, code?: string | null): CreditScore {
+  const c = computed(issuer, market, code);
   const value = issuer.kind === 'soberano' ? 100 : pdToScore(c.pd);
-  return { value, label: issuer.kind === 'soberano' ? 'Tesouro' : scoreLabel(value), pd: c.pd, issuerId: issuer.id, issuerName: issuer.name, asOf: issuer.asOf };
+  return { value, label: issuer.kind === 'soberano' ? 'Tesouro' : scoreLabel(value), pd: c.pd, issuerId: issuer.id, issuerName: issuer.name, asOf: issuer.asOf, method: 'pesquisa' };
+}
+
+/** Emissor ainda sem pesquisa: score estimado só pelo prêmio que o mercado cobra a mais que os pares. */
+function estimatedView(o: MarketObs, key: string, years: number | null): CreditView {
+  // Sem rating, a taxa sozinha não prova solidez: o teto do estimado é 75 (abaixo de um brAA).
+  const value = Math.min(75, pdToScore(o.pd));
+  return {
+    value,
+    label: scoreLabel(value),
+    pd: o.pd,
+    issuerId: `auto:${key}`,
+    issuerName: o.name,
+    asOf: o.asOf,
+    method: 'mercado',
+    pdToMaturity: years !== null ? 1 - (1 - o.pd) ** years : null,
+    ratingBasis: 'Emissor ainda sem pesquisa de rating: entrou na fila de análise. Nota estimada só pela taxa.',
+    marketBasis: `${o.example}, ${o.source} ${dateBr(o.asOf)}${o.n > 1 ? ` (mediana de ${o.n} produtos)` : ''}${o.kind === 'oferta' ? '. Taxa de prateleira: sinal mais fraco que o mercado secundário' : ''}`,
+    confidence: 'baixa',
+    flags: ['Estimativa automática: ainda falta checar rating, balanço e notícias do emissor'],
+    sources: [],
+    kind: o.kind === 'oferta' ? 'banco' : 'empresa',
+  };
 }
 
 // ---------- Busca do emissor ----------
@@ -167,49 +234,65 @@ const byCode = new Map<string, CreditIssuer>();
 const byCnpj = new Map<string, CreditIssuer>();
 for (const i of CREDIT_ISSUERS) {
   for (const c of i.codes ?? []) byCode.set(c.toUpperCase(), i);
-  for (const c of i.cnpj ?? []) byCnpj.set(c.replace(/\D/g, ''), i);
+  for (const c of i.cnpj ?? []) if (cnpjRoot(c)) byCnpj.set(cnpjRoot(c)!, i);
 }
 export function findIssuer(q: { name?: string | null; cnpj?: string | null; code?: string | null }): CreditIssuer | null {
   const code = q.code?.trim().toUpperCase();
   if (code && byCode.has(code)) return byCode.get(code)!;
-  const cnpj = q.cnpj?.replace(/\D/g, '');
+  const cnpj = cnpjRoot(q.cnpj);
   if (cnpj && byCnpj.has(cnpj)) return byCnpj.get(cnpj)!;
   const name = q.name ? norm(q.name) : '';
   if (!name) return null;
   return CREDIT_ISSUERS.find((i) => i.match?.test(name)) ?? null;
 }
 
-export function scoreIssuer(q: { name?: string | null; cnpj?: string | null; code?: string | null }): CreditScore | null {
+export function scoreIssuer(q: { name?: string | null; cnpj?: string | null; code?: string | null }, market?: CreditMarket | null): CreditScore | null {
   const i = findIssuer(q);
-  return i ? scoreOf(i) : null;
+  return i ? scoreOf(i, market, q.code) : null;
 }
 
 /** Títulos que não são crédito (ações, FII, multimercado, ouro, fundos de ações): sem score. */
 const NOT_CREDIT = /\bFII\b|MULTIMERCADO|\bFIM\b(?!.*\bCP\b)|\bK10\b|EQUITIES|\bGOLD\b|\bSPDR\b|\bACOES\b|^CAIXA US/;
 
 /** Score de uma aplicação da carteira, com o detalhe para o relatório. */
-export function creditOf(inv: Pick<Investment, 'name' | 'assetClass' | 'code' | 'dueDate'> & { ref?: string | null }, today: string): CreditView | CreditMissing | null {
+export function creditOf(inv: Pick<Investment, 'name' | 'assetClass' | 'code' | 'dueDate'> & { ref?: string | null }, today: string, market?: CreditMarket | null): CreditView | CreditMissing | null {
   const name = norm(inv.name);
   if (inv.assetClass === 'Ações' || NOT_CREDIT.test(name)) return null;
   const ref = inv.ref?.trim().toUpperCase();
   if (ref && UNRESOLVED_CODES[ref]) return { value: null, reason: UNRESOLVED_CODES[ref] };
   const issuer = findIssuer({ code: ref ?? inv.code, name: inv.name });
+  const years = inv.dueDate ? Math.max(0, (Date.parse(inv.dueDate) - Date.parse(today)) / (365.25 * 86_400_000)) : null;
   if (!issuer) {
-    if (/^(CRI|CRA)\b|SECURITIZ/.test(name)) return { value: null, reason: 'Devedor do papel ainda não identificado na pesquisa' };
+    // Papel novo na carteira sem pesquisa: se o mercado secundário negocia o mesmo código, estima pela taxa do dia.
+    const o = marketFor(market, { code: ref ?? inv.code });
+    if (o) return estimatedView(o, `code:${(ref ?? inv.code)!.toUpperCase()}`, years);
+    if (/^(CRI|CRA)\b|SECURITIZ|DEBENTURE|\bCDB\b|\bLC[AI]?\b|\bRDB\b/.test(name)) return { value: null, reason: 'Emissor novo, ainda sem pesquisa nem taxa de mercado: está na fila de análise' };
     return null;
   }
-  const s = scoreOf(issuer);
-  const c = computed(issuer);
-  const years = inv.dueDate ? Math.max(0, (Date.parse(inv.dueDate) - Date.parse(today)) / (365.25 * 86_400_000)) : null;
+  const code = ref ?? inv.code;
+  const s = scoreOf(issuer, market, code);
+  const c = computed(issuer, market, code);
   const pdToMaturity = years !== null && issuer.kind !== 'soberano' ? 1 - (1 - s.pd) ** years : null;
   return { ...s, pdToMaturity, ratingBasis: c.ratingBasis, marketBasis: c.marketBasis, confidence: issuer.confidence, flags: issuer.flags, sources: issuer.sources, kind: issuer.kind };
 }
 
 /** Para o radar de produtos: mesma régua, mesmo emissor. */
-export function scoreRadarItem(item: RadarItem): { value: number; label?: string } | null {
+export function scoreRadarItem(item: RadarItem, market?: CreditMarket | null): { value: number; label?: string } | null {
   if (item.group === 'Tesouro') return { value: 100, label: 'Tesouro' };
-  const s = scoreIssuer({ name: item.issuer, cnpj: item.issuerCnpj, code: item.code });
-  return s ? { value: s.value, label: s.label } : null;
+  const s = scoreIssuer({ name: item.issuer, cnpj: item.issuerCnpj, code: item.code }, market);
+  if (s) return { value: s.value, label: s.label };
+  // Emissor que o radar acabou de trazer e ainda não foi pesquisado: estimativa pela taxa, marcada como tal.
+  const o = marketFor(market, { cnpj: item.issuerCnpj, name: item.issuer });
+  if (!o) return null;
+  const v = estimatedView(o, item.issuerCnpj ? `cnpj:${cnpjRoot(item.issuerCnpj)}` : `name:${item.issuer}`, null);
+  return { value: v.value, label: `${v.label} (estimado pela taxa)` };
+}
+
+/** Score de todos os itens do radar de uma vez, com o sinal de mercado do mesmo dia. */
+export function scoreRadarItems(items: RadarItem[], market: CreditMarket) {
+  for (const i of items) {
+    try { i.score = scoreRadarItem(i, market); } catch { i.score = null; }
+  }
 }
 
 export const CREDIT_METHOD = {

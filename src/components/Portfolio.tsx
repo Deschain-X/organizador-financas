@@ -10,6 +10,7 @@ import { Money } from './Money';
 import { Briefcase, Building2, ChartPie, ChevronDown, FileText, Sparkles, Target, Scale } from 'lucide-react';
 import { Ic } from './Ic';
 import { AssetReport } from './AssetReport';
+import { CreditWatch } from './CreditScore';
 import { CreditBadge } from './CreditScore';
 import { otherModeTotal } from '../../shared/model';
 import { GlobalValuationToggle } from './Valuation';
@@ -400,6 +401,7 @@ export function Portfolio({ data }: { data: Dashboard }) {
           </table>
         </div>
       )}
+      <CreditWatch />
     </div>
   );
 }

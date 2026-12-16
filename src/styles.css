@@ -1348,3 +1348,8 @@ input:focus, select:focus { border-color: var(--purple-500); box-shadow: 0 0 0 3
 .credit-score-big.warn { color: var(--warning); }
 .credit-score-big.bad { color: var(--critical); }
 .credit-sources a { color: inherit; }
+
+.credit-watch .credit-changes, .credit-watch .credit-queue { margin: 6px 0; padding-left: 18px; }
+.credit-watch .credit-changes li, .credit-watch .credit-queue li { margin: 2px 0; }
+.credit-watch .pos { color: var(--ok, #1a7f37); font-weight: 600; }
+.credit-watch .neg { color: var(--bad, #c0392b); font-weight: 600; }

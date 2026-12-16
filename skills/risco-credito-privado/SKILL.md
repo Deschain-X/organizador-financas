@@ -23,9 +23,31 @@ Repositório `organizador-financas` (TypeScript). Arquitetura de base única: as
 | `shared/model.ts` | `buildModel` anexa `credit` e `fgc` a cada posição. |
 | `src/components/CreditScore.tsx` | Selo "score N" na Carteira e seção "Risco de crédito" no Relatório do ativo. |
 | `shared/credit-score.test.ts` | Testes de calibração e casos reais. Rodar `npx vitest run shared/credit-score.test.ts`. |
+| `shared/credit-market.ts` / `server/credit.ts` | Sinal de mercado do dia, histórico de notas e fila de análise. |
 | `scripts/credit-dump.ts` | `npx tsx scripts/credit-dump.ts` lista o score de cada investimento do banco local para conferência. |
 
 Antes de mexer em código: backup do `data/financas.db` (better-sqlite3 `db.backup`) em `data/backups/`.
+
+## A máquina (roda sozinha a cada importação)
+
+O score não é uma foto: ele roda de novo toda vez que entra dado novo.
+
+- **Radar de produtos** (`server/radar.ts`, a cada 3 h e no botão atualizar): mede o sinal de mercado do dia
+  (`shared/credit-market.ts`), guarda em `creditMarket` e pontua todos os produtos.
+- **Carteira** (sincronização Pluggy, importação de arquivo, lançamento manual, exterior): `server/credit.ts`
+  `recordCreditRun` roda de novo e grava em `credit_history` só o que mudou.
+- **Sinal de mercado automático**: para cada grupo de pares (mesmo tipo de taxa, mesma isenção de IR, prazo
+  parecido, mercado secundário separado de prateleira de banco) a régua do dia é o 10º percentil. Excesso do
+  emissor = mediana de quanto os produtos dele pagam acima da régua. PD = (excesso − 0,6 p.p.) ÷ 60%, mínimo 0,3%.
+- **Emissor pesquisado**: rating + taxa ANBIMA do dia (se o papel guardado na pesquisa for específico, como um
+  CRA, os dois sinais contam pela metade). Banco pesquisado não usa a taxa de prateleira (o FGC distorce).
+- **Emissor novo sem pesquisa**: nota estimada só pela taxa, teto 75, marcada com * e "estimado pela taxa".
+  Entra na **fila de análise** (`GET /api/credit`, painel no fim da Carteira): primeiro o que está na carteira,
+  depois os mais ofertados. `npx tsx scripts/credit-run.ts` roda tudo na hora e lista a fila.
+
+**Trabalho recorrente com esta skill**: pegar o topo da fila, pesquisar (passos abaixo), incluir em
+`credit-issuers.ts` com CNPJ (casa pela raiz de 8 dígitos), rodar testes e `credit-run`. A nota passa de
+estimada para pesquisada na próxima importação.
 
 ## Método
 

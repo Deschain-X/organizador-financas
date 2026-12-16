@@ -5,6 +5,7 @@ import { openDb } from './db';
 import { allItemIds, pluggyFromEnv, syncPluggy } from './pluggy';
 import { refreshVehicles } from './fipe';
 import { refreshRadar } from './radar';
+import { recordCreditRun } from './credit';
 import { marketOpen, refreshCdi, refreshIpca, refreshMonthlyCloses, refreshQuotes } from './quotes';
 
 // Bancos com certificado da ICP-Brasil (Caixa, Bradesco, Inter, Sicoob…) só abrem confiando nas raízes do Windows.
@@ -31,6 +32,8 @@ async function syncBanks() {
     status.pluggy = new Date().toISOString();
     status.error = null;
     console.log('[sync] bancos atualizados', counts);
+    // Carteira nova ou mudada: roda o score de novo e registra o que mudou.
+    try { recordCreditRun(db, new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }), 'carteira'); } catch (e) { console.warn('[score]', (e as Error).message); }
     return counts;
   } catch (e) {
     status.error = `Bancos: ${(e as Error).message}`;

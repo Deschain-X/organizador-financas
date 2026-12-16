@@ -150,6 +150,131 @@ export const CREDIT_ISSUERS: CreditIssuer[] = [
     ratings: [{ agency: 'S&P', scale: 'global', rating: 'BB', outlook: 'estável', date: '2025' }],
     flags: ['Controlado pela União; nota global limitada pelo rating do Brasil (BB)'], sources: [], asOf: D, confidence: 'média',
   },
+  // Bancos mais ofertados no radar (pesquisa 16/12/2026). FGC: até R$ 250 mil por CPF em cada conglomerado.
+  {
+    id: 'xp', name: 'Banco XP', kind: 'banco', match: /BANCO XP\b|^XP$/, cnpj: ['33264668000103', '02332886000104'],
+    ratings: [
+      { agency: 'Fitch', scale: 'nacional', rating: 'AAA(bra)', outlook: 'estável', date: '2025' },
+      { agency: 'S&P', scale: 'nacional', rating: 'brAAA', outlook: 'estável', date: '2023' },
+    ],
+    flags: ['Fitch vê perspectiva negativa para capital e alavancagem da XP Inc.', 'FGC: até R$ 250 mil por CPF neste conglomerado'],
+    sources: [
+      { title: 'Monitor Mercantil: Fitch e os ratings nacionais do Banco XP', url: 'https://monitormercantil.com.br/fitch-idrs-bb-da-xp-inc-e-ratings-nacionais-do-banco-xp/' },
+      { title: 'XP: Arena de crédito privado com a Fitch (2026)', url: 'https://conteudos.xpi.com.br/renda-fixa/relatorios/arena-xp-credito-privado-em-2026-com-fitch-ratings/' },
+    ],
+    asOf: D, confidence: 'média',
+  },
+  {
+    id: 'btg', name: 'Banco BTG Pactual', kind: 'banco', match: /\bBTG\b|\bBTGP\b/, cnpj: ['30306294000145', '59281253000123'],
+    ratings: [
+      { agency: "Moody's Local", scale: 'nacional', rating: 'AAA.br', outlook: 'estável', date: '2026-05-14' },
+      { agency: 'Fitch', scale: 'nacional', rating: 'AAA(bra)', outlook: 'estável', date: '2023' },
+    ],
+    flags: ['Maior banco de investimento da América Latina', 'Comprou o Banco Digimais (abr/2026), pendente de aprovação', 'FGC: até R$ 250 mil por CPF neste conglomerado'],
+    sources: [{ title: "Moody's Local: BTG Pactual", url: 'https://moodyslocal.com.br/?p=63966' }],
+    asOf: D, confidence: 'alta',
+  },
+  {
+    id: 'nubank', name: 'Nubank', kind: 'banco', match: /NUBANK|\bNU (PAGAMENTOS|FINANCEIRA)\b/, cnpj: ['18236120000158', '30680829000143'],
+    ratings: [
+      { agency: 'S&P', scale: 'nacional', rating: 'brAAA', outlook: 'estável', date: '2026-06' },
+      { agency: "Moody's Local", scale: 'nacional', rating: 'AAA.br', outlook: 'estável', date: '2026-01' },
+    ],
+    flags: ['LCA e CDB são emitidos pela Nu Financeira/Nu Pagamentos', 'FGC: até R$ 250 mil por CPF neste conglomerado'],
+    sources: [
+      { title: "Moody's Local: Nubank, jan/2026", url: 'https://moodyslocal.com.br/wp-content/uploads/2026/01/ComunicadodeAcaodeRating_Nubank_Jan26_MLBR.pdf' },
+      { title: 'Nubank: S&P eleva para brAAA', url: 'https://international.nubank.com.br/pt-br/companhia/sp-eleva-nubank-brasil-para-bb-em-escala-global-e-grau-de-investimento-braaa-em-escala-local/' },
+    ],
+    asOf: D, confidence: 'alta',
+  },
+  {
+    id: 'abc', name: 'Banco ABC Brasil', kind: 'banco', match: /BANCO ABC|ABC BRASIL|^ABC$/, cnpj: ['28195667000106'],
+    ratings: [
+      { agency: "Moody's Local", scale: 'nacional', rating: 'AAA.br', outlook: 'estável', date: '2025-11' },
+      { agency: 'Fitch', scale: 'nacional', rating: 'AAA(bra)', outlook: 'estável', date: '2023' },
+    ],
+    flags: ['Controlado pelo Arab Banking Corporation (Bahrein); foco em empresas', 'FGC: até R$ 250 mil por CPF neste banco'],
+    sources: [{ title: 'Fitch afirma ratings do ABC Brasil', url: 'https://marketscreener.com/quote/stock/BANCO-ABC-BRASIL-S-A-6499832/news/Fitch-Affirms-Banco-ABC-Brasil-s-IDR-at-BB-and-National-Rating-at-AAA-bra-Outlook-Stable-44638070' }],
+    asOf: D, confidence: 'média',
+  },
+  {
+    id: 'santander', name: 'Santander Brasil', kind: 'banco', match: /SANTANDER/, cnpj: ['90400888000142'],
+    ratings: [
+      { agency: 'S&P', scale: 'nacional', rating: 'brAAA', outlook: 'estável', date: '2025' },
+      { agency: 'Fitch', scale: 'nacional', rating: 'AAA(bra)', outlook: 'estável', date: '2025' },
+    ],
+    flags: ['Um dos cinco maiores bancos do país; controlado pelo Santander espanhol', 'FGC: até R$ 250 mil por CPF neste banco'],
+    sources: [], asOf: D, confidence: 'média',
+  },
+  {
+    id: 'bmg', name: 'Banco BMG', kind: 'banco', match: /\bBMG\b/, cnpj: ['61186680000174'],
+    ratings: [{ agency: 'Fitch', scale: 'nacional', rating: 'A(bra)', outlook: 'positiva', date: '2026-07-30' }],
+    flags: ['Foco em consignado e cartão consignado', 'FGC: até R$ 250 mil por CPF neste banco'],
+    sources: [{ title: 'Banco BMG tem rating da Fitch reafirmado (jul/2026)', url: 'https://visnoinvest.com.br/news/14471/banco-bmg-bmgb4-registra-reafirmacao-de-rating-da-fitch' }],
+    asOf: D, confidence: 'alta',
+  },
+  {
+    id: 'original', name: 'Banco Original', kind: 'banco', match: /BANCO ORIGINAL/, cnpj: ['92894922000108'],
+    ratings: [
+      { agency: 'S&P', scale: 'nacional', rating: 'brBBB', outlook: 'estável', date: '2023-12' },
+      { agency: 'Fitch', scale: 'nacional', rating: 'BBB+(bra)', outlook: 'estável', date: '2023' },
+    ],
+    flags: ['Ratings mais recentes encontrados são de 2023: podem estar desatualizados', 'Controlado pela J&F', 'FGC: até R$ 250 mil por CPF neste banco'],
+    sources: [{ title: 'S&P: análise detalhada do Banco Original (dez/2023)', url: 'https://WWW.ORIGINAL.COM.BR/docs/relations/ratings/Analise_Detalhada_Banco_Original_S.A_Dezembro_2023.pdf' }],
+    asOf: D, confidence: 'baixa',
+  },
+  {
+    id: 'inter', name: 'Banco Inter', kind: 'banco', match: /BANCO INTER\b|^INTER$/, cnpj: ['00416968000101'],
+    ratings: [
+      { agency: 'S&P', scale: 'nacional', rating: 'brAA+', outlook: 'estável', date: '2024-05' },
+      { agency: "Moody's Local", scale: 'nacional', rating: 'AA+.br', outlook: 'positiva', date: '2025-10-03' },
+    ],
+    flags: ['FGC: até R$ 250 mil por CPF neste banco'],
+    sources: [{ title: "Moody's Local: Inter com perspectiva positiva", url: 'https://www.barchart.com/story/news/35239122/inter-cos-banco-inter-receives-positive-outlook-from-moodys' }],
+    asOf: D, confidence: 'média',
+  },
+  {
+    id: 'bv', name: 'Banco BV (Votorantim)', kind: 'banco', match: /BANCO VOTORANTIM|BANCO BV\b|^BV$/, cnpj: ['59588111000103'],
+    ratings: [{ agency: "Moody's Local", scale: 'nacional', rating: 'AA+.br', outlook: 'estável', date: '2026-07-10' }],
+    flags: ['Controle dividido entre Votorantim e Banco do Brasil', 'FGC: até R$ 250 mil por CPF neste banco'],
+    sources: [{ title: "Moody's Local: relatório de crédito do BV (jul/2026)", url: 'https://moodyslocal.com.br/wp-content/uploads/2026/07/RelatoriodeCredito_BV_Jul26_MLBR-.pdf' }],
+    asOf: D, confidence: 'alta',
+  },
+  {
+    id: 'daycoval', name: 'Banco Daycoval', kind: 'banco', match: /DAYCOVAL/, cnpj: ['62232889000190'],
+    ratings: [
+      { agency: 'S&P', scale: 'nacional', rating: 'brAA+', outlook: 'positiva', date: '2026-06' },
+      { agency: 'Fitch', scale: 'nacional', rating: 'AA+(bra)', outlook: 'estável', date: '2026-03' },
+      { agency: "Moody's Local", scale: 'nacional', rating: 'AA+.br', outlook: 'estável', date: '2026-01' },
+    ],
+    flags: ['FGC: até R$ 250 mil por CPF neste banco'],
+    sources: [{ title: 'Daycoval RI: ratings', url: 'https://ri.daycoval.com.br/en/financial-information/risk-classification-ratings' }],
+    asOf: D, confidence: 'alta',
+  },
+  {
+    id: 'rodobens', name: 'Banco Rodobens', kind: 'banco', match: /RODOBENS/, cnpj: ['33603457000140'],
+    ratings: [{ agency: 'Fitch', scale: 'nacional', rating: 'AA+(bra)', outlook: 'estável', date: '2025-08-22' }],
+    flags: ['Nota apoiada no controlador Rodobens S.A. (AA+(bra), jun/2026)', 'FGC: até R$ 250 mil por CPF neste banco'],
+    sources: [{ title: 'Fitch: Banco Rodobens', url: 'https://api.mziq.com/mzfilemanager/v2/d/86bf7d7c-9cad-4e96-ae3b-92cb5c700199/7702f38d-8836-cf4b-442c-75baea4c7cc6?origin=2' }],
+    asOf: D, confidence: 'média',
+  },
+  {
+    id: 'bib', name: 'Banco Industrial do Brasil', kind: 'banco', match: /BANCO INDUSTRIAL/, cnpj: ['31895683000116'],
+    ratings: [{ agency: "Moody's Local", scale: 'nacional', rating: 'AA-.br', outlook: 'estável', date: '2025-04' }],
+    flags: ['Banco médio focado em crédito a empresas', 'FGC: até R$ 250 mil por CPF neste banco'],
+    sources: [{ title: "Moody's Local: Banco Industrial do Brasil", url: 'https://moodyslocal.com.br/wp-content/uploads/2025/04/PR-BIB-vf.pdf' }],
+    asOf: D, confidence: 'média',
+  },
+  {
+    id: 'itau', name: 'Itaú Unibanco', kind: 'banco', match: /ITAU/, cnpj: ['60701190000104', '60872504000123'],
+    ratings: [
+      { agency: 'S&P', scale: 'nacional', rating: 'brAAA', outlook: 'estável', date: '2025' },
+      { agency: 'Fitch', scale: 'nacional', rating: 'AAA(bra)', outlook: 'estável', date: '2025' },
+    ],
+    flags: ['Maior banco privado do país; nota global limitada pelo rating do Brasil', 'FGC: até R$ 250 mil por CPF neste conglomerado'],
+    sources: [{ title: 'Itaú Unibanco RI: ratings', url: 'https://www.itau.com.br/relacoes-com-investidores/' }],
+    asOf: D, confidence: 'média',
+  },
   // ---------------- Fundos de crédito ----------------
   {
     id: 'arx-fuji', name: 'ARX Fuji FIC FIF RF CP', kind: 'fundo', match: /ARX FUJI/,
