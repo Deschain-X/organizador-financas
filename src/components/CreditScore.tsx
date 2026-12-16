@@ -127,7 +127,7 @@ export function CreditWatch() {
 
 /** Régua única: todo produto de renda fixa e crédito da carteira lado a lado pelo risco do produto (FGC incluído). */
 export function CreditByIssuer({ model }: { model: Model }) {
-  type G = { name: string; kind: string; risk: number | null; issuerRisk: number | null; pdSum: number; label: string; est: boolean; total: number; n: number; covered: number | null; fgcTotal: number; reason?: string };
+  type G = { name: string; kind: string; risk: number | null; issuerRisk: number | null; pdSum: number; label: string; est: boolean; total: number; n: number; covered: number | null; fgcTotal: number; reason?: string; dues: string[] };
   const groups = new Map<string, G>();
   for (const p of model.positions) {
     const c = p.credit;
@@ -139,10 +139,11 @@ export function CreditByIssuer({ model }: { model: Model }) {
       name: v ? v.issuerName : p.inv.name,
       kind: !v ? '' : v.kind === 'soberano' ? 'Tesouro' : fgc ? 'Banco · com FGC' : v.kind === 'banco' ? 'Banco · sem FGC' : v.kind === 'fundo' ? 'Fundo de crédito' : v.kind === 'plataforma' ? 'Crowdfunding' : 'Empresa · sem FGC',
       risk: null, issuerRisk: v ? riskOf(v.value) : null, pdSum: 0, label: v ? v.label : 'sem nota', est: v?.method === 'mercado',
-      total: 0, n: 0, covered: null, fgcTotal: 0, reason: v ? undefined : (c as { reason: string }).reason,
+      total: 0, n: 0, covered: null, fgcTotal: 0, reason: v ? undefined : (c as { reason: string }).reason, dues: [],
     };
     g.total += p.value;
     g.n += 1;
+    if (p.inv.dueDate) g.dues.push(p.inv.dueDate);
     if (p.risk) {
       g.pdSum += p.risk.pd * p.value;
       g.risk = Math.max(g.risk ?? 0, p.risk.risk);
@@ -161,7 +162,7 @@ export function CreditByIssuer({ model }: { model: Model }) {
       {fgcAll > 1_000_000 && <p className="neg">Você tem {brl(fgcAll)} cobertos pelo FGC somando todos os bancos: o FGC paga no máximo R$ 1 milhão por CPF a cada 4 anos se vários bancos quebrarem.</p>}
       <table className="table">
         <thead>
-          <tr><th>Risco</th><th>Produto / emissor</th><th className="num">Você tem</th><th className="hide-sm">Emissor sozinho</th></tr>
+          <tr><th>Risco</th><th>Produto / emissor</th><th>Vence</th><th className="num">Você tem</th><th className="hide-sm">Emissor sozinho</th></tr>
         </thead>
         <tbody>
           {list.map((g) => (
@@ -179,6 +180,7 @@ export function CreditByIssuer({ model }: { model: Model }) {
                   {g.n > 1 ? ` · ${g.n} papéis` : ''}
                 </div>
               </td>
+              <td>{dueText(g.dues)}</td>
               <td className="num">{brl(g.total)}</td>
               <td className="hide-sm">{g.issuerRisk !== null && g.kind !== 'Tesouro' ? <>risco {g.issuerRisk} <small className="muted">({g.label.toLowerCase()})</small></> : '—'}</td>
             </tr>
@@ -187,4 +189,12 @@ export function CreditByIssuer({ model }: { model: Model }) {
       </table>
     </div>
   );
+}
+
+/** Vencimento de um grupo: a data, ou do primeiro ao último quando há vários papéis. Sem data: fundo aberto ou o banco/plataforma não informou. */
+function dueText(dues: string[]) {
+  if (!dues.length) return <span className="muted">sem data</span>;
+  const s = [...new Set(dues)].sort();
+  if (s.length === 1) return dateBr(s[0]);
+  return <>{dateBr(s[0])}<small className="muted"> a {dateBr(s[s.length - 1])}</small></>;
 }
