@@ -55,6 +55,8 @@ export interface Position {
   credit: CreditView | CreditMissing | null;
   /** Papéis com FGC (CDB/LCI/LCA/LC/RDB): quanto há no mesmo banco e se passa do limite de R$ 250 mil por CPF. */
   fgc: { issuerTotal: number; overLimit: boolean } | null;
+  /** Passou do vencimento e o banco ainda lista: o dinheiro deve ter caído (ou está para cair) na conta. */
+  matured: boolean;
   /** Risco do produto (0 a 100) na régua única: já conta o FGC. null quando não é crédito ou não tem nota. */
   risk: ProductRisk | null;
 }
@@ -83,6 +85,8 @@ export interface Model {
   curveDelta: number;
   /** Totais da carteira nos dois modos. */
   invested: { market: number; curve: number; value: number };
+  /** Ganho da carteira de hoje desde a compra: um número só, usado em todas as telas. */
+  gains: { gain: number; cost: number; pct: number | null; count: number; estimated: number; withoutCost: number };
   /** Primeira data com extrato: pagamentos anteriores não aparecem. */
   statementSince: string | null;
 }
@@ -171,7 +175,7 @@ export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransact
       gainPct = (track.value / track.applied - 1) * 100;
       annualPct = heldDays && heldDays >= 180 ? ((track.value / track.applied) ** (365 / heldDays) - 1) * 100 : null;
     }
-    return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, gainEstimated, expectedRate, track, trackMissing, subclass: subclassOf(i), indexer: indexerOf(i), credit: creditOf(i, today, data.creditMarket), fgc: null, risk: null };
+    return { inv: i, id: i.id, market, gross, curve, value, grossValue, cost, boughtOn, heldDays, received: rec, gain, gainPct, annualPct, gainEstimated, expectedRate, track, trackMissing, subclass: subclassOf(i), indexer: indexerOf(i), credit: creditOf(i, today, data.creditMarket), fgc: null, matured: !!i.dueDate && i.dueDate < today && i.balance > 0, risk: null };
   });
   // FGC: soma por banco (CPF único) dos papéis garantidos; o limite é de R$ 250 mil por instituição.
   const fgcPapers = positions.filter((p) => FGC_PRODUCT.test(p.inv.name) && p.credit && p.credit.value !== null && (p.credit as CreditView).kind === 'banco');
@@ -190,6 +194,9 @@ export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransact
     p.risk = productRisk(c.value, c.pd, p.fgc, c.kind === 'soberano');
   }
   const sum = (f: (p: Position) => number) => positions.reduce((s, p) => s + f(p), 0);
+  const withGain = positions.filter((p) => p.gain !== null && p.cost !== null);
+  const gainTotal = withGain.reduce((s, p) => s + p.gain!, 0);
+  const costTotal = withGain.reduce((s, p) => s + p.cost!, 0);
   const marketTotal = sum((p) => p.market);
   const curveTotal = sum((p) => p.curve);
   return {
@@ -199,6 +206,10 @@ export function buildModel(data: Pick<Dashboard, 'investments' | 'recentTransact
     byId: new Map(positions.map((p) => [p.id, p])),
     curveDelta: curveTotal - marketTotal,
     invested: { market: marketTotal, curve: curveTotal, value: mode === 'curva' ? curveTotal : marketTotal },
+    gains: {
+      gain: gainTotal, cost: costTotal, pct: costTotal > 0 ? (gainTotal / costTotal) * 100 : null, count: withGain.length,
+      estimated: withGain.filter((p) => p.gainEstimated).length, withoutCost: positions.length - withGain.length,
+    },
     statementSince,
   };
 }

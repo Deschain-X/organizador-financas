@@ -37,7 +37,7 @@ describe('calendário de vencimentos', () => {
     const s = maturitySummary(list, items);
     expect(s.in30).toBe(50_000);
     expect(s.in12m).toBe(50_000);
-    expect(s.undated).toBe(70_000);
+    expect(s.undated).toBe(60_000); // o papel vencido e ainda listado não conta como "sem data"
     expect(s.averageYears).toBeGreaterThan(1);
     expect(s.next?.name).toBe('LCA BANCO DIGIMAIS');
   });

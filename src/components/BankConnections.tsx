@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
+import { CardTable, notify, SaveForm } from './Kit';
 import { api } from '../api';
 import { Plug } from 'lucide-react';
 import { Ic } from './Ic';
@@ -51,14 +52,13 @@ export function BankConnections({ reload }: { reload: () => Promise<void> }) {
     }
   };
 
-  const manual = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const id = String(new FormData(e.currentTarget).get('itemId'));
-    e.currentTarget.reset();
+  const removeItem = async (i: Item) => {
     try {
-      await saved(id);
-    } catch (er) {
-      setErr((er as Error).message);
+      await api.removeItem(i.id);
+      await refresh();
+      notify(`${i.name ?? 'Conexão'}: removida. Os dados já baixados continuam no app.`, { undo: async () => { await api.addItem(i.id); await refresh(); } });
+    } catch (e) {
+      setErr((e as Error).message);
     }
   };
 
@@ -80,25 +80,24 @@ export function BankConnections({ reload }: { reload: () => Promise<void> }) {
       {msg && <p className="pos">{msg}</p>}
       {err && <p className="error">{err}</p>}
       {state && state.items.length > 0 && (
-        <table style={{ marginTop: 12 }}>
+        <CardTable>
           <tbody>
             {state.items.map((i) => (
               <tr key={i.id}>
                 <td>{i.name ?? 'Conexão'}<div className="muted">{i.id}</div></td>
                 <td className="muted">{i.status}</td>
                 <td>
-                  <button className="btn link" onClick={async () => { await api.removeItem(i.id); await refresh(); }}>Remover</button>
+                  <button className="btn link" onClick={() => void removeItem(i)}>Remover</button>
                 </td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </CardTable>
       )}
       <h3>Já tem um Item ID?</h3>
-      <form className="inline" onSubmit={manual}>
-        <input name="itemId" placeholder="cole o Item ID aqui" required style={{ minWidth: 300 }} />
-        <button className="btn">Adicionar</button>
-      </form>
+      <SaveForm label="Adicionar" primary={false} clear save={async (v) => { await saved(v.itemId); return 'Conexão adicionada.'; }}>
+        <label>Item ID<input name="itemId" placeholder="cole o Item ID aqui" required style={{ minWidth: 240 }} /></label>
+      </SaveForm>
     </div>
   );
 }

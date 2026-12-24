@@ -2,11 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useValuation, valuedView } from './components/Valuation';
 import type { Dashboard } from '../shared/types';
 import { api } from './api';
+import { navigate, useRoute, type Tab } from './nav';
+import { Subtabs, Toaster } from './components/Kit';
 import { Overview } from './components/Overview';
 import { Spending } from './components/Spending';
 import { Portfolio } from './components/Portfolio';
+import { Risk } from './components/Risk';
+import { Simulate } from './components/Simulate';
+import { Tax } from './components/Tax';
 import { Cards } from './components/Cards';
-import { Suggestions } from './components/Suggestions';
 import { Settings } from './components/Settings';
 import { Projection } from './components/Projection';
 import { MonthlyCost } from './components/MonthlyCost';
@@ -16,54 +20,50 @@ import { Maturities } from './components/Maturities';
 import { Radar } from './components/Radar';
 import { Performance } from './components/Performance';
 import { Goals } from './components/Goals';
-import { CalendarClock, ChartLine, ChartPie, CreditCard, Gem, Target, House, Lightbulb, Menu, Radar as RadarIcon, Receipt, RefreshCw, Repeat, Settings2, ShoppingCart, Telescope, TriangleAlert } from 'lucide-react';
+import { ChartPie, CreditCard, Gem, House, Menu, Radar as RadarIcon, RefreshCw, Settings2, ShoppingCart, Telescope, TriangleAlert } from 'lucide-react';
 import { Logo } from './components/Logo';
 import { SunDefs } from './components/Charts';
+import { buildAlerts, visible } from '../shared/alerts';
+import { todayBR } from './components/Valuation';
 
-const TABS = [
-  ['overview', 'Visão geral', House],
-  ['networth', 'Patrimônio', Gem],
-  ['goals', 'Metas', Target],
-  ['spending', 'Gastos', ShoppingCart],
-  ['cost', 'Custo e ganhos', Receipt],
-  ['subs', 'Assinaturas', Repeat],
-  ['cards', 'Cartões', CreditCard],
-  ['portfolio', 'Carteira', ChartPie],
-  ['performance', 'Desempenho', ChartLine],
-  ['maturities', 'Vencimentos', CalendarClock],
-  ['projection', 'Projeções', Telescope],
-  ['radar', 'Radar de produtos', RadarIcon],
-  ['suggestions', 'Sugestões', Lightbulb],
-  ['settings', 'Ajustes', Settings2],
-] as const;
-type Tab = (typeof TABS)[number][0];
-
-/** Grupos do menu lateral (abas sem grupo ficam no fim). */
-const GROUP_OF: Partial<Record<Tab, string>> = {
-  overview: 'Resumo', networth: 'Resumo', goals: 'Resumo',
-  spending: 'Dia a dia', cards: 'Dia a dia', subs: 'Dia a dia', cost: 'Dia a dia',
-  portfolio: 'Investimentos', performance: 'Investimentos', maturities: 'Investimentos', projection: 'Investimentos', radar: 'Investimentos',
-};
-const GROUPS = [{ label: 'Resumo' }, { label: 'Dia a dia' }, { label: 'Investimentos' }, { label: '' }];
-const DESCRIPTIONS: Partial<Record<Tab, string>> = {
-  overview: 'Tudo o que importa, num relance.',
+const TABS: readonly (readonly [Tab, string, typeof House, string])[] = [
+  ['home', 'Início', House, 'Resumo'],
+  ['networth', 'Patrimônio', Gem, 'Resumo'],
+  ['spending', 'Gastos', ShoppingCart, 'Dia a dia'],
+  ['cards', 'Cartões', CreditCard, 'Dia a dia'],
+  ['portfolio', 'Carteira', ChartPie, 'Investimentos'],
+  ['projection', 'Projeções', Telescope, 'Investimentos'],
+  ['radar', 'Radar de produtos', RadarIcon, 'Investimentos'],
+  ['settings', 'Ajustes', Settings2, ''],
+];
+const GROUPS = ['Resumo', 'Dia a dia', 'Investimentos', ''];
+const DESCRIPTIONS: Record<string, string> = {
+  home: 'O que pede atenção e como estão as suas contas.',
   networth: 'O que você tem, o que deve e como isso evolui.',
+  'networth/mes-a-mes': 'Quanto o patrimônio mudou em cada mês e de onde veio.',
+  'networth/dividas': 'Quanto falta pagar, parcela por parcela.',
+  'networth/metas': 'Aonde você quer chegar e quanto já andou.',
   spending: 'Para onde o dinheiro foi, por categoria e por dia.',
-  cost: 'Quanto custa o seu mês e quanto entra.',
-  subs: 'Cobranças que se repetem todo mês.',
-  cards: 'Faturas, limites e compras de cada cartão.',
+  'spending/custo': 'Quanto custa o seu mês e quanto entra.',
+  'spending/assinaturas': 'Cobranças que se repetem todo mês ou todo ano.',
+  cards: 'Faturas, limites e parcelas que ainda vêm.',
   portfolio: 'Seus investimentos, classe por classe.',
-  performance: 'Sua carteira contra o CDI e a inflação.',
-  maturities: 'O que vence quando e quanto o FGC cobre em cada banco.',
-  goals: 'Aonde você quer chegar e quanto já andou.',
+  'portfolio/desempenho': 'Sua carteira contra o CDI e a inflação.',
+  'portfolio/vencimentos': 'O que vence quando e quanto o FGC cobre em cada banco.',
+  'portfolio/risco': 'De quem a carteira depende e em quanto tempo ela vira dinheiro.',
+  'portfolio/simular': 'O que muda na carteira se o cenário mudar.',
+  'portfolio/imposto': 'Os números do ano separados para a declaração.',
   projection: 'Para onde o seu patrimônio pode ir.',
-  radar: 'Renda fixa disponível hoje, da maior para a menor rentabilidade líquida.',
-  suggestions: 'O que dá para melhorar agora.',
-  settings: 'Bancos, contas, metas e orçamento.',
+  'projection/agenda': 'O que já se sabe que entra e sai nos próximos 12 meses.',
+  'projection/aplicacoes': 'Quanto cada aplicação de hoje pode virar.',
+  radar: 'Renda fixa disponível hoje, com rentabilidade líquida e risco lado a lado.',
+  settings: 'Conexão com os bancos e importação de extratos.',
+  'settings/metas': 'Alocação-alvo, orçamento por categoria e taxas das projeções.',
+  'settings/cadastro': 'O que a conexão automática não traz.',
+  'settings/copias': 'Uma cópia dos seus dados por dia, para voltar atrás se precisar.',
 };
 /** Abas fixas na barra de baixo do celular; o resto fica em "Mais". */
-const MOBILE_MAIN: readonly Tab[] = ['overview', 'spending', 'cards', 'portfolio'];
-const SHORT: Partial<Record<Tab, string>> = { overview: 'Início' };
+const MOBILE_MAIN: readonly Tab[] = ['home', 'spending', 'cards', 'portfolio'];
 
 const greeting = () => {
   const now = new Date();
@@ -82,7 +82,8 @@ const ago = (iso: string | null) => {
 };
 
 export function App() {
-  const [tab, setTab] = useState<Tab>('overview');
+  const route = useRoute();
+  const { tab, sub } = route;
   const [data, setData] = useState<Dashboard | null>(null);
   const [curve] = useValuation();
   const view = useMemo(() => (data ? valuedView(data, curve) : null), [data, curve]);
@@ -119,13 +120,17 @@ export function App() {
   };
 
   const current = TABS.find(([id]) => id === tab)!;
-  const go = (id: Tab) => { setTab(id); setMoreOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const go = (id: Tab) => { navigate({ tab: id }); setMoreOpen(false); };
+  // Aba com subabas: a chave da descrição leva a subaba, quando ela tem texto próprio.
+  const description = DESCRIPTIONS[`${tab}/${sub}`] ?? DESCRIPTIONS[tab];
+  const pending = useMemo(() => (data ? visible(buildAlerts(data, todayBR()), data.dismissed, todayBR()).filter((a) => a.level !== 'saber').length : 0), [data]);
+  useEffect(() => { document.title = `${current[1]} · Organizador de finanças`; }, [current]);
   const syncLine = data ? `Bancos ${ago(data.lastSync.pluggy)} · Cotações ${ago(data.lastSync.quotes)}` : '';
   const navButton = ([id, label, Icon]: (typeof TABS)[number]) => (
     <button key={id} role="tab" aria-selected={tab === id} data-tab={id} onClick={() => go(id)}>
       <Icon size={18} strokeWidth={1.8} aria-hidden />
       <span>{label}</span>
-      {id === 'suggestions' && data && data.suggestions.length > 0 && <span className="count">{data.suggestions.length}</span>}
+      {id === 'home' && pending > 0 && <span className="count" title="Avisos que pedem atenção">{pending}</span>}
     </button>
   );
 
@@ -142,9 +147,9 @@ export function App() {
         </div>
         <nav className="side-nav tabs" role="tablist" aria-label="Seções">
           {GROUPS.map((g) => (
-            <div key={g.label} className="side-group">
-              {g.label && <div className="side-label">{g.label}</div>}
-              {TABS.filter(([id]) => (GROUP_OF[id] ?? '') === g.label).map(navButton)}
+            <div key={g} className="side-group">
+              {g && <div className="side-label">{g}</div>}
+              {TABS.filter((t) => t[3] === g).map(navButton)}
             </div>
           ))}
         </nav>
@@ -162,7 +167,7 @@ export function App() {
           <div className="page-title">
             <div className="eyebrow">{greeting()}</div>
             <h1>{current[1]}</h1>
-            <p>{DESCRIPTIONS[tab]}</p>
+            <p>{description}</p>
           </div>
           <button className="btn sync-mobile" onClick={syncNow} disabled={syncing} aria-label="Atualizar agora">
             <RefreshCw size={16} strokeWidth={2} className={syncing ? 'spin' : ''} />
@@ -172,34 +177,39 @@ export function App() {
         {data?.lastSync.error && (
           <div className="alert" role="status"><TriangleAlert size={16} /><span><b>A última atualização não terminou.</b> {data.lastSync.error}</span></div>
         )}
-        {error && <div className="alert" role="alert"><TriangleAlert size={16} /><span>{error}</span></div>}
+        {error && <div className="alert" role="alert"><TriangleAlert size={16} /><span>{data ? `Não deu para atualizar a tela: ${error}` : error}</span><button className="btn" onClick={() => void reload()}>Tentar de novo</button></div>}
 
         {!data ? (
-          <div className="loading"><RefreshCw size={16} className="spin" /> Carregando seus dados…</div>
+          !error && <div className="loading"><RefreshCw size={16} className="spin" /> Carregando seus dados…</div>
         ) : (
-          <div className="page" key={tab}>
-            {tab === 'overview' && <Overview data={view!} goTo={go} />}
-            {tab === 'spending' && <Spending data={data} reload={reload} />}
-            {tab === 'cost' && <MonthlyCost data={view!} reload={reload} />}
-            {tab === 'networth' && <NetWorthTab data={view!} />}
-            {tab === 'subs' && <Subscriptions data={data} reload={reload} />}
+          <>
+          <Subtabs route={route} />
+          <div className="page" key={`${tab}/${sub}`}>
+            {tab === 'home' && <Overview data={view!} reload={reload} />}
+            {tab === 'networth' && sub !== 'metas' && <NetWorthTab data={view!} sub={sub} />}
+            {tab === 'networth' && sub === 'metas' && <Goals data={view!} reload={reload} />}
+            {tab === 'spending' && sub === 'movimentacoes' && <Spending data={data} reload={reload} />}
+            {tab === 'spending' && sub === 'custo' && <MonthlyCost data={view!} reload={reload} />}
+            {tab === 'spending' && sub === 'assinaturas' && <Subscriptions data={data} reload={reload} />}
             {tab === 'cards' && <Cards data={data} />}
-            {tab === 'portfolio' && <Portfolio data={view!} />}
-            {tab === 'performance' && <Performance data={view!} />}
-            {tab === 'maturities' && <Maturities data={view!} />}
-            {tab === 'radar' && <Radar />}
-            {tab === 'goals' && <Goals data={view!} reload={reload} />}
-            {tab === 'projection' && <Projection data={view!} />}
-            {tab === 'suggestions' && <Suggestions data={data} />}
-            {tab === 'settings' && <Settings data={data} reload={reload} />}
+            {tab === 'portfolio' && sub === 'aplicacoes' && <Portfolio data={view!} />}
+            {tab === 'portfolio' && sub === 'desempenho' && <Performance data={view!} />}
+            {tab === 'portfolio' && sub === 'vencimentos' && <Maturities data={view!} />}
+            {tab === 'portfolio' && sub === 'risco' && <Risk data={view!} />}
+            {tab === 'portfolio' && sub === 'simular' && <Simulate data={view!} />}
+            {tab === 'portfolio' && sub === 'imposto' && <Tax />}
+            {tab === 'radar' && <Radar data={data} />}
+            {tab === 'projection' && <Projection data={view!} sub={sub} />}
+            {tab === 'settings' && <Settings data={data} reload={reload} sub={sub} />}
           </div>
+          </>
         )}
       </main>
 
       <nav className="bottom-nav" aria-label="Seções">
         {TABS.filter(([id]) => MOBILE_MAIN.includes(id)).map(([id, label, Icon]) => (
           <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}>
-            <Icon size={20} strokeWidth={1.8} aria-hidden /><span>{SHORT[id] ?? label}</span>
+            <Icon size={20} strokeWidth={1.8} aria-hidden /><span>{label}</span>
           </button>
         ))}
         <button aria-current={!MOBILE_MAIN.includes(tab) ? 'page' : undefined} aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
@@ -220,6 +230,7 @@ export function App() {
           </div>
         </div>
       )}
+      <Toaster />
     </div>
   );
 }

@@ -1,8 +1,10 @@
-import { Building2, ChartPie, CircleCheck, Circle, Flame, ListChecks, PiggyBank, Receipt, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { Building2, ChartPie, CircleCheck, Circle, Award, Flame, Lock, ListChecks, PiggyBank, Receipt, ShieldCheck, type LucideIcon } from 'lucide-react';
 import type { Dashboard } from '../../shared/types';
 import { brl, monthLabel, pct } from '../api';
 import { useCountUp } from '../fx';
 import { Ic, type Tone } from './Ic';
+import { goalProgress } from '../../shared/goals';
+import { todayBR } from './Valuation';
 
 interface Check { icon: LucideIcon; tone: Tone; title: string; done: boolean; detail: string }
 
@@ -42,12 +44,32 @@ function checks(d: Dashboard): Check[] {
     },
     {
       icon: ChartPie, tone: 'blue', title: 'Carteira na meta', done: targeted.length > 0 && offTarget.length === 0,
-      detail: targeted.length === 0 ? 'Defina a alocação-alvo em Contas e ajustes.' : offTarget.length === 0 ? 'Todas as classes a até 5 pontos da meta.' : `${offTarget.length} classe(s) fora da meta.`,
+      detail: targeted.length === 0 ? 'Defina a alocação-alvo em Ajustes.' : offTarget.length === 0 ? 'Todas as classes a até 5 pontos da meta.' : `${offTarget.length} classe(s) fora da meta.`,
     },
     {
       icon: Building2, tone: 'navy', title: 'Dívidas sob controle', done: !has('divida'),
       detail: has('divida') ? 'Há dívida mais cara que a renda fixa.' : 'Nenhuma dívida mais cara que seus investimentos.',
     },
+  ];
+}
+
+/** Conquistas: marcos de patrimônio, meses no azul e metas batidas. Mostra as que já vieram e a próxima de cada tipo. */
+function achievements(d: Dashboard, streak: number): { title: string; detail: string; done: boolean }[] {
+  const nw = d.netWorth.netWorth;
+  const money = [50_000, 100_000, 250_000, 500_000, 1_000_000, 1_500_000, 2_000_000, 3_000_000, 5_000_000, 10_000_000];
+  const name = (v: number) => (v >= 1_000_000 ? `${(v / 1_000_000).toLocaleString('pt-BR')} ${v < 2_000_000 ? 'milhão' : 'milhões'}` : `${v / 1000} mil`);
+  const reached = money.filter((m) => nw >= m).slice(-2);
+  const next = money.find((m) => nw < m);
+  const months = [3, 6, 12];
+  const run = months.filter((m) => streak >= m).slice(-1);
+  const nextRun = months.find((m) => streak < m);
+  const goals = (d.goals ?? []).filter((g) => goalProgress(g, d, todayBR()).done);
+  return [
+    ...reached.map((m) => ({ title: `Patrimônio de R$ ${name(m)}`, detail: 'Conquistado', done: true })),
+    ...run.map((m) => ({ title: `${m} meses no azul`, detail: 'Conquistado', done: true })),
+    ...goals.slice(0, 2).map((g) => ({ title: g.name, detail: 'Meta batida', done: true })),
+    ...(next ? [{ title: `Patrimônio de R$ ${name(next)}`, detail: `Faltam ${brl(next - nw)}`, done: false }] : []),
+    ...(nextRun ? [{ title: `${nextRun} meses no azul`, detail: `Faltam ${nextRun - streak}`, done: false }] : []),
   ];
 }
 
@@ -121,6 +143,14 @@ export function Journey({ data }: { data: Dashboard }) {
             <span className="state" aria-label={c.done ? 'Em dia' : 'Pendente'}>
               {c.done ? <CircleCheck size={18} strokeWidth={2} /> : <Circle size={18} strokeWidth={1.8} />}
             </span>
+          </div>
+        ))}
+      </div>
+      <div className="trophies" aria-label="Conquistas">
+        {achievements(data, streak).map((a) => (
+          <div key={a.title} className={`trophy ${a.done ? 'done' : ''}`}>
+            {a.done ? <Award size={18} strokeWidth={1.8} aria-hidden /> : <Lock size={16} strokeWidth={1.8} aria-hidden />}
+            <span><b>{a.title}</b><small>{a.detail}</small></span>
           </div>
         ))}
       </div>

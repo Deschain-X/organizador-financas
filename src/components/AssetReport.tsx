@@ -4,6 +4,7 @@ import { instrumentNotes, issuerProfile } from '../../shared/asset-reports';
 import { fundProfile } from '../../shared/funds';
 import { brl, dateBr, pct } from '../api';
 import { CreditSection } from './CreditScore';
+import { taxTreatment } from '../../shared/tax';
 
 const signed = (v: number) => `${v > 0 ? '+' : ''}${pct(v)}`;
 const FGC_LIMIT = 250_000;
@@ -44,7 +45,7 @@ export function AssetReport({ p, model, cdiIndex }: { p: Position; model: Model;
   if (m.pctOfCdi !== null) perf.push(['Contra o CDI', <b className={m.pctOfCdi < 100 ? 'neg' : 'pos'}>{pct(m.pctOfCdi)} do CDI</b>]);
   if (i.twelveMonthRate != null) perf.push(['Últimos 12 meses', signed(i.twelveMonthRate)]);
   if (i.dueDate && m.daysToMaturity !== null) perf.push(['Vencimento', <>{dateBr(i.dueDate)}<small> {m.daysToMaturity > 0 ? `faltam ${period(m.daysToMaturity)}` : 'vencido'}</small></>]);
-  if (m.taxed !== null) perf.push(['IR', m.taxed ? 'tributado (tabela regressiva ou come-cotas)' : 'sem IR retido (isento ou já líquido)']);
+  if (m.taxed !== null) perf.push(['IR', taxTreatment(i) === 'lei5' ? '5% na fonte (papel emitido a partir de 2027, Lei 15.588/2026)' : m.taxed ? 'tributado (tabela regressiva ou come-cotas)' : 'sem IR retido (isento ou já líquido)']);
   perf.push(['Peso na carteira', pct(m.portfolioPct)]);
   if (m.issuer && m.issuer.count > 1) perf.push([`Total em ${m.issuer.name}`, <>{brl(m.issuer.total)}<small> {m.issuer.count} papéis · {pct(m.issuer.pct)} da carteira</small></>]);
   if (m.issuer?.fgcTotal) {

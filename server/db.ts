@@ -4,6 +4,8 @@ import path from 'node:path';
 import type { FixedExpense, Account, Budgets, CardBill, Investment, Liability, Snapshot, Targets, Transaction } from '../shared/types';
 import { normalize } from '../shared/categorize';
 
+interface TrashItem { token: string; table: 'accounts' | 'transactions' | 'investments' | 'liabilities'; row: Record<string, unknown> }
+
 export type DB = ReturnType<typeof openDb>;
 
 export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
@@ -89,14 +91,44 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     migrate();
   }
 
+  /**
+   * CDI e IPCA usados nas projeções. No automático (padrão): o último CDI do Banco Central e o IPCA que o mercado espera
+   * para 12 meses (Focus). Sem número baixado, ou no manual, vale o que foi digitado em Ajustes.
+   */
+  const rates = () => {
+    const auto = getSetting<boolean>('ratesAuto', true);
+    const br = (iso: string) => iso.split('-').reverse().join('/');
+    let cdi = getSetting<number>('referenceRate', 13.65);
+    let ipca = getSetting<number>('ipcaProjection', 5.2);
+    const source = { cdi: 'digitado em Ajustes', ipca: 'digitado em Ajustes', auto };
+    if (auto) {
+      const daily = getSetting<Record<string, number>>('cdiDaily', {});
+      const last = Object.keys(daily).sort().pop();
+      if (last && daily[last] > 0) {
+        cdi = Math.round(((1 + daily[last] / 100) ** 252 - 1) * 10_000) / 100;
+        source.cdi = `CDI de ${br(last)}, Banco Central`;
+      }
+      const focus = getSetting<{ value: number; date: string } | null>('ipcaFocus', null);
+      if (focus) {
+        ipca = Math.round(focus.value * 100) / 100;
+        source.ipca = `expectativa do mercado para 12 meses, Focus de ${br(focus.date)}`;
+      }
+      // Ainda sem número baixado: diz que é o de reserva.
+      if (source.cdi.startsWith('digitado')) source.cdi = 'valor guardado; o automático entra na próxima atualização';
+      if (source.ipca.startsWith('digitado')) source.ipca = 'valor guardado; o automático entra na próxima atualização';
+    }
+    return { cdi, ipca, source };
+  };
+
   return {
     raw: db,
     getSetting,
     setSetting,
     targets: () => getSetting<Targets>('targets', {}),
     budgets: () => getSetting<Budgets>('budgets', {}),
-    referenceRate: () => getSetting<number>('referenceRate', 14),
-    ipcaProjection: () => getSetting<number>('ipcaProjection', 4.5),
+    referenceRate: () => rates().cdi,
+    ipcaProjection: () => rates().ipca,
+    rates,
 
     accounts: (): Account[] =>
       db
@@ -270,7 +302,23 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
     },
 
     remove(table: 'accounts' | 'transactions' | 'investments' | 'liabilities', id: string) {
+      const row = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
+      if (!row) return null;
       db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
+      // Guarda as últimas exclusões para o botão "Desfazer".
+      const token = `${table}:${id}:${Date.now()}`;
+      setSetting('trash', [{ token, table, row }, ...getSetting<TrashItem[]>('trash', [])].slice(0, 30));
+      return token;
+    },
+    /** Desfaz uma exclusão: devolve a linha inteira, com a categoria corrigida à mão e tudo. */
+    undoRemove(token: string): boolean {
+      const trash = getSetting<TrashItem[]>('trash', []);
+      const it = trash.find((t) => t.token === token);
+      if (!it) return false;
+      const cols = Object.keys(it.row);
+      db.prepare(`INSERT OR IGNORE INTO ${it.table} (${cols.join(', ')}) VALUES (${cols.map((c) => `@${c}`).join(', ')})`).run(it.row);
+      setSetting('trash', trash.filter((t) => t.token !== token));
+      return true;
     },
 
     snapshots: (): Snapshot[] =>
@@ -281,6 +329,11 @@ export function openDb(file = process.env.DB_FILE ?? 'data/financas.db') {
         `INSERT INTO position_snapshots VALUES (?, ?, ?, ?) ON CONFLICT(date, id) DO UPDATE SET balance=excluded.balance, gross=excluded.gross`,
       );
       db.transaction(() => rows.forEach((r) => st.run(date, r.id, r.balance, r.gross)))();
+    },
+    /** Valores gravados de cada aplicação numa data (vazio quando o app não gravou esse dia). */
+    positionsOn: (date: string): Record<string, number> => {
+      const rows = db.prepare('SELECT id, balance FROM position_snapshots WHERE date = ?').all(date) as { id: string; balance: number }[];
+      return Object.fromEntries(rows.map((r) => [r.id, r.balance]));
     },
     /** Primeiro dia registrado de cada aplicação. */
     firstSeen: (): Record<string, { date: string; balance: number; gross: number | null }> => {

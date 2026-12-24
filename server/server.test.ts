@@ -205,7 +205,7 @@ describe('API', () => {
     expect(caixa).toMatchObject({ code: null, currency: 'USD', quantity: 10000, price: 1, fxRate: 5.4, balance: 54000 });
     expect(voo).toMatchObject({ code: 'VOO', assetClass: 'Exterior', quantity: 20, price: 500, balance: 54000, avgPrice: 400, purchaseFx: 5 });
     expect(d.netWorth.invested).toBe(108000);
-    expect(d.rates).toEqual({ cdi: 14, ipca: 4.5 });
+    expect(d.rates).toMatchObject({ cdi: 13.65, ipca: 5.2 });
   });
   it('cadastra bonds e fundos em dólar pelo saldo e valor aplicado', async () => {
     const db = openDb(':memory:');

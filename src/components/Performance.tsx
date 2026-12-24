@@ -11,6 +11,7 @@ import { BrandMark } from './BrandLogo';
 import { CatIcon } from '../categories';
 import { Ic } from './Ic';
 import { Money } from './Money';
+import { MonthlyReturns } from './MonthlyReturns';
 
 const money = (v: number) => `${v >= 0 ? '+' : '−'}${brl(Math.abs(v))}`;
 const signed = (v: number) => `${v >= 0 ? '+' : '−'}${pct(Math.abs(v))}`;
@@ -30,6 +31,7 @@ export function Performance({ data }: { data: Dashboard }) {
   const estimated = b.assets.filter((a) => a.basis !== 'real');
   const t = b.totals;
   const gain = t.portfolio - t.applied;
+  const g = model.gains;
   const last = b.points[b.points.length - 1];
   const gains = useMemo(() => b.points.map((p) => ({ date: p.date, applied: p.applied, portfolio: p.portfolio - p.applied, cdi: p.cdi - p.applied, ipca: p.ipca - p.applied })), [b.points]);
   const ranked = useMemo(() => [...b.assets].sort((x, y) => (y.pctOfCdi ?? -1e9) - (x.pctOfCdi ?? -1e9)), [b.assets]);
@@ -53,9 +55,9 @@ export function Performance({ data }: { data: Dashboard }) {
       <div className="card-head" style={{ justifyContent: 'flex-end' }}><GlobalValuationToggle /></div>
       <div className="kpis">
         <div className="card tile hero">
-          <div className="label"><Ic icon={ChartLine} />Sua carteira rendeu</div>
-          <div className="value">{gain >= 0 ? '+' : '−'}<Money value={Math.abs(gain)} /></div>
-          <div className="sub">{signed((t.portfolio / t.applied - 1) * 100)} sobre {brl(t.applied)} aplicados · antes do IR · {curve ? 'na curva' : 'a mercado'}{receivedTotal > 0.5 && ` · inclui ${brl(receivedTotal)} de juros e aluguéis recebidos`}{estimated.length > 0 && ` · ${estimated.length} com rendimento estimado (taxa contratada ou 12 meses do banco)`}</div>
+          <div className="label"><Ic icon={ChartLine} />Sua carteira ganhou desde a compra</div>
+          <div className="value">{g.gain >= 0 ? '+' : '−'}<Money value={Math.abs(g.gain)} /></div>
+          <div className="sub">{g.pct !== null && `${signed(g.pct)} sobre ${brl(g.cost)} aplicados · `}antes do IR · {curve ? 'na curva' : 'a mercado'}, com os juros já recebidos. É o mesmo número da tabela de aplicações.</div>
         </div>
         <div className="card tile">
           <div className="label"><Ic icon={Gauge} tone="gold" />Contra o CDI</div>
@@ -73,6 +75,21 @@ export function Performance({ data }: { data: Dashboard }) {
           <div className="sub">{b.coverage.count} {b.coverage.count === 1 ? 'aplicação' : 'aplicações'} ({brl(b.coverage.value)}) entram na comparação</div>
         </div>
       </div>
+
+      {(Math.abs(b.bridge.notCompared) >= 1 || Math.abs(b.bridge.partial) >= 1) && (
+        <div className="card">
+          <h2><Ic icon={Scale} tone="gold" size="sm" />Por que a comparação com o CDI usa outro valor</h2>
+          <dl className="bridge">
+            <div><dt>Ganho da carteira toda</dt><dd>{money(g.gain)}</dd></div>
+            {Math.abs(b.bridge.notCompared) >= 1 && <div><dt>Sai: aplicações sem comparação possível <small>(os motivos estão no fim da tela)</small></dt><dd>{money(-b.bridge.notCompared)}</dd></div>}
+            {Math.abs(b.bridge.partial) >= 1 && <div><dt>Entra: aplicações sem valor de compra <small>(medidas só nos últimos 12 meses ou desde que o app acompanha)</small></dt><dd>{money(b.bridge.partial)}</dd></div>}
+            <div className="total"><dt>Ganho comparado com o CDI</dt><dd>{money(gain)}</dd></div>
+          </dl>
+          {(receivedTotal > 0.5 || estimated.length > 0) && <p className="muted" style={{ marginBottom: 0 }}>{receivedTotal > 0.5 && `Inclui ${brl(receivedTotal)} de juros e aluguéis recebidos. `}{estimated.length > 0 && `${estimated.length} com rendimento estimado (taxa contratada ou 12 meses do banco).`}</p>}
+        </div>
+      )}
+
+      <MonthlyReturns rows={data.monthlyReturns ?? []} />
 
       <div className="card">
         <h2><Ic icon={ChartLine} size="sm" />Carteira, CDI e inflação: o mesmo dinheiro em três caminhos</h2>
@@ -186,7 +203,7 @@ function Excluded({ b }: { b: ReturnType<typeof benchmark> }) {
           </div>
         ))}
       </div>
-      <p className="muted" style={{ margin: '12px 0 0' }}>Aplicações já resgatadas também não entram: a conta olha só o que está na carteira hoje.</p>
+      <p className="muted" style={{ margin: '12px 0 0' }}>Aplicações já resgatadas não entram nesta comparação; elas entram na rentabilidade mês a mês.</p>
     </div>
   );
 }

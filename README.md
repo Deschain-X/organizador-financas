@@ -50,7 +50,11 @@ Sem configuração, as cotações vêm do endpoint público de gráficos do Yaho
 
 ## Abrir no celular
 
-Com o app rodando no computador, abra `http://IP-DO-COMPUTADOR:3000` no navegador do celular na mesma rede Wi-Fi. Se for deixar o app acessível pela internet, defina `APP_PASSWORD` no `.env`: o navegador pedirá a senha (qualquer usuário).
+Por segurança, sem senha o app só abre no próprio computador. Para usar no celular, defina `APP_PASSWORD` no `.env`, reinicie o app e abra `http://IP-DO-COMPUTADOR:3000` na mesma rede Wi-Fi: o navegador pede a senha (qualquer usuário).
+
+## Cópias de segurança
+
+O app guarda uma cópia do banco por dia em `data/backups` (as últimas 30). Para voltar a uma delas: Ajustes, aba Cópias de segurança.
 
 ## Estrutura
 

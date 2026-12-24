@@ -1,12 +1,14 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { BriefcaseBusiness, CarFront, Shapes, ShieldCheck, Sparkles, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CreditCard, Landmark, Layers, PenLine, Plus, Search, X } from 'lucide-react';
+import { BriefcaseBusiness, CarFront, Shapes, ShieldCheck, Sparkles, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CreditCard, Landmark, Layers, Plus, Search, X } from 'lucide-react';
 import { CATEGORIES, NON_SPENDING, type Category, type Dashboard } from '../../shared/types';
 import { isSpending, monthOf } from '../../shared/analysis';
 import { api, brl, dateBr, monthLabel, pct } from '../api';
 import { CATEGORY_GROUPS, CATEGORY_META, CatIcon, groupOf } from '../categories';
 import { axis, compact, SUN_1 } from './Charts';
 import { Ic } from './Ic';
+import { normalize } from '../../shared/categorize';
+import { notify, removeWithUndo, SaveForm } from './Kit';
 import { Money } from './Money';
 import { brandOf } from '../../shared/brands';
 import { AccountTag, BrandLogo, BrandMark, displayName } from './BrandLogo';
@@ -109,8 +111,17 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
     return rows;
   }, [scoped, month, cat, grp, daysSoFar]);
 
+  // Busca sem se importar com acento e maiúsculas, no nome, na categoria, na conta e no valor ("89,90" ou "89").
+  const needle = normalize(q.trim());
+  const amountText = needle.replace(/^r\$\s*/, '').replace(/\./g, '');
+  const isAmount = /^\d+(,\d{0,2})?$/.test(amountText);
+  const accountName = new Map(data.accounts.map((a) => [a.id, a.institution]));
+  const matches = (t: (typeof all)[number]) =>
+    !needle ||
+    normalize(`${t.description} ${displayName(t.description)} ${t.category} ${accountName.get(t.accountId) ?? ''}`).includes(needle) ||
+    (isAmount && Math.abs(t.amount).toFixed(2).replace('.', ',').startsWith(amountText));
   const txs = scoped
-    .filter((t) => inP(t.date, period) && (!cat || t.category === cat) && (cat || !grp || groupOf(t.category) === grp) && (!who || displayName(t.description) === who) && (!q || t.description.toLowerCase().includes(q.toLowerCase())))
+    .filter((t) => inP(t.date, period) && (!cat || t.category === cat) && (cat || !grp || groupOf(t.category) === grp) && (!who || displayName(t.description) === who) && matches(t))
     .sort((a, b) => (a.date < b.date ? 1 : -1));
   const shortDate = (d: string) => dateBr(d).slice(0, yearly ? 10 : 5);
   const txFrom = shortDate(txs[txs.length - 1]?.date ?? `${month}-01`);
@@ -122,18 +133,24 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
     else groups.push([t.date, [t]]);
   }
 
-  const add = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const value = Math.abs(Number(f.get('amount')));
-    await api.addTransaction({
-      date: f.get('date'),
-      description: f.get('description'),
-      amount: f.get('kind') === 'saida' ? -value : value,
-      category: f.get('category') || undefined,
-    });
-    e.currentTarget.reset();
+  const add = async (o: Record<string, string>) => {
+    const value = Math.abs(Number(o.amount));
+    await api.addTransaction({ date: o.date, description: o.description, amount: o.kind === 'saida' ? -value : value, category: o.category || undefined });
     await reload();
+    return 'Lançamento salvo.';
+  };
+  const [saving, setSaving] = useState('');
+  const setCategory = async (id: string, name: string, from: Category, to: Category) => {
+    const apply = async (c: Category) => { const r = await api.setCategory(id, c); await reload(); return r.changed; };
+    setSaving(id);
+    try {
+      const n = await apply(to);
+      notify(`${name}: ${to}${n > 1 ? `, em ${n} lançamentos iguais` : ''}.`, { undo: () => apply(from) });
+    } catch (e) {
+      notify(`A categoria não foi salva: ${(e as Error).message}`, { tone: 'error' });
+    } finally {
+      setSaving('');
+    }
   };
 
   const mi = months.indexOf(month);
@@ -197,6 +214,21 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
           ))}
         </div>
       </div>
+
+      <details className="card add-tx">
+        <summary><Ic icon={Plus} tone="gold" size="sm" />Lançar à mão</summary>
+        <SaveForm label="Adicionar" clear save={add} style={{ marginTop: 14 }}>
+          <label>Data<input type="date" name="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></label>
+          <label style={{ flex: 1, minWidth: 160 }}>Descrição<input name="description" required placeholder="Ex.: Padaria" /></label>
+          <label>Tipo
+            <select name="kind"><option value="saida">Saída</option><option value="entrada">Entrada</option></select>
+          </label>
+          <label>Valor (R$)<input type="number" name="amount" step="0.01" min="0" required /></label>
+          <label>Categoria
+            <select name="category"><option value="">Automática</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
+          </label>
+        </SaveForm>
+      </details>
 
       <div className="spend-cols">
         <section className="card spend-left" ref={leftRef} aria-label="Para onde foi o dinheiro">
@@ -312,7 +344,7 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
           <div className="tx-head">
             <h2 style={{ margin: 0 }}><Ic icon={CalendarDays} size="sm" />Movimentações <span className="tx-n">{txs.length}</span></h2>
             {who && <button className="chip on-filter" onClick={() => setWho('')}>{who}<X size={13} /></button>}
-            <label className="search"><Search size={15} /><input placeholder="Buscar" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+            <label className="search"><Search size={15} /><input placeholder="Nome ou valor" aria-label="Buscar" value={q} onChange={(e) => setQ(e.target.value)} /></label>
           </div>
           <div className="sp-list" ref={listRef}>
           {groups.length === 0 && <p className="muted">Nenhuma movimentação com esses filtros.</p>}
@@ -331,7 +363,8 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
                       <select
                         value={t.category}
                         aria-label="Categoria"
-                        onChange={async (e) => { await api.setCategory(t.id, e.target.value); await reload(); }}
+                        disabled={saving === t.id}
+                        onChange={(e) => void setCategory(t.id, displayName(t.description), t.category, e.target.value as Category)}
                       >
                         {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
                       </select>
@@ -339,8 +372,8 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
                     </div>
                   </div>
                   <div className={`tx-amt ${t.amount > 0 ? 'pos' : ''}`}>{t.amount > 0 ? '+' : ''}{brl(t.amount, 2)}</div>
-                  {t.source !== 'pluggy' ? (
-                    <button className="icon-btn sm" aria-label="Excluir" onClick={async () => { await api.remove('transactions', t.id); await reload(); }}><X size={14} /></button>
+                  {t.source !== 'pluggy' && !t.id.startsWith('fixed:') ? (
+                    <button className="icon-btn sm" aria-label="Excluir" onClick={() => void removeWithUndo('transactions', t.id, displayName(t.description), reload)}><X size={14} /></button>
                   ) : <span style={{ width: 28 }} />}
                 </div>
               ))}
@@ -436,22 +469,6 @@ export function Spending({ data, reload }: { data: Dashboard; reload: () => Prom
         </div>
       </div>
       )}
-
-      <details className="card add-tx">
-        <summary><Ic icon={Plus} tone="gold" size="sm" />Lançar gasto ou entrada à mão</summary>
-        <form className="inline" onSubmit={add} style={{ marginTop: 14 }}>
-          <label>Data<input type="date" name="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></label>
-          <label style={{ flex: 1, minWidth: 160 }}>Descrição<input name="description" required placeholder="Ex.: Padaria" /></label>
-          <label>Tipo
-            <select name="kind"><option value="saida">Saída</option><option value="entrada">Entrada</option></select>
-          </label>
-          <label>Valor (R$)<input type="number" name="amount" step="0.01" min="0" required /></label>
-          <label>Categoria
-            <select name="category"><option value="">Automática</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
-          </label>
-          <button className="btn primary"><PenLine size={15} />Adicionar</button>
-        </form>
-      </details>
     </div>
   );
 }
