@@ -6,7 +6,8 @@ import { allItemIds, pluggyFromEnv, syncPluggy } from './pluggy';
 import { refreshVehicles } from './fipe';
 import { refreshRadar } from './radar';
 import { recordCreditRun } from './credit';
-import { marketOpen, refreshCdi, refreshIpca, refreshMonthlyCloses, refreshQuotes } from './quotes';
+import { dailyBackup } from './backup';
+import { marketOpen, refreshCdi, refreshFocus, refreshIpca, refreshMonthlyCloses, refreshQuotes } from './quotes';
 
 // Bancos com certificado da ICP-Brasil (Caixa, Bradesco, Inter, Sicoob…) só abrem confiando nas raízes do Windows.
 trustSystemCertificates();
@@ -51,12 +52,20 @@ async function syncQuotes() {
   return r;
 }
 
+/** Cópia de segurança do dia, antes de mexer nos dados. */
+const backupNow = () =>
+  dailyBackup(db, new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }))
+    .then((name) => { if (name) console.log('[backup]', name); })
+    .catch((e) => console.warn('[backup]', (e as Error).message));
+
 async function runAll() {
+  await backupNow();
   const banks = await syncBanks().catch((e) => ({ error: (e as Error).message }));
   const quotes = await syncQuotes();
   await refreshMonthlyCloses(db).catch(() => {});
   await refreshCdi(db).catch((e) => console.warn('[cdi]', (e as Error).message));
   await refreshIpca(db).catch((e) => console.warn('[ipca]', (e as Error).message));
+  await refreshFocus(db).catch((e) => console.warn('[focus]', (e as Error).message));
   await refreshVehicles(db).catch((e) => console.warn('[fipe]', (e as Error).message));
   await refreshRadar(db).catch((e) => console.warn('[radar]', (e as Error).message));
   recordSnapshot(db);
@@ -92,11 +101,13 @@ scheduleQuotes();
 setInterval(() => void refreshRadar(db).catch((e) => console.warn('[radar]', (e as Error).message)), 3 * 60 * 60_000);
 
 // Foto diária do patrimônio, mesmo sem mudanças.
-setInterval(() => recordSnapshot(db), 60 * 60_000);
+setInterval(() => { recordSnapshot(db); void backupNow(); }, 60 * 60_000);
 
-const app = createApp({ db, status, runSync: runAll, pluggy, password: process.env.APP_PASSWORD || undefined });
+const password = process.env.APP_PASSWORD || undefined;
+const app = createApp({ db, status, runSync: runAll, pluggy, password });
 const port = Number(process.env.PORT ?? 3000);
-app.listen(port, () => {
-  console.log(`Organizador rodando em http://localhost:${port}`);
+// Sem senha, o app só abre neste computador. Com APP_PASSWORD no .env, abre também no celular e em outros aparelhos da rede.
+app.listen(port, password ? '0.0.0.0' : '127.0.0.1', () => {
+  console.log(`Organizador rodando em http://localhost:${port}${password ? ' (aberto na rede, com senha)' : ' (só neste computador)'}`);
   void runAll().catch(() => {});
 });

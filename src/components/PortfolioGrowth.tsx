@@ -6,6 +6,7 @@ import { assetProjection } from '../../shared/history';
 import { brl, pct } from '../api';
 import { axis, classColor, compact } from './Charts';
 import { Ic } from './Ic';
+import { CardTable } from './Kit';
 
 const THIS_YEAR = new Date().getFullYear();
 
@@ -102,7 +103,7 @@ export function PortfolioGrowth({ data, years, inflation }: { data: Dashboard; y
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', marginTop: 16, alignItems: 'start' }}>
         <div>
           <h3 className="sub-h"><Ic icon={CalendarDays} size="sm" />Ano a ano</h3>
-          <table>
+          <CardTable>
             <thead><tr><th>Ano</th><th className="num">Carteira</th><th className="num">Rende no ano</th><th className="num">Por mês</th></tr></thead>
             <tbody>
               {table.map((y) => (
@@ -114,12 +115,12 @@ export function PortfolioGrowth({ data, years, inflation }: { data: Dashboard; y
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
         <div>
           <h3 className="sub-h"><Ic icon={Layers} tone="gold" size="sm" />Cada aplicação</h3>
-          <table>
-            <thead><tr><th>Aplicação</th><th className="num">Hoje</th><th className="num">Por mês</th><th className="num">Em {THIS_YEAR + years}</th></tr></thead>
+          <CardTable>
+            <thead><tr><th>Aplicação</th><th className="num">Hoje</th><th className="num">Rende por mês</th><th className="num">Em {THIS_YEAR + years}</th></tr></thead>
             <tbody>
               {assets.map((a) => (
                 <tr key={a.id}>
@@ -129,6 +130,7 @@ export function PortfolioGrowth({ data, years, inflation }: { data: Dashboard; y
                     <span className={`rate-pill ${a.basis === 'contratada' ? '' : 'none'}`} title={a.basis === 'estimada' ? a.basisNote : a.basis === 'CDI' ? 'Sem taxa informada: usamos o CDI' : a.basis === '12 meses' ? 'Pela rentabilidade dos últimos 12 meses' : 'Taxa contratada'}>
                       ≈ {pct(a.rate)} a.a.{a.basis !== 'contratada' && ` · ${a.basis}`}
                     </span>
+                    {a.dueDate && <div className="muted small">vence em {a.dueDate.split('-').reverse().join('/')}; depois, CDI</div>}
                     {a.description && <div className="muted small" style={{ marginTop: 4, maxWidth: 520 }}>{a.description}</div>}
                     {a.basisNote && <div className="muted small">{a.basisNote}</div>}
                   </td>
@@ -138,11 +140,11 @@ export function PortfolioGrowth({ data, years, inflation }: { data: Dashboard; y
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       </div>
       <p className="muted" style={{ marginBottom: 0, fontSize: 12.5 }}>
-        Antes do IR e sem aportes novos. Títulos que vencem continuam rendendo à mesma taxa.
+        Antes do IR e sem aportes novos. Título que vence passa a render 100% do CDI projetado ({pct(data.rates.cdi)}) dali em diante, porque não dá para saber em que ele será reaplicado.
         {assumed.length > 0 && ` ${assumed.length} ${assumed.length === 1 ? 'aplicação não tem' : 'aplicações não têm'} taxa contratada: usamos a rentabilidade de 12 meses (entre −5% e 25%) ou o CDI de ${pct(data.rates.cdi)}.`}
       </p>
     </div>

@@ -84,6 +84,8 @@ export interface Benchmark {
   /** Parte da carteira que entrou na conta, em valor de hoje e em %. */
   coverage: { value: number; pct: number; count: number };
   excluded: { reason: string; count: number; value: number }[];
+  /** Do ganho da carteira (model.gains) ao ganho desta comparação: o que sai e o que entra. */
+  bridge: { notCompared: number; partial: number };
 }
 
 /** Por que uma aplicação fica fora da comparação (null = entra). A linha de comparação vem da base única. */
@@ -185,7 +187,12 @@ export function benchmark(model: Model, cdiIndex: [string, number][], ipcaIndex:
   const all = act.reduce((s, p) => s + p.value, 0);
   const ids = new Set(assets.map((a) => a.id));
   const inValue = act.filter((p) => ids.has(p.id)).reduce((s, p) => s + p.value, 0);
+  // Sai da comparação: tem ganho desde a compra, mas não dá para comparar. Entra: sem valor de compra, medido só num trecho.
+  const gainOf = (p: Position) => (p.cost !== null ? p.gain ?? 0 : 0);
+  const notCompared = act.filter((p) => !ids.has(p.id)).reduce((s, p) => s + gainOf(p), 0);
+  const partial = assets.filter((a) => a.basis === '12m' || a.basis === 'acompanhado').reduce((s, a) => s + a.value - a.applied - gainOf(model.byId.get(a.id)!), 0);
   return {
+    bridge: { notCompared, partial },
     assets: assets.sort((a, b) => b.value - a.value),
     points,
     totals: {

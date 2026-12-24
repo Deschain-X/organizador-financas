@@ -1,6 +1,8 @@
 import { fundProfile } from './funds';
 import { addMonths, isSpending, monthOf } from './analysis';
 import { normalize } from './categorize';
+import { paperTaxRate, taxTreatment } from './tax';
+export { incomeTaxRate, isTaxExempt } from './tax';
 import type { Account, CardBill, CardSummary, Investment, Liability, NetWorthMonth, Transaction } from './types';
 
 const fmt = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
@@ -64,19 +66,6 @@ export function projectedAnnualRate(i: Pick<Investment, 'rateType' | 'rate' | 'f
   return fixed;
 }
 
-/** CRI, CRA, LCI, LCA e LIG são isentos de IR para pessoa física. */
-export function isTaxExempt(i: Pick<Investment, 'name'>): boolean {
-  return /^(cri|cra|lci|lca|lig)\b/i.test(i.name.trim()) || /incentivad/i.test(i.name);
-}
-
-/** IR regressivo da renda fixa pelo prazo total da aplicação. */
-export function incomeTaxRate(daysHeld: number): number {
-  if (daysHeld <= 180) return 22.5;
-  if (daysHeld <= 360) return 20;
-  if (daysHeld <= 720) return 17.5;
-  return 15;
-}
-
 /**
  * Quanto o título vale no vencimento se mantido até o fim, pela taxa contratada.
  * Parte do valor aplicado na data da compra (ou do valor de hoje, se não houver).
@@ -97,8 +86,8 @@ export function maturityProjection(i: Investment, today: string, r: RateAssumpti
   const gross = base * (1 + rate / 100) ** (days(start, i.dueDate) / 365);
   // Bond no exterior: valor em reais ao dólar de hoje e sem IR calculado (lá são 15% sobre o ganho, Lei 14.754).
   const foreign = i.currency === 'USD';
-  const exempt = !foreign && isTaxExempt(i);
-  const taxRate = exempt || foreign ? 0 : incomeTaxRate(days(i.purchaseDate ?? today, i.dueDate));
+  const exempt = !foreign && taxTreatment(i) === 'isento';
+  const taxRate = foreign ? 0 : paperTaxRate(i, days(i.purchaseDate ?? today, i.dueDate));
   // IR incide sobre o ganho em relação ao que foi aplicado (proporcional, se já houve amortização).
   const invested = fromPurchase ? base : amortized ? i.balance / (1 + rate / 100) ** (days(i.purchaseDate!, today) / 365) : i.amountOriginal ?? base;
   const net = gross - Math.max(0, gross - invested) * (taxRate / 100);
@@ -347,16 +336,25 @@ export interface AssetProjection {
   basisNote?: string;
   /** Quanto deve render no próximo mês. */
   monthlyYield: number;
-  /** Valor no fim de cada ano: values[0] = hoje. */
+  /** Valor no fim de cada ano: values[0] = hoje. Depois do vencimento, o dinheiro segue rendendo o CDI projetado. */
   values: number[];
+  /** Vencimento e valor líquido estimado naquele dia, para papéis com prazo. */
+  dueDate: string | null;
+}
+
+/** Fator de crescimento em `years` anos: a taxa do papel até o vencimento e, dali em diante, o CDI (reinvestimento). */
+export function growthWithReinvestment(rate: number, yearsToDue: number | null, years: number, cdi: number): number {
+  const own = yearsToDue === null ? years : Math.min(years, Math.max(0, yearsToDue));
+  return (1 + rate / 100) ** own * (1 + cdi / 100) ** (years - own);
 }
 
 /**
  * Projeção de cada aplicação pela própria taxa, ano a ano, sem novos aportes e antes do IR.
  * Taxa: a contratada (CDI e IPCA projetados); se não houver, a rentabilidade de 12 meses
  * (limitada entre -5% e 25% para um ano atípico não distorcer décadas); se não houver nenhuma, o CDI.
+ * Papel com vencimento rende a própria taxa só até lá; depois, supõe o dinheiro reinvestido a 100% do CDI projetado.
  */
-export function assetProjection(investments: Investment[], r: RateAssumptions, years: number): AssetProjection[] {
+export function assetProjection(investments: Investment[], r: RateAssumptions, years: number, today = new Date().toISOString().slice(0, 10)): AssetProjection[] {
   return investments
     .filter((i) => i.status !== 'withdrawn' && i.balance > 0)
     .map((i) => {
@@ -365,11 +363,12 @@ export function assetProjection(investments: Investment[], r: RateAssumptions, y
       const profile = fundProfile(i);
       const [rate, basis]: [number, AssetProjection['basis']] =
         contracted !== null ? [contracted, 'contratada'] : profile ? [profile.expectedRate, 'estimada'] : twelve !== null && twelve !== undefined ? [Math.min(25, Math.max(-5, twelve)), '12 meses'] : [r.cdi, 'CDI'];
-      const values = Array.from({ length: years + 1 }, (_, y) => i.balance * (1 + rate / 100) ** y);
+      const toDue = i.dueDate ? Math.max(0, days(today, i.dueDate) / 365) : null;
+      const values = Array.from({ length: years + 1 }, (_, y) => i.balance * growthWithReinvestment(rate, toDue, y, r.cdi));
       return {
         id: i.id, name: i.name, institution: i.institution, assetClass: i.assetClass, balance: i.balance, rate, basis,
         description: profile?.description, basisNote: profile ? `${profile.basis} · risco ${profile.risk} · ${profile.liquidity}` : undefined,
-        monthlyYield: i.balance * ((1 + rate / 100) ** (1 / 12) - 1), values,
+        monthlyYield: toDue === 0 ? 0 : i.balance * ((1 + rate / 100) ** (1 / 12) - 1), values, dueDate: i.dueDate ?? null,
       };
     })
     .sort((a, b) => b.balance - a.balance);

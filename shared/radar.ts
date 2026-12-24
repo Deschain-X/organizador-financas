@@ -1,6 +1,8 @@
 // Radar de produtos de renda fixa: taxas do dia de fontes públicas, comparadas na mesma régua (bruto e líquido ao ano).
 // Só informação: ordena por rentabilidade estimada, sem recomendar nada.
 
+import { incomeTaxRate, NEW_LAW_FROM, NEW_LAW_RATE } from './tax';
+
 export type RadarGroup = 'Tesouro' | 'Bancários' | 'Crédito privado';
 export type RadarKind =
   | 'Tesouro Selic'
@@ -71,13 +73,18 @@ export interface Radar {
 
 export const EMPTY_RADAR: Radar = { updatedAt: null, sources: [], items: [], highlights: [] };
 
-/** Tabela regressiva do IR em renda fixa, pelo prazo até o vencimento. */
-export function irRate(days: number): number {
-  if (days <= 180) return 0.225;
-  if (days <= 360) return 0.2;
-  if (days <= 720) return 0.175;
-  return 0.15;
+/** Tabela regressiva do IR em renda fixa, pelo prazo até o vencimento (fração). */
+export const irRate = (days: number): number => incomeTaxRate(days) / 100;
+
+/** IR do produto comprado em `today`, como fração: LCI e LCA novas pagam 5% desde 01/01/2027 (Lei 15.588/2026). */
+export function radarTax(i: Pick<RadarItem, 'kind' | 'taxFree'>, days: number, today: string): number {
+  if (!i.taxFree) return irRate(days);
+  return (i.kind === 'LCI' || i.kind === 'LCA') && today >= NEW_LAW_FROM ? NEW_LAW_RATE / 100 : 0;
 }
+
+/** Texto do IR para a lista: vazio quando segue a tabela regressiva. */
+export const taxNote = (i: Pick<RadarItem, 'kind' | 'taxFree'>, today: string): string =>
+  !i.taxFree ? '' : radarTax(i, 0, today) > 0 ? 'IR de 5%' : 'isento de IR';
 
 export const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
@@ -109,8 +116,9 @@ export function radarMetrics(i: RadarItem, cdi: number, ipca: number, today: str
   const days = Math.max(1, daysBetween(today, i.maturity));
   const ir = irRate(days);
   const custody = i.group === 'Tesouro' ? TESOURO_CUSTODY : 0;
-  const net = i.taxFree ? gross - custody : (gross - custody) * (1 - ir);
-  const grossEquivalent = i.taxFree ? gross / (1 - ir) : gross;
+  const own = radarTax(i, days, today);
+  const net = (gross - custody) * (1 - own);
+  const grossEquivalent = i.taxFree ? (gross * (1 - own)) / (1 - ir) : gross;
   const years = days / 365;
   const highSpread =
     (i.basis === 'cdi_plus' && i.rate >= 5) ||

@@ -7,6 +7,7 @@ import { CATEGORY_META } from '../categories';
 import { brandOf } from '../../shared/brands';
 import { AccountTag, BrandLogo } from './BrandLogo';
 import { Ic } from './Ic';
+import { notify } from './Kit';
 import { Money } from './Money';
 
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
@@ -21,9 +22,17 @@ export function Subscriptions({ data, reload }: { data: Dashboard; reload: () =>
   const perMonth = active.reduce((s, x) => s + x.monthly, 0);
   const next30 = active.filter((s) => s.nextCharge <= new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10));
   const [busy, setBusy] = useState('');
-  const toggle = async (key: string, value: boolean) => {
+  const toggle = async (key: string, name: string, value: boolean) => {
+    const set = async (v: boolean) => { await api.setSubscriptionCancelled(key, v); await reload(); };
     setBusy(key);
-    try { await api.setSubscriptionCancelled(key, value); await reload(); } finally { setBusy(''); }
+    try {
+      await set(value);
+      notify(value ? `${name}: marcada como cancelada.` : `${name}: de volta às ativas.`, { undo: () => set(!value) });
+    } catch (e) {
+      notify(`Não deu para salvar: ${(e as Error).message}`, { tone: 'error' });
+    } finally {
+      setBusy('');
+    }
   };
 
   const list = (items: typeof subs, kind: 'ativa' | 'cancelada') => {
@@ -45,7 +54,7 @@ export function Subscriptions({ data, reload }: { data: Dashboard; reload: () =>
                 <span className="row-meter"><i style={{ width: `${Math.max(3, (s.monthly / max) * 100)}%` }} /></span>
               </div>
               <div className="row-col hide-sm"><AccountTag accounts={data.accounts} id={s.accountId} /></div>
-              <div className="row-col hide-sm">
+              <div className="row-col sub-when">
                 <small>{kind === 'ativa' ? 'Próxima' : 'Última'}</small>
                 <span>{dateBr(kind === 'ativa' ? s.nextCharge : s.lastCharge)}</span>
                 {soon !== null && soon >= 0 && soon <= 7 && <span className="delta warn">{soon === 0 ? 'hoje' : soon === 1 ? 'amanhã' : `em ${soon} dias`}</span>}
@@ -55,9 +64,9 @@ export function Subscriptions({ data, reload }: { data: Dashboard; reload: () =>
                 <small>{brl(s.paid12m)} em 12 meses</small>
               </div>
               {kind === 'ativa' ? (
-                <button className="btn" disabled={busy === s.key} title="Já cancelei" onClick={() => toggle(s.key, true)}><CircleSlash size={15} />Cancelei</button>
+                <button className="btn" disabled={busy === s.key} title="Use depois de cancelar no site do serviço" onClick={() => void toggle(s.key, brand?.name ?? s.name, true)}><CircleSlash size={15} />Marcar como cancelada</button>
               ) : (
-                <button className="btn" disabled={busy === s.key} title="Voltar para ativas" onClick={() => toggle(s.key, false)}><RotateCcw size={15} />Reativar</button>
+                <button className="btn" disabled={busy === s.key} title="Voltar para ativas" onClick={() => void toggle(s.key, brand?.name ?? s.name, false)}><RotateCcw size={15} />Reativar</button>
               )}
             </div>
           );
@@ -92,13 +101,13 @@ export function Subscriptions({ data, reload }: { data: Dashboard; reload: () =>
       </div>
       <div className="card">
         <h2><Ic icon={CalendarClock} tone="gold" size="sm" />Anuais</h2>
-        <p className="muted">Cobradas uma vez por ano. A próxima data é uma estimativa: 12 meses depois da última cobrança. Cancele antes, se não usa.</p>
+        <p className="muted">Cobradas uma vez por ano. A próxima data é uma estimativa: 12 meses depois da última cobrança.</p>
         {yearly.length ? list(yearly, 'ativa') : <p className="muted">Nenhuma assinatura anual encontrada.</p>}
       </div>
       {cancelled.length > 0 && (
         <div className="card">
           <h2><Ic icon={CircleSlash} tone="gold" size="sm" />Marcadas como canceladas</h2>
-          <p className="muted">Saem do total. Se voltar a cobrar, a assinatura reaparece nas ativas.</p>
+          <p className="muted">Marcar aqui não cancela no serviço: só tira do total. Se voltar a cobrar, a assinatura reaparece nas ativas.</p>
           {list(cancelled, 'cancelada')}
         </div>
       )}

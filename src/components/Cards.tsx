@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { CalendarDays, ChevronLeft, ChevronRight, ChartColumn, Layers, Receipt, Wifi, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, ChartColumn, Layers, ListOrdered, Receipt, Wifi, X } from 'lucide-react';
 import type { Category, Dashboard } from '../../shared/types';
 import { addMonths, isSpending, monthOf } from '../../shared/analysis';
 import { brl, dateBr, monthLabel, pct } from '../api';
@@ -10,6 +10,7 @@ import { Ic } from './Ic';
 import { Money } from './Money';
 import { brandOf } from '../../shared/brands';
 import { BrandLogo, BrandMark, displayName } from './BrandLogo';
+import { futureInstallments } from '../../shared/agenda';
 import { PeriodToggle, type PeriodMode } from './PeriodToggle';
 
 /** Cada cartão ganha uma cor fixa (azul e dourado), usada no plástico e nos gráficos. */
@@ -77,8 +78,10 @@ export function Cards({ data }: { data: Dashboard }) {
   const switchMode = (m: PeriodMode) => { setMode(m); if (m === 'ano') setYear(month.slice(0, 4)); };
   const cardName = (id: string) => { const c = cards.find((x) => x.id === id); return c ? brandOf(c.institution)?.name ?? c.institution : ''; };
 
+  const coming = useMemo(() => futureInstallments(data.recentTransactions, today).filter((f) => cards.some((c) => c.id === f.accountId) && (!sel || f.accountId === sel)), [data.recentTransactions, today, cards, sel]);
+  const comingMonths = [...new Set(coming.map((c) => c.month))];
   if (cards.length === 0) {
-    return <div className="notice">Nenhum cartão ainda. Eles chegam pela conexão com os bancos, ou podem ser cadastrados em Contas e ajustes.</div>;
+    return <div className="notice">Nenhum cartão ainda. Eles chegam pela conexão com os bancos, ou podem ser cadastrados em Ajustes.</div>;
   }
 
   return (
@@ -105,7 +108,7 @@ export function Cards({ data }: { data: Dashboard }) {
                 <span>{c.dueDate ? `vence ${dateBr(c.dueDate).slice(0, 5)}` : ''}</span>
               </span>
               {used !== null && <span className="pl-limit" title={`${pct(used)} do limite usado`}><i style={{ width: `${used}%` }} /></span>}
-              {used !== null && <span className="pl-limit-txt">{pct(used)} do limite de {brl(c.creditLimit ?? 0)}</span>}
+              {used !== null && <span className="pl-limit-txt">{brl(Math.max(0, c.availableLimit ?? c.creditLimit! - c.openBill))} livres de {brl(c.creditLimit!)}</span>}
             </button>
           );
         })}
@@ -216,6 +219,26 @@ export function Cards({ data }: { data: Dashboard }) {
           ))}
           {list.length > limit && <button className="btn" onClick={() => setLimit(limit + 100)}>Mostrar mais ({list.length - limit} restantes)</button>}
         </div>
+      </div>
+
+      <div className="card">
+        <h2><Ic icon={ListOrdered} tone="blue" size="sm" />Parcelas que ainda vêm</h2>
+        {coming.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nenhuma compra parcelada em aberto{sel ? ' neste cartão' : ''}.</p> : (
+          <>
+            <p className="muted" style={{ marginTop: 0 }}>{brl(coming.reduce((s, c) => s + c.amount, 0))} já comprometidos nas próximas faturas.</p>
+            <div className="inst-months">
+              {comingMonths.map((m) => {
+                const l = coming.filter((c) => c.month === m);
+                return (
+                  <details key={m} open={m === comingMonths[0]}>
+                    <summary><b>{monthName(m)}</b><span className="muted">{l.length} {l.length === 1 ? 'parcela' : 'parcelas'}</span><b className="num">{brl(l.reduce((s, c) => s + c.amount, 0))}</b></summary>
+                    <ul>{l.map((c, i) => <li key={i}><span>{displayName(c.description)}{c.n !== null && <small className="muted"> {c.n} de {c.of}</small>}{!sel && cards.length > 1 && <small className="muted"> · {cardName(c.accountId)}</small>}</span><span className="num">{brl(c.amount, 2)}</span></li>)}</ul>
+                  </details>
+                );
+              })}
+            </div>
+          </>
+        )}
       </div>
 
       {shown.some((c) => c.bills.length > 0) && (

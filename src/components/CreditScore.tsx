@@ -1,4 +1,5 @@
 // Selo e ficha do score de risco de crédito. Só lê o que a base única (buildModel → credit-score) já calculou.
+import { CardTable } from './Kit';
 import type { Model, Position } from '../../shared/model';
 import type { CreditView } from '../../shared/credit-score';
 import { CREDIT_METHOD } from '../../shared/credit-score';
@@ -161,7 +162,7 @@ export function CreditByIssuer({ model }: { model: Model }) {
       <h2>Risco de cada produto, na mesma régua</h2>
       <p className="muted">Tudo o que você tem em renda fixa e crédito comparado entre si, do mais arriscado para o mais seguro. {RISK_SCALE} * = estimado só pela taxa. Atualiza sozinho a cada importação.</p>
       {fgcAll > 1_000_000 && <p className="neg">Você tem {brl(fgcAll)} cobertos pelo FGC somando todos os bancos: o FGC paga no máximo R$ 1 milhão por CPF a cada 4 anos se vários bancos quebrarem.</p>}
-      <table className="table">
+      <CardTable className="table">
         <thead>
           <tr><th>Risco</th><th>Produto / emissor</th><th>Vence</th><th className="num">Você tem</th><th className="hide-sm">Emissor sozinho</th></tr>
         </thead>
@@ -187,7 +188,7 @@ export function CreditByIssuer({ model }: { model: Model }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </CardTable>
     </div>
   );
 }

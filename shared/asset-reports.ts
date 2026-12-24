@@ -633,15 +633,15 @@ export function instrumentNotes(i: Pick<Investment, 'name' | 'assetClass' | 'cur
   } else if (/\b(lci|lca)\b/i.test(n)) {
     add('Tipo', 'LCI/LCA: título de banco lastreado em crédito imobiliário/agro');
     add('Garantia', 'FGC até R$ 250 mil por CPF por instituição');
-    add('IR', 'isento para pessoa física; novas emissões a partir de 2027 podem ter 5% (lei aguardando sanção)');
+    add('IR', 'isento para pessoa física no que foi emitido até 31/12/2026; emissões a partir de 01/01/2027 pagam 5% (Lei 15.588/2026)');
   } else if (/\bcri\b/i.test(n)) {
     add('Tipo', 'CRI: título de securitização lastreado em recebíveis imobiliários');
     add('Garantia', 'sem FGC; depende do devedor e das garantias da operação');
-    add('IR', 'isento para pessoa física nas emissões atuais (5% previsto para novas emissões a partir de 2027)');
+    add('IR', 'isento para pessoa física no que foi emitido até 31/12/2026; emissões a partir de 01/01/2027 pagam 5% (Lei 15.588/2026)');
   } else if (/\bcra\b/i.test(n)) {
     add('Tipo', 'CRA: título de securitização lastreado em recebíveis do agro');
     add('Garantia', 'sem FGC; depende do devedor e das garantias da operação');
-    add('IR', 'isento para pessoa física nas emissões atuais (5% previsto para novas emissões a partir de 2027)');
+    add('IR', 'isento para pessoa física no que foi emitido até 31/12/2026; emissões a partir de 01/01/2027 pagam 5% (Lei 15.588/2026)');
   } else if (/deb[eê]nture|\bdeb\b/i.test(n)) {
     add('Tipo', 'Debênture: empréstimo direto à empresa');
     add('Garantia', 'sem FGC; em geral sem garantia real (quirografária), salvo indicação na escritura');

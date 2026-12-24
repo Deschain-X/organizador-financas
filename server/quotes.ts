@@ -193,3 +193,17 @@ export async function refreshIpca(db: DB, fetcher: Fetcher = fetch, today = new 
   db.setSetting('ipcaMonthly', monthly);
   db.setSetting('ipcaDate', today);
 }
+
+/** Expectativa do mercado para o IPCA dos próximos 12 meses (mediana do Focus, Banco Central). Busca uma vez por dia. */
+export async function refreshFocus(db: DB, fetcher: Fetcher = fetch, today = new Date().toISOString().slice(0, 10)) {
+  if (db.getSetting<string>('focusDate', '') === today) return;
+  const filter = encodeURIComponent("Indicador eq 'IPCA' and Suavizada eq 'S' and baseCalculo eq 0");
+  const url = `https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/odata/ExpectativasMercadoInflacao12Meses?$top=1&$filter=${filter}&$orderby=Data%20desc&$format=json&$select=Data,Mediana`;
+  const res = await fetcher(url, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`focus ${res.status}`);
+  const row = ((await res.json()) as { value?: { Data: string; Mediana: number }[] }).value?.[0];
+  const v = Number(row?.Mediana);
+  if (!row || !(v > -5 && v < 50)) throw new Error('focus sem número');
+  db.setSetting('ipcaFocus', { value: v, date: row.Data.slice(0, 10) });
+  db.setSetting('focusDate', today);
+}

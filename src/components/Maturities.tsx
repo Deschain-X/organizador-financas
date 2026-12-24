@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CalendarClock, CalendarDays, CircleAlert, CircleCheck, Hourglass, ShieldCheck, TrendingUp, Unlock } from 'lucide-react';
 import type { Dashboard } from '../../shared/types';
-import { FGC_GLOBAL_LIMIT, FGC_LIMIT, fgcCoverage, fgcSummary, maturityByYear, maturityCalendar, maturitySummary, type MaturityItem } from '../../shared/maturities';
+import { FGC_GLOBAL_LIMIT, FGC_LIMIT, fgcCoverage, fgcSummary, maturedItems, maturityByYear, maturityCalendar, maturitySummary, type MaturityItem } from '../../shared/maturities';
 import { brandOf } from '../../shared/brands';
 import { brl, dateBr, pct } from '../api';
 import { axis, compact } from './Charts';
@@ -47,6 +47,7 @@ export function Maturities({ data }: { data: Dashboard }) {
     for (const it of items) map.set(it.dueDate.slice(0, 4), [...(map.get(it.dueDate.slice(0, 4)) ?? []), it]);
     return [...map.entries()];
   }, [items]);
+  const matured = useMemo(() => maturedItems(data.investments, data.recentTransactions, today), [data.investments, data.recentTransactions, today]);
   const thisYear = today.slice(0, 4);
   const maxValue = Math.max(1, ...items.map((i) => i.value));
 
@@ -86,6 +87,80 @@ export function Maturities({ data }: { data: Dashboard }) {
           <div className="value"><Money value={sum.undated} /></div>
           <div className="sub">fundos, ações e o que sai quando você pede</div>
         </div>
+      </div>
+
+      {matured.length > 0 && (
+        <div className="card">
+          <h2><Ic icon={CircleAlert} tone="gold" size="sm" />Venceu: conferir se o dinheiro caiu</h2>
+          <div className="rows">
+            {matured.map((it) => (
+              <div key={it.id} className="row mat-row" style={{ '--c': 'var(--orange-500)' } as React.CSSProperties}>
+                <IssuerMark name={it.name} issuer={it.issuer} />
+                <div className="row-main">
+                  <b title={it.name}>{it.name}</b>
+                  <small><span>{it.arrived ? `Entrou um crédito de ${brl(it.arrived.amount)} em ${dateBr(it.arrived.date)}, valor parecido. Confira se é este.` : 'Nenhum crédito parecido apareceu na conta até agora.'}</span></small>
+                </div>
+                <div className="row-col"><small>Venceu</small><span>{dateBr(it.dueDate)}</span></div>
+                <div className="row-amt"><b>{brl(it.value)}</b><small>valor que o banco ainda lista</small></div>
+              </div>
+            ))}
+          </div>
+          <p className="muted" style={{ margin: '14px 0 0' }}>Papel vencido não rende mais e não entra nas projeções. Ele some daqui quando o banco parar de listar.</p>
+        </div>
+      )}
+
+      <div className="card">
+        <h2><Ic icon={ShieldCheck} size="sm" />Cobertura do FGC por banco</h2>
+        <p className="muted" style={{ marginTop: 0 }}>
+          O FGC garante até {brl(FGC_LIMIT)} por CPF em cada banco (ou conglomerado), somando principal e juros de CDB, LCI, LCA, LC e RDB. A barra mostra quanto do limite cada banco já usa.
+        </p>
+        {fgc.length === 0 ? (
+          <p className="muted">Nenhuma aplicação do tipo coberto pelo FGC na carteira.</p>
+        ) : (
+          <>
+            <div className="fgc-sum">
+              <div className="mini-stat"><span className="label"><Ic icon={ShieldCheck} size="sm" />Dentro do limite</span><b>{brl(fgcTotals.covered)}</b><span className="muted">{pct(fgcTotals.globalPct)} do teto de {brl(FGC_GLOBAL_LIMIT)} a cada 4 anos</span></div>
+              <div className="mini-stat"><span className="label"><Ic icon={CircleAlert} tone="gold" size="sm" />Acima do limite</span><b>{brl(fgcTotals.excess)}</b><span className="muted">{fgcTotals.overIssuers ? `em ${fgcTotals.overIssuers} ${fgcTotals.overIssuers === 1 ? 'banco' : 'bancos'}` : 'nenhum banco passa hoje'}{fgcTotals.willPassIssuers > 0 && ` · ${fgcTotals.willPassIssuers} ${fgcTotals.willPassIssuers === 1 ? 'passa' : 'passam'} com os juros`}</span></div>
+              <div className="mini-stat"><span className="label"><Ic icon={TrendingUp} tone="navy" size="sm" />Sem FGC por natureza</span><b>{brl(fgcTotals.outside)}</b><span className="muted">Tesouro, fundos, CRI, CRA, debêntures e exterior</span></div>
+            </div>
+            <div className="rows">
+              {fgc.map((r) => {
+                const state = r.excess > 0 ? 'over' : r.peakExcess > 0 ? 'near' : 'ok';
+                const scale = Math.max(FGC_LIMIT * 1.15, r.total, r.peak) * 1.02;
+                return (
+                  <div key={r.id} className={`row fgc-row ${state}`} style={(state === 'over' ? { '--c': 'var(--critical)' } : state === 'near' ? { '--c': 'var(--orange-500)' } : undefined) as React.CSSProperties | undefined}>
+                    <IssuerMark name={r.papers[0]?.name ?? r.issuer} issuer={r.issuer} size={44} />
+                    <div className="row-main">
+                      <b>{r.issuer}</b>
+                      <small><span>{r.count} {r.count === 1 ? 'papel' : 'papéis'}</span>{r.lastDue && <span>último vencimento em {monthYear(r.lastDue)}</span>}</small>
+                      <div className="fgc-meter" role="img" aria-label={`${pct(r.usedPct)} do limite do FGC`}>
+                        <i className="fill" style={{ width: `${(Math.min(r.total, FGC_LIMIT) / scale) * 100}%` }} />
+                        {r.excess > 0 && <i className="over" style={{ left: `${(FGC_LIMIT / scale) * 100}%`, width: `${(r.excess / scale) * 100}%` }} />}
+                        {r.peak > r.total + 1 && <i className="peak" style={{ left: `${(r.total / scale) * 100}%`, width: `${((r.peak - r.total) / scale) * 100}%` }} />}
+                        <em style={{ left: `${(FGC_LIMIT / scale) * 100}%` }}><span>limite</span></em>
+                      </div>
+                      <small className="fgc-papers">{r.papers.slice(0, 4).map((p) => `${p.name} (${brl(p.gross)})`).join(' · ')}{r.papers.length > 4 && ` · mais ${r.papers.length - 4}`}</small>
+                    </div>
+                    <div className="row-col">
+                      <small>Situação</small>
+                      {state === 'over' && <span className="fgc-state over"><CircleAlert size={14} />{brl(r.excess)} acima do limite</span>}
+                      {state === 'near' && <span className="fgc-state near"><CircleAlert size={14} />Passa do limite com os juros</span>}
+                      {state === 'ok' && <span className="fgc-state ok"><CircleCheck size={14} />Dentro do limite</span>}
+                      {r.peakDate && r.peak > r.total * 1.01 && <span className="muted">chega a {brl(r.peak)} em {monthYear(r.peakDate)}</span>}
+                    </div>
+                    <div className="row-amt">
+                      <b>{brl(r.total)}</b>
+                      <small>{pct(r.usedPct)} do limite</small>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+        <p className="muted" style={{ margin: '14px 0 0' }}>
+          Conta o valor bruto de hoje (principal mais juros), que é o que o FGC olha. A projeção usa a taxa contratada de cada papel até o vencimento. O saldo em conta corrente e o que você tem no mesmo banco fora desta carteira não entram na soma. Tesouro Direto é garantido pelo Tesouro Nacional; fundos, CRI, CRA e debêntures não têm FGC.
+        </p>
       </div>
 
       {years.length > 0 && (
@@ -173,59 +248,6 @@ export function Maturities({ data }: { data: Dashboard }) {
         </div>
       )}
 
-      <div className="card">
-        <h2><Ic icon={ShieldCheck} size="sm" />Cobertura do FGC por banco</h2>
-        <p className="muted" style={{ marginTop: 0 }}>
-          O FGC garante até {brl(FGC_LIMIT)} por CPF em cada banco (ou conglomerado), somando principal e juros de CDB, LCI, LCA, LC e RDB. A barra mostra quanto do limite cada banco já usa.
-        </p>
-        {fgc.length === 0 ? (
-          <p className="muted">Nenhuma aplicação do tipo coberto pelo FGC na carteira.</p>
-        ) : (
-          <>
-            <div className="fgc-sum">
-              <div className="mini-stat"><span className="label"><Ic icon={ShieldCheck} size="sm" />Dentro do limite</span><b>{brl(fgcTotals.covered)}</b><span className="muted">{pct(fgcTotals.globalPct)} do teto de {brl(FGC_GLOBAL_LIMIT)} a cada 4 anos</span></div>
-              <div className="mini-stat"><span className="label"><Ic icon={CircleAlert} tone="gold" size="sm" />Acima do limite</span><b>{brl(fgcTotals.excess)}</b><span className="muted">{fgcTotals.overIssuers ? `em ${fgcTotals.overIssuers} ${fgcTotals.overIssuers === 1 ? 'banco' : 'bancos'}` : 'nenhum banco passa hoje'}{fgcTotals.willPassIssuers > 0 && ` · ${fgcTotals.willPassIssuers} ${fgcTotals.willPassIssuers === 1 ? 'passa' : 'passam'} com os juros`}</span></div>
-              <div className="mini-stat"><span className="label"><Ic icon={TrendingUp} tone="navy" size="sm" />Sem FGC por natureza</span><b>{brl(fgcTotals.outside)}</b><span className="muted">Tesouro, fundos, CRI, CRA, debêntures e exterior</span></div>
-            </div>
-            <div className="rows">
-              {fgc.map((r) => {
-                const state = r.excess > 0 ? 'over' : r.peakExcess > 0 ? 'near' : 'ok';
-                const scale = Math.max(FGC_LIMIT * 1.15, r.total, r.peak) * 1.02;
-                return (
-                  <div key={r.id} className={`row fgc-row ${state}`} style={(state === 'over' ? { '--c': 'var(--critical)' } : state === 'near' ? { '--c': 'var(--orange-500)' } : undefined) as React.CSSProperties | undefined}>
-                    <IssuerMark name={r.papers[0]?.name ?? r.issuer} issuer={r.issuer} size={44} />
-                    <div className="row-main">
-                      <b>{r.issuer}</b>
-                      <small><span>{r.count} {r.count === 1 ? 'papel' : 'papéis'}</span>{r.lastDue && <span>último vencimento em {monthYear(r.lastDue)}</span>}</small>
-                      <div className="fgc-meter" role="img" aria-label={`${pct(r.usedPct)} do limite do FGC`}>
-                        <i className="fill" style={{ width: `${(Math.min(r.total, FGC_LIMIT) / scale) * 100}%` }} />
-                        {r.excess > 0 && <i className="over" style={{ left: `${(FGC_LIMIT / scale) * 100}%`, width: `${(r.excess / scale) * 100}%` }} />}
-                        {r.peak > r.total + 1 && <i className="peak" style={{ left: `${(r.total / scale) * 100}%`, width: `${((r.peak - r.total) / scale) * 100}%` }} />}
-                        <em style={{ left: `${(FGC_LIMIT / scale) * 100}%` }}><span>limite</span></em>
-                      </div>
-                      <small className="fgc-papers">{r.papers.slice(0, 4).map((p) => `${p.name} (${brl(p.gross)})`).join(' · ')}{r.papers.length > 4 && ` · mais ${r.papers.length - 4}`}</small>
-                    </div>
-                    <div className="row-col">
-                      <small>Situação</small>
-                      {state === 'over' && <span className="fgc-state over"><CircleAlert size={14} />{brl(r.excess)} acima do limite</span>}
-                      {state === 'near' && <span className="fgc-state near"><CircleAlert size={14} />Passa do limite com os juros</span>}
-                      {state === 'ok' && <span className="fgc-state ok"><CircleCheck size={14} />Dentro do limite</span>}
-                      {r.peakDate && r.peak > r.total * 1.01 && <span className="muted">chega a {brl(r.peak)} em {monthYear(r.peakDate)}</span>}
-                    </div>
-                    <div className="row-amt">
-                      <b>{brl(r.total)}</b>
-                      <small>{pct(r.usedPct)} do limite</small>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-        <p className="muted" style={{ margin: '14px 0 0' }}>
-          Conta o valor bruto de hoje (principal mais juros), que é o que o FGC olha. A projeção usa a taxa contratada de cada papel até o vencimento. O saldo em conta corrente e o que você tem no mesmo banco fora desta carteira não entram na soma. Tesouro Direto é garantido pelo Tesouro Nacional; fundos, CRI, CRA e debêntures não têm FGC.
-        </p>
-      </div>
     </div>
   );
 }

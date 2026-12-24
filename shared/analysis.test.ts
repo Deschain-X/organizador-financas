@@ -94,7 +94,7 @@ describe('categorize', () => {
     const txs = [tx('2026-11-03', 'Anuidade cartão', -350), { ...tx('2026-11-03', 'Estorno anuidade', 350), category: categorize('Estorno anuidade', 350, null, true) }];
     expect(spendByCategory(txs, '2026-11').get('Tarifas e juros')).toBe(0);
     expect(monthTotals(txs, '2026-11')).toEqual({ income: 0, expenses: 0 });
-    expect(suggestions({ today: '2026-11-20', accounts: [], investments: [], liabilities: [], transactions: txs, targets: {}, budgets: {}, referenceRate: 14 }).some((s) => /tarifas/.test(s.title))).toBe(false);
+    expect(suggestions({ today: '2026-11-20', accounts: [], investments: [], liabilities: [], transactions: txs, targets: {}, budgets: {}, referenceRate: 14, reserve: { total: 0, marked: false } }).some((s) => /tarifas/.test(s.title))).toBe(false);
   });
   it('trata entradas como renda e usa a categoria do Pluggy quando não há palavra-chave', () => {
     expect(categorize('Pix recebido Fulano', 55.9)).toBe('Transferências');
@@ -179,6 +179,7 @@ describe('suggestions', () => {
     targets: {},
     budgets: { Transporte: 500 },
     referenceRate: 14,
+    reserve: { total: 3000, marked: false },
   };
   const s = suggestions(base);
   const titles = s.map((x) => x.title).join(' | ');
@@ -190,8 +191,8 @@ describe('suggestions', () => {
     expect(titles).toMatch(/Revise 2 assinatura/);
   });
   it('aponta reserva de emergência, falta de meta e concentração', () => {
-    expect(titles).toMatch(/reserva de emergência/);
-    expect(titles).toMatch(/Defina a alocação-alvo/);
+    expect(titles).toMatch(/Reserva de emergência/);
+    expect(titles).toMatch(/Alocação-alvo da carteira/);
     expect(titles).toMatch(/PETR4 é 80% da carteira/);
   });
   it('ordena por prioridade', () => {

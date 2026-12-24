@@ -1,6 +1,6 @@
 // Calendário de vencimentos da carteira e cobertura do FGC por banco emissor.
 // Só fatos e contas (o que vence quando, quanto está dentro e fora do limite); nenhuma recomendação.
-import type { AssetClass, Investment } from './types';
+import type { AssetClass, Investment, Transaction } from './types';
 import { issuerProfile } from './asset-reports';
 import { FGC_ELIGIBLE } from './report';
 import { maturityProjection, projectedAnnualRate, type RateAssumptions } from './history';
@@ -64,6 +64,29 @@ export function maturityCalendar(investments: Investment[], today: string, rates
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || b.value - a.value);
 }
 
+export interface MaturedItem extends MaturityItem {
+  /** Crédito na conta com valor parecido nos dias do vencimento, quando existe. */
+  arrived: { date: string; amount: number } | null;
+}
+
+/** Papéis que já passaram do vencimento e o banco ainda lista: conferir se o dinheiro caiu na conta. */
+export function maturedItems(investments: Investment[], transactions: Transaction[], today: string): MaturedItem[] {
+  return active(investments)
+    .filter((i) => i.dueDate && i.dueDate < today)
+    .map((i) => {
+      const min = Math.min(i.balance, grossOf(i)) * 0.97;
+      const max = grossOf(i) * 1.05;
+      const credit = transactions
+        .filter((t) => t.amount >= min && t.amount <= max && days(i.dueDate!, t.date) >= 0 && days(i.dueDate!, t.date) <= 15)
+        .sort((a, b) => a.date.localeCompare(b.date))[0];
+      return {
+        id: i.id, name: i.name, issuer: issuerName(i), assetClass: i.assetClass, dueDate: i.dueDate!, days: days(today, i.dueDate!), value: i.balance,
+        atMaturity: null, fgc: isFgcCovered(i), arrived: credit ? { date: credit.date, amount: credit.amount } : null,
+      };
+    })
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+}
+
 /** Quanto vence em cada ano (valor de hoje). */
 export function maturityByYear(items: MaturityItem[]): { year: string; total: number; count: number }[] {
   const map = new Map<string, { year: string; total: number; count: number }>();
@@ -81,14 +104,14 @@ export function maturityByYear(items: MaturityItem[]): { year: string; total: nu
 export function maturitySummary(investments: Investment[], items: MaturityItem[]) {
   const sum = (list: MaturityItem[]) => list.reduce((s, i) => s + i.value, 0);
   const dated = sum(items);
-  const total = active(investments).reduce((s, i) => s + i.balance, 0);
+  const undated = active(investments).filter((i) => !i.dueDate).reduce((s, i) => s + i.balance, 0);
   return {
     in30: sum(items.filter((i) => i.days <= 30)),
     in30Count: items.filter((i) => i.days <= 30).length,
     in12m: sum(items.filter((i) => i.days <= 365)),
     in12mCount: items.filter((i) => i.days <= 365).length,
     dated,
-    undated: Math.max(0, total - dated),
+    undated,
     /** Prazo médio em anos, ponderado pelo valor, só do que tem vencimento. */
     averageYears: dated > 0 ? items.reduce((s, i) => s + i.value * i.days, 0) / dated / 365 : null,
     next: items[0] ?? null,

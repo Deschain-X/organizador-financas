@@ -194,10 +194,16 @@ export interface NetWorthMonth {
 export type Targets =Partial<Record<AssetClass, number>>;
 export type Budgets = Partial<Record<Category, number>>;
 
+/** Para onde um aviso ou sugestão leva (aba e subaba da interface). */
+export interface NavTarget { tab: 'home' | 'networth' | 'spending' | 'cards' | 'portfolio' | 'projection' | 'radar' | 'settings'; sub?: string }
+
 export type SuggestionKind = 'gasto' | 'carteira' | 'reserva' | 'divida';
 export interface Suggestion {
+  /** Identidade estável, para marcar como feito ou adiar. Itens do mês levam o mês na chave. */
+  key: string;
   kind: SuggestionKind;
   priority: 1 | 2 | 3;
+  target: NavTarget;
   title: string;
   detail: string;
   /** Economia mensal estimada ou valor a movimentar, quando fizer sentido. */
@@ -262,7 +268,7 @@ export interface Dashboard {
   netWorthDaily: (Omit<NetWorthMonth, 'month'> & { date: string })[];
   cards: CardSummary[];
   /** Projeções usadas no valor no vencimento (% ao ano). */
-  rates: { cdi: number; ipca: number };
+  rates: { cdi: number; ipca: number; /** Origem de cada taxa, em texto ("CDI de 23/12/2026, Banco Central"). */ source?: { cdi: string; ipca: string; auto: boolean } };
   spending: {
     income: number;
     expenses: number;
@@ -297,5 +303,9 @@ export interface Dashboard {
   /** Último mês com IPCA oficial (AAAA-MM); null = tudo pela projeção. */
   ipcaOfficialThrough: string | null;
   goals: Goal[];
+  /** Avisos e sugestões marcados como feito ou adiados: chave → até quando somem. */
+  dismissed: Record<string, { status: 'feito' | 'adiado'; until: string }>;
+  /** Rentabilidade da carteira mês a mês, com o que já foi resgatado (a mercado). */
+  monthlyReturns: import('./returns').MonthReturn[];
   lastSync: { pluggy: string | null; quotes: string | null; error: string | null };
 }

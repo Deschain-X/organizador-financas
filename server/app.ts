@@ -13,8 +13,12 @@ import { creditOverview, recordCreditRun } from './credit';
 import { EMPTY_CREDIT_MARKET } from '../shared/credit-market';
 import { EMPTY_RADAR, type Radar } from '../shared/radar';
 import { buildModel } from '../shared/model';
+import { reserveFunds } from '../shared/liquidity';
+import { monthlyReturns } from '../shared/returns';
+import { taxCsv, taxReport } from '../shared/tax-report';
+import { listBackups, manualBackup, restoreBackup } from './backup';
 import type { Fetcher } from './quotes';
-import { cardSummaries, netWorthByDay, netWorthByMonth, portfolioEarnings } from '../shared/history';
+import { cardSummaries, monthEnd, netWorthByDay, netWorthByMonth, portfolioEarnings } from '../shared/history';
 import { ASSET_CLASSES, CATEGORIES, type Category, type Dashboard, type FixedExpense, type Goal, type Investment, type Liability, type Account } from '../shared/types';
 import type { DB } from './db';
 import { parseStatement } from './importers';
@@ -40,7 +44,6 @@ export interface AppDeps {
   fetcher?: Fetcher;
 }
 
-const monthEndOf = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
 const todayBr = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 export function recordSnapshot(db: DB, date = todayBr()) {
@@ -49,18 +52,32 @@ export function recordSnapshot(db: DB, date = todayBr()) {
   db.savePositions(date, db.investments().filter((i) => i.status !== 'withdrawn').map((i) => ({ id: i.id, balance: i.balance, gross: i.gross ?? null })));
 }
 
-export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): Dashboard {
-  const month = today.slice(0, 7);
-  const accounts = db.accounts();
+/** Aplicações em carteira, completadas com a data e o valor de compra que o banco não informa. */
+function portfolio(db: DB): Investment[] {
   const costs = db.getSetting<Record<string, { date?: string; amount?: number; multi?: boolean }>>('investmentPurchases3', {});
   // Data e valor de compra informados à mão (exterior, Inco...): completam o que o banco não manda e sobrevivem à sincronização.
   const manualBuys = db.getSetting<Record<string, { date: string; amount: number }>>('purchaseOverrides', {});
-  const investments = db.investments().map((i) => {
+  return db.investments().map((i) => {
     const m = manualBuys[i.id];
     if (m && (!i.amountOriginal || !i.purchaseDate)) i = { ...i, amountOriginal: i.amountOriginal || m.amount, purchaseDate: i.purchaseDate ?? m.date };
     const c = costs[i.id];
     return c?.multi && !i.amountOriginal ? { ...i, costBasis: c.amount ?? null, costDate: c.date ?? null } : i;
   });
+}
+
+function buildTaxReport(db: DB, year: number, today: string) {
+  const end = `${year}-12-31`;
+  const on = db.positionsOn(end);
+  return taxReport({
+    year, today, accounts: db.accounts(), investments: portfolio(db), withdrawn: db.withdrawnInvestments(), liabilities: db.liabilities(),
+    transactions: db.transactions(`${year}-01-01`), closes: db.getSetting('monthlyCloses', {}), recorded: today > end && Object.keys(on).length ? on : null,
+  });
+}
+
+export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): Dashboard {
+  const month = today.slice(0, 7);
+  const accounts = db.accounts();
+  const investments = portfolio(db);
   const liabilities = db.liabilities();
   const transactions = db.transactions(`${addMonths(month, -12)}-01`);
   const targets = db.targets();
@@ -80,6 +97,19 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     const m = buildModel({ investments, recentTransactions: transactions, rates: r }, 'curva', today);
     return investments.map((i) => (m.byId.has(i.id) ? { ...i, balance: m.byId.get(i.id)!.curve } : i));
   };
+  const rates = db.rates();
+  const goals = db.getSetting<Goal[]>('goals', []);
+  const model = buildModel({ investments, recentTransactions: transactions, rates, firstSeen: db.firstSeen() }, 'mercado', today);
+  const daily = db.getSetting<Record<string, number>>('cdiDaily', {});
+  // CDI acumulado dia a dia (base 1 no primeiro dia), para comparar cada aplicação com o CDI do período.
+  let idx = 1;
+  const cdiIndex = Object.keys(daily).sort().map((d) => [d, (idx *= 1 + daily[d] / 100)] as [string, number]);
+  const recorded: Record<string, Record<string, number>> = {};
+  for (let k = 0; k <= 12; k++) {
+    const d = monthEnd(addMonths(month, -k));
+    const on = db.positionsOn(d);
+    if (Object.keys(on).length) recorded[d] = on;
+  }
   const monthly = Array.from({ length: 12 }, (_, i) => addMonths(month, i - 11)).map((m) => ({ month: m, ...monthTotals(transactions, m) }));
 
   return {
@@ -90,7 +120,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
       // Mês com saldo real gravado no último dia (ou hoje, no mês atual) usa o valor gravado, não a estimativa.
       const snaps = new Map(db.snapshots().map((x) => [x.date, x]));
       return netWorthByMonth(historyInput).map((r) => {
-        const end = r.month === month ? today : monthEndOf(r.month);
+        const end = r.month === month ? today : monthEnd(r.month);
         const snap = snaps.get(end);
         return snap
           ? { ...r, assets: snap.assets, liabilities: snap.liabilities, netWorth: snap.netWorth, source: 'registrado' as const }
@@ -109,7 +139,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     })(),
     netWorthDaily: netWorthByDay(historyInput),
     cards: cardSummaries(accounts, db.cardBills(), transactions, today),
-    rates: { cdi: db.referenceRate(), ipca: db.ipcaProjection() },
+    rates,
     spending: {
       income,
       expenses,
@@ -118,7 +148,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
       monthly,
     },
     allocation: allocation(investments, targets),
-    suggestions: suggestions({ today, accounts, investments, liabilities, transactions, targets, budgets, referenceRate: db.referenceRate() }),
+    suggestions: suggestions({ today, accounts, investments, liabilities, transactions, targets, budgets, referenceRate: rates.cdi, reserve: reserveFunds(model.positions, accounts, goals, today) }),
     accounts,
     investments,
     liabilities,
@@ -127,12 +157,7 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
     cancelledSubs: db.getSetting<Record<string, string>>('cancelledSubs', {}),
     firstSeen: db.firstSeen(),
     creditMarket: db.getSetting('creditMarket', EMPTY_CREDIT_MARKET),
-    cdiIndex: (() => {
-      // CDI acumulado dia a dia (base 1 no primeiro dia), para comparar cada aplicação com o CDI do período.
-      const daily = db.getSetting<Record<string, number>>('cdiDaily', {});
-      let idx = 1;
-      return Object.keys(daily).sort().map((d) => [d, (idx *= 1 + daily[d] / 100)] as [string, number]);
-    })(),
+    cdiIndex,
     ...(() => {
       // IPCA acumulado desde o primeiro dia do histórico do CDI (ou 3 anos), para a comparação da carteira com a inflação.
       const first = Object.keys(db.getSetting<Record<string, number>>('cdiDaily', {})).sort()[0];
@@ -140,7 +165,9 @@ export function buildDashboard(db: DB, status: SyncStatus, today = todayBr()): D
       const { index, officialThrough } = buildIpcaIndex(db.getSetting<Record<string, number>>('ipcaMonthly', {}), from, month, db.ipcaProjection());
       return { ipcaIndex: index, ipcaOfficialThrough: officialThrough };
     })(),
-    goals: db.getSetting<Goal[]>('goals', []),
+    goals,
+    dismissed: db.getSetting('dismissed', {}),
+    monthlyReturns: monthlyReturns({ today, investments, withdrawn: historyInput.withdrawn, transactions, closes: historyInput.closes, cdiIndex, recorded }),
     lastSync: status,
   };
 }
@@ -227,7 +254,7 @@ export function createApp({ db, status, runSync, password, today, pluggy, fetche
 
   // Configurações: metas de alocação, orçamentos e taxa de referência
   api.get('/settings', (_req, res) =>
-    res.json({ targets: db.targets(), budgets: db.budgets(), referenceRate: db.referenceRate(), ipcaProjection: db.ipcaProjection() }),
+    res.json({ targets: db.targets(), budgets: db.budgets(), referenceRate: db.referenceRate(), ipcaProjection: db.ipcaProjection(), ratesAuto: db.rates().source.auto, ratesSource: db.rates().source }),
   );
   api.put('/subscriptions/cancelled', (req, res) => {
     const key = String(req.body?.key ?? '').slice(0, 80);
@@ -238,6 +265,51 @@ export function createApp({ db, status, runSync, password, today, pluggy, fetche
     db.setSetting('cancelledSubs', map);
     res.json(map);
   });
+  // Avisos e sugestões: "Feito" some por 60 dias, "Adiar" por 7; sem status, volta a aparecer.
+  api.put('/dismissed', (req, res) => {
+    const key = String(req.body?.key ?? '').slice(0, 200);
+    const mark = req.body?.status;
+    if (!key || (mark !== null && mark !== 'feito' && mark !== 'adiado')) return void res.status(400).json({ error: 'Aviso não informado.' });
+    const now = today?.() ?? todayBr();
+    const map = Object.fromEntries(Object.entries(db.getSetting<Dashboard['dismissed']>('dismissed', {})).filter(([k, v]) => k !== key && v.until > now));
+    const until = new Date(Date.parse(now) + (mark === 'feito' ? 60 : 7) * 86_400_000).toISOString().slice(0, 10);
+    if (mark) map[key] = { status: mark, until };
+    db.setSetting('dismissed', map);
+    res.json(map);
+  });
+  api.post('/undo', (req, res) => {
+    if (!db.undoRemove(String(req.body?.token ?? ''))) return void res.status(404).json({ error: 'Não dá mais para desfazer esta exclusão.' });
+    recordSnapshot(db);
+    res.json({ ok: true });
+  });
+
+  // Cópias de segurança
+  api.get('/backups', (_req, res) => res.json(listBackups(db)));
+  api.post('/backups', async (_req, res) => {
+    try {
+      res.status(201).json({ name: await manualBackup(db) });
+    } catch (e) {
+      res.status(400).json({ error: (e as Error).message });
+    }
+  });
+  api.post('/backups/restore', async (req, res) => {
+    try {
+      res.json(await restoreBackup(db, String(req.body?.name ?? '')));
+    } catch (e) {
+      res.status(400).json({ error: (e as Error).message });
+    }
+  });
+
+  // Pasta do imposto de renda
+  api.get(/^\/tax\/(\d{4})(\.csv)?$/, (req, res) => {
+    const [year, csv] = [Number(req.params[0]), req.params[1]];
+    const now = today?.() ?? todayBr();
+    if (year < 2000 || year > Number(now.slice(0, 4))) return void res.status(400).json({ error: 'Ano inválido.' });
+    const report = buildTaxReport(db, year, now);
+    if (!csv) return void res.json(report);
+    res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="imposto-de-renda-${year}.csv"` }).send(taxCsv(report));
+  });
+
   api.put('/goals', (req, res) => {
     const goals = sanitizeGoals(req.body, today?.() ?? todayBr());
     db.setSetting('goals', goals);
@@ -259,15 +331,19 @@ export function createApp({ db, status, runSync, password, today, pluggy, fetche
     res.json(clean);
   });
   api.put('/settings', (req, res) => {
-    const { targets, budgets, referenceRate, ipcaProjection } = req.body ?? {};
-    if (ipcaProjection !== undefined) db.setSetting('ipcaProjection', Number(ipcaProjection));
+    const { targets, budgets, referenceRate, ipcaProjection, ratesAuto } = req.body ?? {};
+    for (const v of [referenceRate, ipcaProjection]) if (v !== undefined && !(Number(v) >= 0 && Number(v) < 100)) return void res.status(400).json({ error: 'Informe a taxa em % ao ano, entre 0 e 100.' });
     if (targets) {
       const sum = Object.values(targets as Record<string, number>).reduce((s, v) => s + Number(v || 0), 0);
       if (sum > 0 && Math.abs(sum - 100) > 0.5) return void res.status(400).json({ error: `As metas somam ${sum}%, precisam somar 100%.` });
       db.setSetting('targets', targets);
     }
     if (budgets) db.setSetting('budgets', budgets);
+    if (ipcaProjection !== undefined) db.setSetting('ipcaProjection', Number(ipcaProjection));
     if (referenceRate !== undefined) db.setSetting('referenceRate', Number(referenceRate));
+    // Digitar uma taxa passa para o modo manual; o botão de Ajustes volta ao automático.
+    if (typeof ratesAuto === 'boolean') db.setSetting('ratesAuto', ratesAuto);
+    else if (referenceRate !== undefined || ipcaProjection !== undefined) db.setSetting('ratesAuto', false);
     res.json({ ok: true });
   });
 
@@ -296,8 +372,8 @@ export function createApp({ db, status, runSync, password, today, pluggy, fetche
     res.json({ ok: true, changed });
   });
   api.delete('/transactions/:id', (req, res) => {
-    db.remove('transactions', req.params.id);
-    res.json({ ok: true });
+    const undo = db.remove('transactions', req.params.id);
+    res.json({ ok: true, undo });
   });
 
   api.post('/import', (req, res) => {
@@ -318,6 +394,10 @@ export function createApp({ db, status, runSync, password, today, pluggy, fetche
       kind: ['conta', 'poupanca', 'cartao', 'bem'].includes(b.kind) ? b.kind : 'conta',
       balance: Number(b.balance ?? 0),
       updatedAt: new Date().toISOString(),
+      creditLimit: num(b.creditLimit),
+      availableLimit: num(b.availableLimit),
+      dueDate: b.dueDate || null,
+      minimumPayment: num(b.minimumPayment),
     };
     db.upsertAccount(a);
     recordSnapshot(db);
@@ -369,8 +449,9 @@ export function createApp({ db, status, runSync, password, today, pluggy, fetche
     }
   });
   api.delete('/accounts/:id', (req, res) => {
-    db.remove('accounts', req.params.id);
-    res.json({ ok: true });
+    const undo = db.remove('accounts', req.params.id);
+    recordSnapshot(db);
+    res.json({ ok: true, undo });
   });
 
   api.post('/investments', (req, res) => {
@@ -476,8 +557,9 @@ export function createApp({ db, status, runSync, password, today, pluggy, fetche
     res.json({ id, date, amount });
   });
   api.delete('/investments/:id', (req, res) => {
-    db.remove('investments', req.params.id);
-    res.json({ ok: true });
+    const undo = db.remove('investments', req.params.id);
+    recordSnapshot(db);
+    res.json({ ok: true, undo });
   });
 
   api.post('/liabilities', (req, res) => {
@@ -497,8 +579,9 @@ export function createApp({ db, status, runSync, password, today, pluggy, fetche
     res.status(201).json(l);
   });
   api.delete('/liabilities/:id', (req, res) => {
-    db.remove('liabilities', req.params.id);
-    res.json({ ok: true });
+    const undo = db.remove('liabilities', req.params.id);
+    recordSnapshot(db);
+    res.json({ ok: true, undo });
   });
 
   // Logo de uma marca do catálogo: buscado no site dela na primeira vez e guardado em data/logos.

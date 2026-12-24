@@ -5,6 +5,7 @@ import { goalCurrent, goalProgress, type GoalProgress } from '../../shared/goals
 import { api, brl, monthLabel, pct } from '../api';
 import { compact } from './Charts';
 import { Ic } from './Ic';
+import { notify, SidePanel } from './Kit';
 
 type Kind = Goal['kind'];
 const KIND: Record<Kind, { label: string; icon: LucideIcon; face: string; hint: string }> = {
@@ -28,7 +29,6 @@ interface Draft { id: string | null; kind: Kind; name: string; target: string; d
 const emptyDraft = (kind: Kind = 'patrimonio'): Draft => ({ id: null, kind, name: '', target: '', deadline: '', liabilityId: '', investmentIds: [] });
 
 function GoalCard({ goal, p, onEdit, onRemove }: { goal: Goal; p: GoalProgress; onEdit: () => void; onRemove: () => void }) {
-  const [confirm, setConfirm] = useState(false);
   const k = KIND[goal.kind];
   const debt = goal.kind === 'divida';
   const status = p.done
@@ -72,14 +72,7 @@ function GoalCard({ goal, p, onEdit, onRemove }: { goal: Goal; p: GoalProgress; 
         {!p.done && p.pace !== null && p.pace <= 0 && <p className="muted">Nos últimos meses o valor não avançou, então ainda não dá para prever quando chega.</p>}
         <div className="goal-actions">
           <button className="btn" onClick={onEdit}><Pencil size={14} />Editar</button>
-          {confirm ? (
-            <>
-              <button className="btn danger" onClick={onRemove}><Trash2 size={14} />Excluir mesmo</button>
-              <button className="btn" onClick={() => setConfirm(false)}><X size={14} />Manter</button>
-            </>
-          ) : (
-            <button className="btn" onClick={() => setConfirm(true)}><Trash2 size={14} />Excluir</button>
-          )}
+          <button className="btn" onClick={onRemove}><Trash2 size={14} />Excluir</button>
         </div>
       </div>
     </div>
@@ -122,6 +115,17 @@ export function Goals({ data, reload }: { data: Dashboard; reload: () => Promise
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const remove = async (g: Goal) => {
+    const before = goals;
+    const put = async (l: Goal[]) => { await api.saveGoals(l); await reload(); };
+    try {
+      await put(before.filter((x) => x.id !== g.id));
+      notify(`${g.name}: meta excluída.`, { undo: () => put(before) });
+    } catch (e) {
+      notify(`Não deu para excluir: ${(e as Error).message}`, { tone: 'error' });
     }
   };
 
@@ -176,12 +180,11 @@ export function Goals({ data, reload }: { data: Dashboard; reload: () => Promise
       {progress.length > 0 && (
         <div className="goals">
           {progress.map(({ goal, p }) => (
-            <GoalCard key={goal.id} goal={goal} p={p} onEdit={() => edit(goal)} onRemove={() => void save(goals.filter((g) => g.id !== goal.id))} />
+            <GoalCard key={goal.id} goal={goal} p={p} onEdit={() => edit(goal)} onRemove={() => void remove(goal)} />
           ))}
         </div>
       )}
 
-      {!draft && (
         <div className="card">
           <div className="card-head">
             <h2><Ic icon={Target} tone="gold" size="sm" />{goals.length ? 'Nova meta' : 'Comece por uma meta'}</h2>
@@ -201,11 +204,9 @@ export function Goals({ data, reload }: { data: Dashboard; reload: () => Promise
             })}
           </div>
         </div>
-      )}
 
       {draft && (
-        <div className="card">
-          <h2><Ic icon={draft.id ? Pencil : Plus} tone="gold" size="sm" />{draft.id ? 'Editar meta' : 'Nova meta'}</h2>
+        <SidePanel title={draft.id ? 'Editar meta' : 'Nova meta'} onClose={() => { setDraft(null); setError(null); }}>
           <div className="goal-form">
             <div className="gf-field wide">
               <span className="gf-label">O que acompanhar</span>
@@ -265,7 +266,7 @@ export function Goals({ data, reload }: { data: Dashboard; reload: () => Promise
             <button className="btn primary" disabled={busy} onClick={submit}><Check size={15} />{busy ? 'Salvando…' : 'Salvar meta'}</button>
             <button className="btn" disabled={busy} onClick={() => { setDraft(null); setError(null); }}><X size={14} />Cancelar</button>
           </div>
-        </div>
+        </SidePanel>
       )}
 
       <p className="muted">O progresso conta a partir do valor no dia em que a meta foi criada. O ritmo de patrimônio e de total investido é a média dos últimos três meses; o da dívida vem do número de parcelas que faltam.</p>

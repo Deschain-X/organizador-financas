@@ -159,6 +159,8 @@ export interface SuggestionInput {
   budgets: Budgets;
   /** Taxa de referência anual (CDI) em %, editável nas configurações. */
   referenceRate: number;
+  /** Dinheiro que serve de reserva (shared/liquidity.ts): conta + resgate rápido ou o que foi marcado na meta. */
+  reserve: { total: number; marked: boolean };
 }
 
 export function suggestions(input: SuggestionInput): Suggestion[] {
@@ -172,9 +174,13 @@ export function suggestions(input: SuggestionInput): Suggestion[] {
   for (const [category, limit] of Object.entries(budgets) as [Category, number][]) {
     const spent = current.get(category) ?? 0;
     if (limit > 0 && spent > limit) {
+      const over = spent - limit;
       out.push({
+        key: `orcamento:${category}:${month}`,
+        target: { tab: 'spending' },
         kind: 'gasto',
-        priority: 1,
+        // Passar um pouco não é urgência: só pesa quando passa de 20% e de R$ 300.
+        priority: over > limit * 0.2 && over > 300 ? 2 : 3,
         title: `${category} passou do orçamento`,
         detail: `Você gastou ${brl(spent)} de ${brl(limit)} previstos neste mês.`,
         amount: spent - limit,
@@ -191,10 +197,12 @@ export function suggestions(input: SuggestionInput): Suggestion[] {
       const avg = before.reduce((s, m) => s + (m.get(category) ?? 0), 0) / monthsWithData;
       if (avg > 0 && value > avg * 1.25 && value - avg >= 100) {
         out.push({
+          key: `subiu:${category}:${lastMonth}`,
+          target: { tab: 'spending' },
           kind: 'gasto',
           priority: 2,
           title: `${category} subiu ${Math.round((value / avg - 1) * 100)}% no mês passado`,
-          detail: `Foram ${brl(value)}, contra uma média de ${brl(avg)} nos meses anteriores. Voltar à média libera ${brl(value - avg)} por mês.`,
+          detail: `Foram ${brl(value)}, contra uma média de ${brl(avg)} nos meses anteriores. A diferença é de ${brl(value - avg)}.`,
           amount: value - avg,
         });
       }
@@ -208,10 +216,12 @@ export function suggestions(input: SuggestionInput): Suggestion[] {
     .reduce((s, t) => s - t.amount, 0);
   if (fees > 0) {
     out.push({
+      key: `tarifas:${month}`,
+      target: { tab: 'spending' },
       kind: 'gasto',
       priority: 1,
       title: 'Você está pagando tarifas, juros ou anuidade',
-      detail: `Foram ${brl(fees)} nos últimos 3 meses. Peça isenção da anuidade, troque pacotes de tarifa por conta gratuita e pague sempre a fatura inteira.`,
+      detail: `Foram ${brl(fees)} nos últimos 3 meses. Costumam dar para negociar ou zerar: anuidade tem isenção, há contas sem tarifa e a fatura paga inteira não gera juros.`,
       amount: fees / 3,
     });
   }
@@ -221,10 +231,12 @@ export function suggestions(input: SuggestionInput): Suggestion[] {
   if (recurring.length > 0) {
     const total = recurring.reduce((s, r) => s + r.monthly, 0);
     out.push({
+      key: `assinaturas:${recurring.length}:${month}`,
+      target: { tab: 'spending', sub: 'assinaturas' },
       kind: 'gasto',
       priority: 3,
       title: `Revise ${recurring.length} assinatura(s): ${brl(total)} por mês`,
-      detail: recurring.map((r) => `${r.label} (${brl(r.monthly)})`).join(', ') + '. Cancele o que não usou no último mês.',
+      detail: recurring.map((r) => `${r.label} (${brl(r.monthly)})`).join(', ') + '.',
       amount: total,
     });
   }
@@ -234,10 +246,12 @@ export function suggestions(input: SuggestionInput): Suggestion[] {
   const food = last.get('Restaurantes e delivery') ?? 0;
   if (expenses > 0 && food / expenses > 0.15) {
     out.push({
+      key: `restaurantes:${lastMonth}`,
+      target: { tab: 'spending' },
       kind: 'gasto',
       priority: 2,
       title: 'Restaurantes e delivery estão acima de 15% dos gastos',
-      detail: `Foram ${brl(food)} no mês passado (${Math.round((food / expenses) * 100)}%). Cortar um terço disso economiza cerca de ${brl(food / 3)} por mês.`,
+      detail: `Foram ${brl(food)} no mês passado (${Math.round((food / expenses) * 100)}%). Um terço disso são ${brl(food / 3)} por mês.`,
       amount: food / 3,
     });
   }
@@ -247,10 +261,12 @@ export function suggestions(input: SuggestionInput): Suggestion[] {
     const rate = (income - expenses) / income;
     if (rate < 0.2) {
       out.push({
+        key: `poupanca:${lastMonth}`,
+        target: { tab: 'spending', sub: 'custo' },
         kind: 'gasto',
         priority: rate < 0 ? 1 : 2,
         title: rate < 0 ? 'Você gastou mais do que ganhou no mês passado' : `Você poupou só ${Math.round(rate * 100)}% da renda`,
-        detail: `Renda de ${brl(income)} e gastos de ${brl(expenses)}. Uma meta saudável é guardar pelo menos 20% (${brl(income * 0.2)}).`,
+        detail: `Renda de ${brl(income)} e gastos de ${brl(expenses)}. A referência usada aqui é guardar 20% (${brl(income * 0.2)}).`,
         amount: income * 0.2 - (income - expenses),
       });
     }
@@ -260,18 +276,16 @@ export function suggestions(input: SuggestionInput): Suggestion[] {
   const avgExpenses = [1, 2, 3].map((i) => monthTotals(transactions, addMonths(month, -i)).expenses).filter((v) => v > 0);
   if (avgExpenses.length > 0) {
     const monthly = avgExpenses.reduce((s, v) => s + v, 0) / avgExpenses.length;
-    const liquid =
-      input.accounts.filter((a) => a.kind === 'conta' || a.kind === 'poupanca').reduce((s, a) => s + Math.max(0, a.balance), 0) +
-      input.investments
-        .filter((i) => i.assetClass === 'Renda fixa' || i.assetClass === 'Tesouro Direto')
-        .reduce((s, i) => s + i.balance, 0);
+    const liquid = input.reserve.total;
     const goal = monthly * 6;
     if (liquid < goal) {
       out.push({
+        key: 'reserva',
+        target: { tab: 'networth', sub: 'metas' },
         kind: 'reserva',
         priority: 1,
-        title: 'Complete a reserva de emergência',
-        detail: `O ideal são 6 meses de gastos (${brl(goal)}) em aplicações de resgate rápido, como Tesouro Selic ou CDB com liquidez diária. Hoje há cerca de ${brl(liquid)}.`,
+        title: 'Reserva de emergência abaixo de 6 meses de gastos',
+        detail: `Seis meses de gastos são ${brl(goal)}. Em dinheiro que sai rápido há ${brl(liquid)} (${input.reserve.marked ? 'conta mais o que você marcou na meta de reserva' : 'conta mais aplicações de baixo risco com resgate em 1 dia'}).`,
         amount: goal - liquid,
       });
     }
@@ -281,24 +295,25 @@ export function suggestions(input: SuggestionInput): Suggestion[] {
   const rows = allocation(input.investments, input.targets);
   if (input.investments.length > 0 && rows.every((r) => r.targetPct === null)) {
     out.push({
+      key: 'alocacao-alvo',
+      target: { tab: 'settings', sub: 'metas' },
       kind: 'carteira',
       priority: 3,
-      title: 'Defina a alocação-alvo da carteira',
-      detail: 'Diga quanto quer em renda fixa, ações, FIIs, exterior etc. Com isso eu aponto o que comprar a cada aporte.',
+      title: 'Alocação-alvo da carteira ainda não definida',
+      detail: 'Com o percentual que você quer em cada classe, o app mostra a distância entre a carteira e a sua meta.',
     });
   }
   for (const r of rows) {
     if (r.targetPct === null || r.diff === null) continue;
     const drift = r.pct - r.targetPct;
     if (Math.abs(drift) >= 5) {
-      const buy = drift < 0;
       out.push({
+        key: `alocacao:${r.assetClass}`,
+        target: { tab: 'portfolio' },
         kind: 'carteira',
-        priority: 2,
+        priority: 3,
         title: `${r.assetClass}: ${Math.round(r.pct)}% da carteira, meta de ${r.targetPct}%`,
-        detail: buy
-          ? `Direcione os próximos aportes para ${r.assetClass} até somar ${brl(r.diff)}.`
-          : `Está ${brl(-r.diff)} acima da meta. Em vez de vender (e pagar IR), pare de aportar aqui até a meta se ajustar.`,
+        detail: `Está ${brl(Math.abs(r.diff))} ${drift < 0 ? 'abaixo' : 'acima'} da meta que você definiu.`,
         amount: Math.abs(r.diff),
       });
     }
@@ -310,10 +325,12 @@ export function suggestions(input: SuggestionInput): Suggestion[] {
     const risky = i.assetClass === 'Ações' || i.assetClass === 'FIIs' || i.assetClass === 'Outros';
     if (risky && total > 0 && i.balance / total > 0.2) {
       out.push({
+        key: `concentracao:${i.id}`,
+        target: { tab: 'portfolio', sub: 'risco' },
         kind: 'carteira',
         priority: 2,
         title: `${i.code ?? i.name} é ${Math.round((i.balance / total) * 100)}% da carteira`,
-        detail: 'Um único ativo de risco acima de 20% deixa o patrimônio exposto a um só papel. Considere diversificar com os próximos aportes.',
+        detail: 'Um único ativo de risco com mais de 20% da carteira: o resultado dela passa a depender muito dele.',
       });
     }
   }
@@ -324,10 +341,12 @@ export function suggestions(input: SuggestionInput): Suggestion[] {
     const netReturn = input.referenceRate * 0.85; // rendimento aproximado após IR
     if (l.annualRate > netReturn) {
       out.push({
+        key: `divida:${l.id}`,
+        target: { tab: 'networth', sub: 'dividas' },
         kind: 'divida',
         priority: l.annualRate > input.referenceRate * 1.5 ? 1 : 3,
         title: `${l.name} custa ${l.annualRate.toFixed(1)}% ao ano`,
-        detail: `É mais que o rendimento líquido da renda fixa (cerca de ${netReturn.toFixed(1)}% ao ano). Depois da reserva de emergência completa, amortizar reduzindo o prazo tende a valer mais do que investir esse dinheiro.`,
+        detail: `É mais que o rendimento líquido aproximado da renda fixa hoje (${netReturn.toFixed(1)}% ao ano).`,
       });
     }
   }

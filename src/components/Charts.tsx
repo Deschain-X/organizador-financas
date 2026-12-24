@@ -3,12 +3,30 @@ import { CalendarDays, Flag, PiggyBank, TriangleAlert } from 'lucide-react';
 import type { Dashboard } from '../../shared/types';
 import { brl, monthLabel, pct } from '../api';
 
-export const compact = (v: number) =>
-  Math.abs(v) >= 1_000_000 ? `${(v / 1_000_000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mi` : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)} mil` : String(Math.round(v));
+/** Número curto com a precisão que o valor pede: 1.250 vira "1,3 mil", 137.400 vira "137 mil", 1.725.000 vira "1,73 mi". */
+export const compact = (v: number) => {
+  const a = Math.abs(v);
+  const f = (x: number, d: number) => x.toLocaleString('pt-BR', { maximumFractionDigits: d });
+  return a >= 999_500 ? `${f(v / 1_000_000, a >= 10_000_000 ? 1 : 2)} mi` : a >= 1000 ? `${f(v / 1000, a < 10_000 ? 1 : 0)} mil` : f(v, 0);
+};
 const compactBrl = (v: number) => `R$ ${compact(v)}`;
 
-export const axis = { stroke: 'var(--text-secondary)', fontSize: 11.5, tickLine: false, axisLine: false } as const;
+export const axis = { stroke: 'var(--text-secondary)', fontSize: 12, tickLine: false, axisLine: false } as const;
 const grid = <CartesianGrid vertical={false} stroke="var(--grid)" />;
+
+/** Rótulos do eixo para uma faixa de valores: aumenta as casas até dois rótulos vizinhos não saírem iguais. */
+export const axisFormat = (values: number[]) => {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  // Faixa estreita em número grande (1,163 mi a 1,168 mi): o eixo usa passos menores que um quarto da faixa.
+  const step = (max - min) / 5 || 1;
+  return (v: number) => {
+    const a = Math.max(Math.abs(min), Math.abs(max));
+    const unit = a >= 1_000_000 ? 1_000_000 : a >= 1000 ? 1000 : 1;
+    const digits = Math.min(3, Math.max(0, Math.ceil(-Math.log10(step / unit))));
+    return `${(v / unit).toLocaleString('pt-BR', { maximumFractionDigits: digits })}${unit === 1_000_000 ? ' mi' : unit === 1000 ? ' mil' : ''}`;
+  };
+};
 
 /**
  * Cores das classes da carteira, sempre na mesma ordem (roxo, laranja, azul, dourado, rosa e azul-céu; os valores ficam em --class-1 a --class-6 no styles.css).
@@ -75,7 +93,7 @@ export function NetWorthMonthlyChart({ rows }: { rows: Dashboard['netWorthMonthl
             </defs>
             {grid}
             <XAxis dataKey="month" tickFormatter={monthLabel} {...axis} minTickGap={18} />
-            <YAxis tickFormatter={compact} {...axis} width={62} tickCount={4} domain={['auto', 'auto']} />
+            <YAxis tickFormatter={axisFormat(rows.flatMap((r) => [r.netWorth, r.invested]))} {...axis} width={66} tickCount={4} domain={['auto', 'auto']} />
             <Tooltip
               cursor={{ stroke: 'var(--text-secondary)', strokeWidth: 1 }}
               content={({ active, payload }) => {
@@ -150,8 +168,8 @@ export function NetWorthDailyChart({ rows, month, monthlyYield }: { rows: Dashbo
             </defs>
             {grid}
             <XAxis dataKey="day" {...axis} ticks={[1, 5, 10, 15, 20, 25, lastDay]} />
-            <YAxis tickFormatter={compact} {...axis} width={62} tickCount={4} domain={['auto', 'auto']} />
-            <ReferenceLine x={t} stroke="var(--text-secondary)" strokeDasharray="2 4" label={{ value: 'hoje', position: 'insideTopLeft', fontSize: 11, fill: 'var(--text-secondary)' }} />
+            <YAxis tickFormatter={axisFormat(data.flatMap((r) => [r.nw, r.proj]).filter((v): v is number => v !== null))} {...axis} width={66} tickCount={4} domain={['auto', 'auto']} />
+            <ReferenceLine x={t} stroke="var(--text-secondary)" strokeDasharray="2 4" label={{ value: 'hoje', position: 'insideTopLeft', fontSize: 12, fill: 'var(--text-secondary)' }} />
             <Tooltip
               cursor={{ stroke: 'var(--text-secondary)', strokeWidth: 1 }}
               content={({ active, payload }) => {
@@ -253,7 +271,7 @@ export function ProjectionChart({ points, goal }: { points: ProjectionPoint[]; g
   return (
     <div style={{ height: 320 }}>
       <ResponsiveContainer>
-        <AreaChart data={points} margin={{ top: 22, right: 12, bottom: 0, left: 0 }}>
+        <AreaChart data={points.map((p) => ({ ...p, range: [p.low, p.high] }))} margin={{ top: 22, right: 12, bottom: 0, left: 0 }}>
           {grid}
           <XAxis dataKey="label" {...axis} minTickGap={20} />
           <YAxis tickFormatter={compact} {...axis} width={62} tickCount={5} />
@@ -273,15 +291,14 @@ export function ProjectionChart({ points, goal }: { points: ProjectionPoint[]; g
               );
             }}
           />
-          <Area type="monotone" dataKey="high" stroke="none" fill="var(--series-1)" fillOpacity={0.06} animationDuration={1000} />
-          <Area type="monotone" dataKey="contributed" stackId="t" stroke="var(--series-2)" strokeWidth={2} fill="var(--series-2)" fillOpacity={0.22} animationDuration={1000} />
-          <Area type="monotone" dataKey="growth" stackId="t" stroke="var(--series-1)" strokeWidth={2} fill="var(--series-1)" fillOpacity={0.16} animationDuration={1200}
+          <Area type="monotone" dataKey="range" stroke="var(--series-1)" strokeOpacity={0.55} strokeDasharray="4 4" strokeWidth={1.5} fill="var(--series-1)" fillOpacity={0.2} animationDuration={1000} />
+          <Area type="monotone" dataKey="contributed" stroke="var(--series-2)" strokeWidth={2} fill="none" animationDuration={1000} />
+          <Area type="monotone" dataKey="total" stroke="var(--series-1)" strokeWidth={2.5} fill="none" animationDuration={1200}
             dot={(p: object) => <EndDot key={`d${(p as { index: number }).index}`} {...(p as object)} value={lastTotal} count={points.length} color="var(--series-1)" />}
             activeDot={{ r: 6, fill: 'var(--series-1)', stroke: 'var(--surface-1)', strokeWidth: 2 }} />
-          <Area type="monotone" dataKey="low" stroke="var(--series-1)" strokeOpacity={0.6} strokeDasharray="4 4" strokeWidth={1.5} fill="none" animationDuration={1000} />
           {goal !== null && (
             <ReferenceLine y={goal} stroke="var(--text-secondary)" strokeWidth={1.5} strokeDasharray="6 4"
-              label={{ value: `Meta ${compactBrl(goal)}`, position: 'insideTopLeft', fill: 'var(--text-secondary)', fontSize: 11.5, fontWeight: 600 }} />
+              label={{ value: `Meta ${compactBrl(goal)}`, position: 'insideTopRight', fill: 'var(--text-secondary)', fontSize: 12, fontWeight: 600 }} />
           )}
         </AreaChart>
       </ResponsiveContainer>

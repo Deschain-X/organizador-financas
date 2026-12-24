@@ -2,9 +2,10 @@ import type { Dashboard } from '../../shared/types';
 import { brl, monthLabel, pct } from '../api';
 import { IncomeExpenseChart, NetWorthDailyChart, NetWorthMonthlyChart } from './Charts';
 import { assetProjection } from '../../shared/history';
-import { SuggestionList } from './Suggestions';
+import { Attention, Suggestions } from './Suggestions';
+import { navigate } from '../nav';
 import { Money } from './Money';
-import { CalendarClock, CalendarRange, Target, ChartColumn, ChartLine, Gem, Landmark, Lightbulb, ShoppingBag, Telescope, TrendingUp } from 'lucide-react';
+import { CalendarClock, CalendarRange, Target, ChartColumn, ChartLine, Gem, Landmark, ShoppingBag, Telescope, TrendingUp } from 'lucide-react';
 import { Ic } from './Ic';
 import { useMemo } from 'react';
 import { detectSubscriptions } from '../../shared/subscriptions';
@@ -13,9 +14,7 @@ import { Journey } from './Journey';
 import { goalProgress } from '../../shared/goals';
 import { useValuation, ValuationToggle } from './Valuation';
 
-type GoTo = (tab: 'overview' | 'goals' | 'subs' | 'spending' | 'portfolio' | 'projection' | 'suggestions' | 'settings') => void;
-
-export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
+export function Overview({ data, reload }: { data: Dashboard; reload: () => Promise<void> }) {
   const { netWorth: nw, spending } = data;
   const monthlyYield = assetProjection(data.investments, data.rates, 0).reduce((t, a) => t + a.monthlyYield, 0);
   const [curve, setValuation] = useValuation();
@@ -37,35 +36,37 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
         <div className="notice">
           Ainda não há dados. Configure a conexão automática com seus bancos (MeuPluggy) no arquivo <code>.env</code>, ou cadastre contas,
           investimentos e o financiamento à mão em{' '}
-          <button className="btn link" onClick={() => goTo('settings')}>Contas e ajustes</button>.
+          <button className="btn link" onClick={() => navigate({ tab: 'settings', sub: 'cadastro' })}>Ajustes</button>.
         </div>
       )}
+      {!empty && <Attention data={data} reload={reload} />}
+
       <div className="kpis">
         <div className="card tile hero">
-          <div className="hero-head"><div className="label"><Ic icon={Gem} />Patrimônio líquido</div>{Math.abs(delta) > 10 && <ValuationToggle curve={curve} onChange={setValuation} light />}</div>
+          <div className="hero-head"><button className="label tile-link" onClick={() => navigate({ tab: 'networth' })}><Ic icon={Gem} />Patrimônio líquido</button>{Math.abs(delta) > 10 && <ValuationToggle curve={curve} onChange={setValuation} light />}</div>
           <div className={`value ${nw.netWorth < 0 ? 'neg' : ''}`}><Money value={nw.netWorth} /></div>
           {Math.abs(delta) > 10 && <div className="sub">{curve ? `na curva; a mercado ${brl(other)}` : `a mercado; na curva ${brl(other)}`}</div>}
           <div className="sub">Bens {brl(nw.assets)} menos dívidas {brl(nw.liabilities)}</div>
         </div>
-        <div className="card tile">
+        <button className="card tile as-btn" onClick={() => navigate({ tab: 'portfolio' })}>
           <div className="label"><Ic icon={TrendingUp} tone="gold" />Investido</div>
           <div className="value"><Money value={nw.invested} /></div>
           <div className="sub">{data.investments.length} aplicações</div>
-        </div>
-        <div className="card tile">
+        </button>
+        <button className="card tile as-btn" onClick={() => navigate({ tab: 'networth' })}>
           <div className="label"><Ic icon={Landmark} tone="blue" />Em conta</div>
           <div className="value"><Money value={nw.cash} /></div>
           <div className="sub">{data.accounts.filter((a) => a.kind === 'conta' || a.kind === 'poupanca').length} contas
             {nw.property > 0 && ` · bens ${brl(nw.property)}`}</div>
-        </div>
-        <div className="card tile">
+        </button>
+        <button className="card tile as-btn" onClick={() => navigate({ tab: 'spending' })}>
           <div className="label"><Ic icon={ShoppingBag} tone="gold" />Gastos do mês</div>
           <div className="value"><Money value={spending.expenses} /></div>
           <div className="sub">
             Renda {brl(spending.income)}
             {spending.savingsRate !== null && ` · poupou ${pct(spending.savingsRate * 100)}`}
           </div>
-        </div>
+        </button>
       </div>
 
       {!empty && <Journey data={data} />}
@@ -74,13 +75,13 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
         <div className="card">
           <div className="card-head">
             <h2><Ic icon={Target} tone="gold" size="sm" />Suas metas</h2>
-            <button className="btn link" onClick={() => goTo('goals')}>Ver metas</button>
+            <button className="btn link" onClick={() => navigate({ tab: 'networth', sub: 'metas' })}>Ver metas</button>
           </div>
           <div className="goal-strip">
             {data.goals.map((g) => {
               const p = goalProgress(g, data, todayIso);
               return (
-                <button key={g.id} className="goal-mini" onClick={() => goTo('goals')}>
+                <button key={g.id} className="goal-mini" onClick={() => navigate({ tab: 'networth', sub: 'metas' })}>
                   <span className="gm-top"><b>{g.name}</b><em>{pct(Math.floor(p.pct * 10) / 10)}</em></span>
                   <span className="gm-track"><i style={{ width: `${Math.max(1.5, p.pct)}%` }} /></span>
                   <small>{p.done ? 'Meta batida' : `${g.kind === 'divida' ? 'ainda deve' : 'falta'} ${brl(p.remaining)}${p.eta ? ` · nesse ritmo, ${monthLabel(p.eta)}` : ''}`}</small>
@@ -114,14 +115,14 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
           <b>Quanto o seu patrimônio pode virar?</b>
           <div className="muted">Brinque com aportes, rendimento e prazo e veja suas próximas conquistas.</div>
         </div>
-        <button className="btn primary" onClick={() => goTo('projection')}>Ver projeções</button>
+        <button className="btn primary" onClick={() => navigate({ tab: 'projection' })}>Ver projeções</button>
       </div>
 
       {upcoming.length > 0 && (
         <div className="card">
           <div className="card-head">
             <h2><Ic icon={CalendarClock} tone="gold" size="sm" />Próximas cobranças</h2>
-            <button className="btn link" onClick={() => goTo('subs')}>Ver assinaturas</button>
+            <button className="btn link" onClick={() => navigate({ tab: 'spending', sub: 'assinaturas' })}>Ver assinaturas</button>
           </div>
           <div className="upcoming">
             {upcoming.map((s) => {
@@ -142,17 +143,7 @@ export function Overview({ data, goTo }: { data: Dashboard; goTo: GoTo }) {
         </div>
       )}
 
-      {data.suggestions.length > 0 && (
-        <div className="card">
-          <h2><Ic icon={Lightbulb} tone="gold" size="sm" />Principais sugestões</h2>
-          <SuggestionList items={data.suggestions.slice(0, 3)} />
-          {data.suggestions.length > 3 && (
-            <button className="btn link" onClick={() => goTo('suggestions')}>
-              Ver todas as {data.suggestions.length} sugestões
-            </button>
-          )}
-        </div>
-      )}
+      {!empty && <Suggestions data={data} reload={reload} />}
     </div>
   );
 }
