@@ -3,8 +3,8 @@ import request from 'supertest';
 import { createApp } from './app';
 import { openDb } from './db';
 import { parseStatement } from './importers';
-import { loanAnnualRate, mapTransaction, syncPluggy, type PluggyLike } from './pluggy';
-import { fetchQuote, refreshQuotes } from './quotes';
+import { loanAnnualRate, mapTransaction, purchaseFrom, syncPluggy, type PluggyLike } from './pluggy';
+import { fetchQuote, refreshIpca, refreshQuotes } from './quotes';
 import { foreignGain, maturityProjection } from '../shared/history';
 
 const setup = (password?: string) => {
@@ -283,8 +283,9 @@ describe('Pix na conta', () => {
   it('Pix para a corretora não é gasto', () => {
     expect(pix(-10000, { documentNumber: { type: 'CNPJ', value: '02.332.886/0001-04' }, name: 'XP Investimentos CCTVM' }).category).toBe('Transferências');
   });
-  it('Pix recebido não é renda nem gasto', () => {
-    expect(pix(200, { documentNumber: { type: 'CPF', value: '999.888.777-66' }, name: 'Joao Silva' }).category).toBe('Transferências');
+  it('Pix recebido de pessoa física é atendimento (ganho); de empresa é transferência', () => {
+    expect(pix(200, { documentNumber: { type: 'CPF', value: '999.888.777-66' }, name: 'Joao Silva' }).category).toBe('Atendimentos');
+    expect(pix(200, { documentNumber: { type: 'CNPJ', value: '12.345.678/0001-90' }, name: 'Empresa X LTDA' }).category).toBe('Transferências');
   });
 });
 
@@ -319,5 +320,198 @@ describe('estorno que chega como débito', () => {
     const t = mapTransaction({ id: 'e', accountId: 'xp', date: new Date('2026-11-25T12:00:00Z'), description: 'EST ANUIDADE CARTAO', amount: 350, type: 'DEBIT' } as never, true);
     expect(t.amount).toBe(350);
     expect(t.category).toBe('Tarifas e juros');
+  });
+});
+
+describe('gasto fixo (financiamento)', () => {
+  it('vira um lançamento por mês e entra nos gastos', async () => {
+    const { db, app } = setup();
+    const r = await request(app).put('/api/fixed-expenses').send([{ description: 'Financiamento imobiliário (Caixa)', amount: 2500, category: 'Moradia', day: 5, since: '2026-01' }]);
+    expect(r.status).toBe(200);
+    const fixed = db.transactions().filter((t) => t.id.startsWith('fixed:'));
+    expect(fixed).toHaveLength(12);
+    expect(fixed.every((t) => t.amount === -2500 && t.category === 'Moradia')).toBe(true);
+    const d = await request(app).get('/api/dashboard');
+    expect(d.body.fixedExpenses).toHaveLength(1);
+    expect(d.body.spending.expenses).toBe(2500);
+    await request(app).put('/api/fixed-expenses').send([]);
+    expect(db.transactions().filter((t) => t.id.startsWith('fixed:'))).toHaveLength(0);
+  });
+});
+
+describe('ficha dos fundos', () => {
+  it('usa a rentabilidade estimada do fundo na projeção', async () => {
+    const { assetProjection } = await import('../shared/history');
+    const { fundProfile } = await import('../shared/funds');
+    expect(fundProfile({ name: 'ARX Fuji FIC de FIF RF CP RL' })?.expectedRate).toBe(14.5);
+    expect(fundProfile({ name: 'Recovery GPA/CBD II FIM CP RL – Subclasse A' })?.expectedRate).toBe(0);
+    const inv = { id: 'x', name: 'Kapitalo K10 Advisory FIF em Cotas de FIM', institution: 'XP', assetClass: 'Multimercado', balance: 1000, status: 'active', twelveMonthRate: 12.09 } as never;
+    const [p] = assetProjection([inv], { cdi: 14, ipca: 4.5 } as never, 1);
+    expect(p.basis).toBe('estimada');
+    expect(p.rate).toBe(13);
+  });
+});
+
+describe('Pix devolvido: mesma pessoa', () => {
+  const base = { accountId: 'nu', source: 'pluggy' as const };
+  it('só pareia quando volta da mesma pessoa (ou sem nome)', () => {
+    const db = openDb(':memory:');
+    db.upsertTransaction({ ...base, id: 'k1', date: '2026-07-21', description: 'Transferência enviada pelo Pix|CARLOS SOUZA', amount: -270, category: 'Outros gastos' });
+    db.upsertTransaction({ ...base, id: 'k2', date: '2026-07-21', description: 'Transferência Recebida|Carlos Souza', amount: 270, category: 'Transferências' });
+    db.upsertTransaction({ ...base, id: 'v1', date: '2026-03-02', description: 'Pix para Verônica Lima', amount: -200, category: 'Outros gastos' });
+    db.upsertTransaction({ ...base, id: 'v2', date: '2026-03-02', description: 'Pix de VERONICA LIMA', amount: 200, category: 'Transferências' });
+    db.upsertTransaction({ ...base, id: 'j1', date: '2026-04-02', description: 'Pix para Joyce', amount: -200, category: 'Outros gastos' });
+    db.upsertTransaction({ ...base, id: 'j2', date: '2026-04-02', description: 'Pix de Carla', amount: 200, category: 'Transferências' });
+    expect(db.pairReversals()).toBe(2);
+    const cat = Object.fromEntries(db.transactions().map((t) => [t.id, t.category]));
+    expect(cat.k1).toBe('Transferências');
+    expect(cat.v1).toBe('Transferências');
+    expect(cat.j1).toBe('Outros gastos');
+  });
+  it('recebeu e devolveu o mesmo valor à mesma pessoa em poucos dias', () => {
+    const db = openDb(':memory:');
+    db.upsertTransaction({ ...base, id: 'm1', date: '2026-01-12', description: 'Pix de Marilza Souza', amount: 356.4, category: 'Transferências' });
+    db.upsertTransaction({ ...base, id: 'm2', date: '2026-01-20', description: 'Pix para MARILZA SOUZA', amount: -356.4, category: 'Outros gastos' });
+    db.upsertTransaction({ ...base, id: 'r1', date: '2026-07-16', description: 'Pix de Claudia', amount: 300, category: 'Transferências' });
+    db.upsertTransaction({ ...base, id: 'r2', date: '2026-07-16', description: 'Pix para Claudia', amount: -100, category: 'Outros gastos' });
+    expect(db.pairReversals()).toBe(1);
+    const cat = Object.fromEntries(db.transactions().map((t) => [t.id, t.category]));
+    expect(cat.m2).toBe('Transferências');
+    expect(cat.r2).toBe('Outros gastos');
+  });
+  it('crédito de confiança revertido não mexe nos gastos', () => {
+    const db = openDb(':memory:');
+    db.upsertTransaction({ ...base, id: 'c1', date: '2026-06-22', description: 'Crédito de confiança de Adaptaorg', amount: 1188, category: 'Assinaturas' });
+    db.upsertTransaction({ ...base, id: 'c2', date: '2026-07-05', description: 'Reversão do Crédito de confiança', amount: -1188, category: 'Assinaturas' });
+    expect(db.pairReversals()).toBe(1);
+    expect(db.transactions().every((t) => t.category === 'Transferências')).toBe(true);
+  });
+});
+
+describe('ignorar lançamento', () => {
+  it('ignorar uma parcela ignora todas, inclusive as futuras, e sai dos gastos', () => {
+    const db = openDb(':memory:');
+    const p = (id: string, n: number, date: string) => ({ id, accountId: 'nu', date, description: `Adaptaorg ${n}/12`, amount: -99, category: 'Educação' as const, source: 'pluggy' as const });
+    db.upsertTransaction(p('a', 3, '2026-08-11'));
+    db.upsertTransaction(p('b', 7, '2026-12-11'));
+    expect(db.learnCategory('a', 'Ignorado')).toBe(2);
+    db.upsertTransaction(p('c', 8, '2027-01-11'));
+    expect(db.transactions().every((t) => t.category === 'Ignorado')).toBe(true);
+  });
+});
+
+describe('Transferência Recebida|NOME (sem dados do Pix)', () => {
+  const tx = (description: string, amount: number) => mapTransaction({
+    id: 't', accountId: 'a', date: new Date('2026-05-10T12:00:00Z'), description, amount: Math.abs(amount), type: amount < 0 ? 'DEBIT' : 'CREDIT',
+  } as never, false, null, 'ANDRE DA SILVA SOUZA');
+  it('de outra pessoa é atendimento; do próprio titular é transferência', () => {
+    expect(tx('Transferência Recebida|Luiz Rocha', 250).category).toBe('Atendimentos');
+    expect(tx('Transferência Recebida|ANDRE DA SILVA SOUZA', 3000).category).toBe('Transferências');
+    expect(tx('Transferência enviada pelo Pix|ANDRE SOUZA', -3000).category).toBe('Transferências');
+    expect(tx('Transferência enviada pelo Pix|Padaria Pao Bom', -40).category).not.toBe('Transferências');
+  });
+});
+
+describe('compra em dólar', () => {
+  it('usa o valor em reais (amountInAccountCurrency), não o valor em dólar', () => {
+    const t = mapTransaction({ id: 'u', accountId: 'nu', date: new Date('2026-09-10T12:00:00Z'), description: '1Password', amount: 71.88, amountInAccountCurrency: 402.5, currencyCode: 'USD', type: 'DEBIT' } as never, true);
+    expect(t.amount).toBe(-402.5);
+    const b = mapTransaction({ id: 'b', accountId: 'nu', date: new Date('2026-09-10T12:00:00Z'), description: 'Padaria', amount: 20, amountInAccountCurrency: null, currencyCode: 'BRL', type: 'DEBIT' } as never, true);
+    expect(b.amount).toBe(-20);
+  });
+});
+
+describe('regra aprendida sobrevive à mudança de formato', () => {
+  it('"Transferência enviada pelo Pix|LUIZA X" e "Pix para LUIZA X" são a mesma regra', () => {
+    const db = openDb(':memory:');
+    db.upsertTransaction({ id: 'a', accountId: 'nu', date: '2026-02-01', description: 'Transferência enviada pelo Pix|LUIZA X', amount: -50, category: 'Outros gastos', source: 'pluggy' });
+    db.learnCategory('a', 'Consultório');
+    db.upsertTransaction({ id: 'b', accountId: 'nu', date: '2026-03-01', description: 'Pix para LUIZA X', amount: -50, category: 'Outros gastos', source: 'pluggy' });
+    expect(db.transactions().find((t) => t.id === 'b')?.category).toBe('Consultório');
+  });
+});
+
+describe('metas e inflação', () => {
+  it('salva as metas limpas e devolve no painel', async () => {
+    const { app } = setup();
+    const res = await request(app).put('/api/goals').send([
+      { name: 'Dois milhões', kind: 'patrimonio', target: 2_000_000, startValue: 1_500_000, deadline: '2030-12' },
+      { name: 'Quebrada', kind: 'nada', target: 1, startValue: 0 },
+    ]);
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    const dash = await request(app).get('/api/dashboard');
+    expect(dash.body.goals[0]).toMatchObject({ name: 'Dois milhões', kind: 'patrimonio', target: 2_000_000, deadline: '2030-12', startDate: '2026-12-12' });
+  });
+
+  it('baixa o IPCA mensal do Banco Central e monta o índice (projeção onde falta)', async () => {
+    const { app, db } = setup();
+    let calls = 0;
+    const fetcher = (async (url: string) => {
+      calls++;
+      expect(url).toContain('bcdata.sgs.433');
+      return { ok: true, json: async () => [{ data: '01/10/2026', valor: '0.50' }, { data: '01/11/2026', valor: '0.40' }] };
+    }) as never;
+    await refreshIpca(db, fetcher, '2026-12-12');
+    await refreshIpca(db, fetcher, '2026-12-12');
+    // 2016–2019 uma vez e 2020 até hoje (a API aceita no máximo 10 anos por consulta); no mesmo dia não busca de novo.
+    expect(calls).toBe(2);
+    expect(db.getSetting('ipcaMonthly', {})).toEqual({ '2026-10': 0.5, '2026-11': 0.4 });
+    db.setSetting('cdiDaily', { '2026-10-01': 0.05 });
+    const dash = (await request(app).get('/api/dashboard')).body;
+    expect(dash.ipcaOfficialThrough).toBe('2026-11');
+    expect(dash.ipcaIndex[0]).toEqual(['2026-09-30', 1]);
+    expect(dash.ipcaIndex[2][1]).toBeCloseTo(1.005 * 1.004, 6);
+    expect(dash.ipcaIndex).toHaveLength(4);
+  });
+});
+
+describe('compra do fundo pelas movimentações', () => {
+  it('soma compras menos vendas e pega a primeira data', () => {
+    const p = purchaseFrom([
+      { type: 'BUY', movementType: 'CREDIT', date: new Date('2026-01-01'), amount: 1000, netAmount: 1000, quantity: 1000 },
+      { type: 'BUY', movementType: 'CREDIT', date: new Date('2026-01-11'), amount: 1000, netAmount: 1000, quantity: 1000 },
+      { type: 'SELL', movementType: 'DEBIT', date: new Date('2026-08-01'), amount: 1500, netAmount: 1500, quantity: 1200 },
+    ] as never, 800);
+    // 800 cotas × preço médio de 1,00 = 800; data média entre as duas compras.
+    expect(p).toEqual({ date: '2026-01-06', amount: 800, multi: true });
+    expect(purchaseFrom([{ type: 'BUY', movementType: 'CREDIT', date: new Date('2026-02-24'), amount: 30000, netAmount: 30000 }] as never)).toEqual({ date: '2026-02-24', amount: 30000 });
+    expect(purchaseFrom([{ type: 'BUY', date: new Date('2026-01-01'), amount: 10 }, { type: 'SELL', date: new Date('2026-02-01'), amount: 5 }] as never, 3)).toBeNull();
+  });
+});
+
+describe('compra informada à mão', () => {
+  it('completa data e valor de compra e sobrevive à sincronização', async () => {
+    const { app } = setup();
+    const created = (await request(app).post('/api/investments').send({ name: 'Inco Ideale', institution: 'Inco', assetClass: 'Renda fixa', balance: 4413 })).body;
+    await request(app).post(`/api/investments/${encodeURIComponent(created.id)}/purchase`).send({ date: '2025-03-10' }).expect(400);
+    await request(app).post('/api/investments/nao-existe/purchase').send({ date: '2025-03-10', amount: 4000 }).expect(404);
+    await request(app).post(`/api/investments/${encodeURIComponent(created.id)}/purchase`).send({ date: '2025-03-10', usd: 700, fx: 5.8 }).expect(200);
+    const dash = (await request(app).get('/api/dashboard')).body;
+    const i = dash.investments.find((x: { id: string }) => x.id === created.id);
+    expect(i.purchaseDate).toBe('2025-03-10');
+    expect(i.amountOriginal).toBeCloseTo(4060);
+  });
+});
+
+describe('veículo pela FIPE', () => {
+  it('cadastra o carro, busca o preço e guarda como bem', async () => {
+    const db = openDb(':memory:');
+    let calls = 0;
+    const fetcher = (async (url: string) => {
+      calls++;
+      expect(url).toContain('/cars/024197-0/years/2023-5');
+      return { ok: true, json: async () => ({ price: 'R$ 80.251,00', referenceMonth: 'dezembro de 2026', model: '208 Griffe' }) };
+    }) as never;
+    const app = createApp({ db, status: { pluggy: null, quotes: null, error: null }, runSync: async () => 'ok', today: () => '2026-12-13', fetcher });
+    await request(app).post('/api/vehicles').send({ fipeCode: 'abc', yearId: '2023-5' }).expect(400);
+    const r = await request(app).post('/api/vehicles').send({ name: 'Peugeot 208 Griffe', fipeCode: '024197-0', yearId: '2023-5' }).expect(201);
+    expect(r.body.vehicle.price).toBe(80251);
+    const acc = db.accounts().find((a) => a.id === r.body.id)!;
+    expect(acc.kind).toBe('bem');
+    expect(acc.balance).toBe(80251);
+    const { refreshVehicles } = await import('./fipe');
+    await refreshVehicles(db, fetcher, '2026-12-20');
+    expect(calls).toBe(1); // mesmo mês: não consulta de novo
   });
 });

@@ -1,4 +1,8 @@
 import type { Dashboard } from '../shared/types';
+import type { Radar } from '../shared/radar';
+import type { CreditOverview } from '../server/credit';
+
+export type RadarPayload = Radar & { owned: string[]; cdi: number; ipca: number };
 
 async function call<T>(method: string, url: string, body?: unknown, contentType = 'application/json'): Promise<T> {
   const res = await fetch(`/api${url}`, {
@@ -13,6 +17,10 @@ async function call<T>(method: string, url: string, body?: unknown, contentType 
 
 export const api = {
   dashboard: () => call<Dashboard>('GET', '/dashboard'),
+  radar: () => call<RadarPayload>('GET', '/radar'),
+  credit: () => call<CreditOverview>('GET', '/credit'),
+  runCredit: () => call<CreditOverview>('POST', '/credit/run'),
+  refreshRadar: () => call<RadarPayload>('POST', '/radar/refresh'),
   sync: () => call<{ ok: boolean }>('POST', '/sync'),
   settings: () =>
     call<{ targets: Record<string, number>; budgets: Record<string, number>; referenceRate: number; ipcaProjection: number }>('GET', '/settings'),
@@ -31,6 +39,9 @@ export const api = {
   }) =>
     call('POST', '/foreign-positions', p),
   saveSettings: (s: object) => call('PUT', '/settings', s),
+  setSubscriptionCancelled: (key: string, cancelled: boolean) => call('PUT', '/subscriptions/cancelled', { key, cancelled }),
+  saveGoals: (list: object[]) => call('PUT', '/goals', list),
+  saveFixedExpenses: (list: object[]) => call('PUT', '/fixed-expenses', list),
   contribution: (amount: number) => call<Record<string, number>>('POST', '/contribution', { amount }),
   addTransaction: (t: object) => call('POST', '/transactions', t),
   setCategory: (id: string, category: string) => call('PATCH', `/transactions/${encodeURIComponent(id)}`, { category }),

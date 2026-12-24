@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocation, findRecurring, netWorth, splitContribution, suggestions, categoryReport, addMonths, spendByCategory, monthTotals } from './analysis';
+import { allocation, findRecurring, netWorth, netWorthByBank, bankLabel, splitContribution, suggestions, categoryReport, addMonths, spendByCategory, monthTotals } from './analysis';
 import { assetClassFromPluggy, assetClassFromTicker, categorize } from './categorize';
 import type { Account, Investment, Liability, Transaction } from './types';
 
@@ -51,9 +51,21 @@ describe('categorize', () => {
       expect(categorize(d, -30000)).toBe('Investimentos');
     expect(categorize('Débito automático', -100)).not.toBe('Investimentos');
   });
-  it('seguro do carro é transporte; juros de títulos são renda, amortização e resgate não', () => {
-    expect(categorize('bradesco', -1200)).toBe('Transporte');
-    expect(categorize('Porto Seguro Auto', -300)).toBe('Transporte');
+  it('seguro do carro é Carro; juros de títulos são renda, amortização e resgate não', () => {
+    expect(categorize('bradesco', -1200)).toBe('Carro');
+    expect(categorize('ONIX DISTRIBUIDORA', -250)).toBe('Carro');
+    expect(categorize('Wagner', -150)).toBe('Carro');
+    expect(categorize('GROWTH SUPPLEMENTS', -180)).toBe('Mercado');
+    expect(categorize('ABASTECEDORA X', -300, 'Utilities')).toBe('Carro');
+    expect(categorize('TAKTO*CREMERS', -1119)).toBe('Consultório');
+    expect(categorize('CLEANWHEY', -1277)).toBe('Mercado');
+    expect(categorize('Pix para MERCADO PAGO', -4450)).toBe('Compras');
+    expect(categorize('CINESCAPE', -40)).toBe('Lazer');
+    expect(categorize('BLIZZARD ENTERTAINMENT BATTLE.NET', -100)).toBe('Lazer');
+    expect(categorize('BATTLE.NET', -100)).toBe('Lazer');
+    expect(categorize('UBER *TRIP', -30)).toBe('Transporte');
+    expect(categorize('A. MELLO ESPORTES LTDA', -120)).toBe('Esporte');
+    expect(categorize('Porto Seguro Auto', -300)).toBe('Carro');
     expect(categorize('JIM.COM RAFAELA PINTO DE PORTO ALEGRE BR (parcela 2/3)', -1500)).toBe('Esporte');
     expect(categorize('Aula de tênis', -200)).toBe('Esporte');
     expect(categorize('Smart Fit mensalidade', -120)).toBe('Esporte');
@@ -109,6 +121,20 @@ describe('netWorth', () => {
     expect(r).toEqual({ assets: 55000, liabilities: 201200, netWorth: -146200, cash: 5000, invested: 50000, property: 0 });
     const withHouse = netWorth([acc('conta', 5000), acc('bem', 400000)], [], [loan]);
     expect(withHouse).toMatchObject({ assets: 405000, cash: 5000, property: 400000, netWorth: 205000 });
+  });
+});
+
+describe('netWorthByBank', () => {
+  it('agrupa por onde o dinheiro está, usando a custódia e não o emissor', () => {
+    const loan: Liability = { id: 'l', source: 'manual', institution: 'Caixa Econômica Federal', name: 'Financiamento', outstanding: 200000, installment: 2500, remainingInstallments: 300, annualRate: 9 };
+    const cdb = { ...inv('CDB Banco Inter', 'Renda fixa', 50000), institution: 'Banco Inter', custody: 'XP', gross: 52000 };
+    const nuCaixinha = { ...inv('Caixinha', 'Renda fixa', 3000), institution: 'Nu Pagamentos S.A.' };
+    const rows = netWorthByBank([acc('conta', 5000), acc('cartao', 1200)], [cdb, nuCaixinha, inv('PETR4', 'Ações', 10000)], [loan]);
+    expect(rows.map((r) => [r.bank, r.net])).toEqual([['XP', 60000], ['Nubank', 6800], ['Caixa', -200000]]);
+    expect(bankLabel('XP Global')).toBe('XP Global');
+    expect(bankLabel('MeuPluggy')).toBe('XP');
+    expect(rows[0].grossInvested).toBe(62000);
+    expect(bankLabel('Banco do Brasil S.A.')).toBe('Banco do Brasil');
   });
 });
 
@@ -183,5 +209,14 @@ describe('suggestions', () => {
   });
   it('encontra recorrentes', () => {
     expect(findRecurring(history, '2026-11').map((r) => r.label)).toEqual(expect.arrayContaining(['Netflix.com', 'Spotify']));
+  });
+});
+
+import { categorize as cat2 } from './categorize';
+describe('estacionamento e assinaturas antes das contas da casa', () => {
+  it('Claro Parking vai para Carro e Audible para Assinaturas; Claro celular segue em Contas da casa', () => {
+    expect(cat2('CLARO PARKING', -30)).toBe('Carro');
+    expect(cat2('Audible', -19.9)).toBe('Assinaturas');
+    expect(cat2('CLARO SA', -120)).toBe('Contas da casa');
   });
 });

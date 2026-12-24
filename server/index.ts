@@ -1,11 +1,26 @@
 import 'dotenv/config';
+import { trustSystemCertificates } from './radar';
 import { createApp, recordSnapshot, type SyncStatus } from './app';
 import { openDb } from './db';
 import { allItemIds, pluggyFromEnv, syncPluggy } from './pluggy';
-import { marketOpen, refreshMonthlyCloses, refreshQuotes } from './quotes';
+import { refreshVehicles } from './fipe';
+import { refreshRadar } from './radar';
+import { recordCreditRun } from './credit';
+import { marketOpen, refreshCdi, refreshIpca, refreshMonthlyCloses, refreshQuotes } from './quotes';
+
+// Bancos com certificado da ICP-Brasil (Caixa, Bradesco, Inter, Sicoob…) só abrem confiando nas raízes do Windows.
+trustSystemCertificates();
 
 const db = openDb();
-const status: SyncStatus = { pluggy: null, quotes: null, error: null };
+// Guarda a hora da última atualização no banco, para não aparecer "nunca" depois de reiniciar.
+const saved = db.getSetting<Partial<SyncStatus>>('syncStatus', {});
+const status: SyncStatus = new Proxy({ pluggy: saved.pluggy ?? null, quotes: saved.quotes ?? null, error: null } as SyncStatus, {
+  set(target, key, value) {
+    (target as unknown as Record<string | symbol, unknown>)[key] = value;
+    db.setSetting('syncStatus', { pluggy: target.pluggy, quotes: target.quotes });
+    return true;
+  },
+});
 const pluggy = pluggyFromEnv();
 
 async function syncBanks() {
@@ -17,6 +32,8 @@ async function syncBanks() {
     status.pluggy = new Date().toISOString();
     status.error = null;
     console.log('[sync] bancos atualizados', counts);
+    // Carteira nova ou mudada: roda o score de novo e registra o que mudou.
+    try { recordCreditRun(db, new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }), 'carteira'); } catch (e) { console.warn('[score]', (e as Error).message); }
     return counts;
   } catch (e) {
     status.error = `Bancos: ${(e as Error).message}`;
@@ -38,6 +55,10 @@ async function runAll() {
   const banks = await syncBanks().catch((e) => ({ error: (e as Error).message }));
   const quotes = await syncQuotes();
   await refreshMonthlyCloses(db).catch(() => {});
+  await refreshCdi(db).catch((e) => console.warn('[cdi]', (e as Error).message));
+  await refreshIpca(db).catch((e) => console.warn('[ipca]', (e as Error).message));
+  await refreshVehicles(db).catch((e) => console.warn('[fipe]', (e as Error).message));
+  await refreshRadar(db).catch((e) => console.warn('[radar]', (e as Error).message));
   recordSnapshot(db);
   return { banks, quotes };
 }
@@ -66,6 +87,9 @@ function scheduleQuotes() {
   }, quotesInterval());
 }
 scheduleQuotes();
+
+// Radar de produtos: confere a cada 3 horas e busca de novo quando muda o dia (ou se alguma fonte falhou).
+setInterval(() => void refreshRadar(db).catch((e) => console.warn('[radar]', (e as Error).message)), 3 * 60 * 60_000);
 
 // Foto diária do patrimônio, mesmo sem mudanças.
 setInterval(() => recordSnapshot(db), 60 * 60_000);

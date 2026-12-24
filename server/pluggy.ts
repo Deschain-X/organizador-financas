@@ -7,7 +7,7 @@ import type {
   Loan,
   Transaction as PTransaction,
 } from 'pluggy-sdk';
-import { assetClassFromPluggy, categorize } from '../shared/categorize';
+import { assetClassFromPluggy, categorize, normalize } from '../shared/categorize';
 import type { Account, CardBill, Investment, Liability, Transaction } from '../shared/types';
 import type { DB } from './db';
 
@@ -81,7 +81,7 @@ const OWN_INSTITUTIONS = /\bxp\b|nu ?pagamentos|nubank|banco do brasil|caixa eco
  * Pix e transferências: entre contas suas não é gasto; para empresa ou outra pessoa é gasto (compra por Pix,
  * pagamento de serviço). Devolve null quando não é transferência.
  */
-export function classifyTransfer(t: PTransaction, ownerDoc: string | null, amount: number): { category: Transaction['category']; description: string } | null {
+export function classifyTransfer(t: PTransaction, ownerDoc: string | null, amount: number, ownerName: string | null = null): { category: Transaction['category']; description: string } | null {
   const isTransfer = /\bpix\b|transfer|\bted\b|\bdoc\b/i.test(`${t.description} ${t.operationType ?? ''}`) || t.operationType === 'PIX';
   if (!isTransfer) return null;
   const pd = t.paymentData;
@@ -89,10 +89,22 @@ export function classifyTransfer(t: PTransaction, ownerDoc: string | null, amoun
   const me = amount < 0 ? pd?.payer : pd?.receiver;
   const otherDoc = onlyDigits(other?.documentNumber?.value);
   const myDoc = onlyDigits(me?.documentNumber?.value) || onlyDigits(ownerDoc);
-  const name = other?.name?.trim();
-  const sameOwner = (otherDoc && myDoc && otherDoc === myDoc) || /mesma titularidade|same person|entre contas/i.test(`${t.description} ${t.category ?? ''}`);
-  if (sameOwner || amount > 0) {
+  // Sem dados do Pix, o nome vem na descrição: "Transferência Recebida|NOME", "Transferência enviada pelo Pix|NOME".
+  const fromDesc = t.description.match(/transfer[eê]ncia (?:enviada|recebida)(?: pelo pix)?\s*\|\s*(.+)$/i)?.[1]?.trim();
+  const name = other?.name?.trim() || fromDesc;
+  const words = (s: string) => normalize(s).split(/\s+/).filter(Boolean);
+  const nameIsOwner = !!(name && ownerName && (() => {
+    const [a, b] = [words(name), words(ownerName)];
+    return a[0] === b[0] && (a.length < 2 || b.length < 2 || a[1] === b[1] || a.at(-1) === b.at(-1));
+  })());
+  const sameOwner = (otherDoc && myDoc && otherDoc === myDoc) || (!otherDoc && nameIsOwner) || /mesma titularidade|same person|entre contas/i.test(`${t.description} ${t.category ?? ''}`);
+  if (sameOwner) {
     return { category: 'Transferências', description: name ? `${amount < 0 ? 'Pix para' : 'Pix de'} ${name}` : t.description };
+  }
+  if (amount > 0) {
+    // Pix recebido de pessoa física = pagamento de atendimento do consultório (ganho). De empresa ou sem dados, transferência.
+    const fromPerson = name && other?.documentNumber?.type !== 'CNPJ' && !OWN_INSTITUTIONS.test(name);
+    return { category: fromPerson ? 'Atendimentos' : 'Transferências', description: name ? `Pix de ${name}` : t.description };
   }
   // Saída para terceiros
   const label = name ? `Pix para ${name}` : t.description;
@@ -104,10 +116,13 @@ export function classifyTransfer(t: PTransaction, ownerDoc: string | null, amoun
   return { category, description: label };
 }
 
-export function mapTransaction(t: PTransaction, isCard = false, ownerDoc: string | null = null): Transaction {
+export function mapTransaction(t: PTransaction, isCard = false, ownerDoc: string | null = null, ownerName: string | null = null): Transaction {
   // Alguns cartões (XP) mandam o estorno da anuidade como débito; estorno é sempre crédito.
   const isRefund = isCard && /^est\b|estorno/i.test(t.description.trim());
-  const amount = t.type === 'DEBIT' && !isRefund ? -Math.abs(t.amount) : Math.abs(t.amount);
+  // Compra em moeda estrangeira: amount vem em dólar; o valor em reais está em amountInAccountCurrency.
+  const foreign = !!t.currencyCode && t.currencyCode !== 'BRL' && !!t.amountInAccountCurrency;
+  const value = foreign ? t.amountInAccountCurrency! : t.amount;
+  const amount = t.type === 'DEBIT' && !isRefund ? -Math.abs(value) : Math.abs(value);
   const cc = t.creditCardMetadata;
   // Compra parcelada: cada parcela conta no mês em que entra na fatura, não no dia da compra.
   const installments = cc?.totalInstallments && cc.totalInstallments > 1 ? cc : null;
@@ -127,7 +142,7 @@ export function mapTransaction(t: PTransaction, isCard = false, ownerDoc: string
     accountId: `pluggy:${t.accountId}`,
     date: futureInstallment ? isoDate(billPost!) : isoDate(installments ? t.date : cc?.purchaseDate ?? t.date),
     ...(() => {
-      const transfer = isCard ? null : classifyTransfer(t, ownerDoc, amount);
+      const transfer = isCard ? null : classifyTransfer(t, ownerDoc, amount, ownerName);
       // Compras de renda fixa/pagamento de fatura têm prioridade sobre a regra de Pix.
       const byText = categorize(`${description} ${t.description}`, amount, t.category, isCard);
       if (transfer && !['Investimentos', 'Pagamento de fatura'].includes(byText)) return transfer;
@@ -143,6 +158,11 @@ export function mapInvestment(i: PInvestment, fallbackInstitution: string, now: 
     id: `pluggy:${i.id}`,
     source: 'pluggy',
     institution: i.institution?.name ?? fallbackInstitution,
+    // Onde a aplicação está guardada (a conexão), não o emissor do título.
+    custody: fallbackInstitution,
+    // Bruto antes do IR estimado (é o "saldo" que a XP mostra nos CDBs); balance é o líquido.
+    gross: i.amount ?? null,
+    ref: i.code ?? null,
     name: i.name,
     // Só ativos de bolsa têm ticker cotável; debêntures, CRIs etc. trazem códigos que não estão na B3 à vista.
     code: i.code && /^[A-Z]{4}\d{1,2}$/.test(i.code) && (i.type === 'EQUITY' || i.type === 'ETF') ? i.code : null,
@@ -171,6 +191,26 @@ export function withdrawalFrom(txs: InvestmentTransaction[]): { date: string; am
   const last = isoDate(sells[0].date);
   const amount = sells.filter((t) => isoDate(t.date) === last).reduce((s, t) => s + Math.abs(t.netAmount ?? t.amount ?? 0), 0);
   return { date: last, amount };
+}
+
+/**
+ * Valor aplicado e data da compra, pelas movimentações (para fundos que não informam).
+ * Uma compra só: valor e data dela. Várias compras ou resgates: custo = cotas de hoje × preço médio das compras,
+ * e a data é a média das compras pesada pelo valor (para o "ao ano" fazer sentido).
+ */
+export function purchaseFrom(txs: InvestmentTransaction[], currentQty?: number | null): { date: string; amount: number; multi?: boolean } | null {
+  const buys = txs.filter((t) => t.type === 'BUY' || (!t.type && t.movementType === 'CREDIT'));
+  if (!buys.length) return null;
+  const sells = txs.filter((t) => t.type === 'SELL' || (!t.type && t.movementType === 'DEBIT'));
+  const amt = (t: InvestmentTransaction) => Math.abs(t.netAmount ?? t.amount ?? 0);
+  if (buys.length === 1 && !sells.length) return amt(buys[0]) > 0 ? { date: isoDate(buys[0].date), amount: amt(buys[0]) } : null;
+  const buyQty = buys.reduce((s, t) => s + Math.abs(t.quantity ?? 0), 0);
+  const buyAmt = buys.reduce((s, t) => s + amt(t), 0);
+  // Sem quantidades não dá para separar o custo do que foi resgatado.
+  if (sells.length && (!buyQty || !currentQty)) return null;
+  const amount = sells.length ? currentQty! * (buyAmt / buyQty) : buyAmt;
+  const avgTime = buys.reduce((s, t) => s + new Date(t.date).getTime() * amt(t), 0) / buyAmt;
+  return amount > 0 ? { date: new Date(avgTime).toISOString().slice(0, 10), amount, multi: true } : null;
 }
 
 /** Converte a taxa do contrato para % ao ano (o Open Finance pode mandar fração e/ou taxa mensal). */
@@ -216,7 +256,7 @@ export async function syncPluggy(db: DB, client: PluggyLike, itemIds: string[], 
       counts.accounts++;
       const txs = await client.fetchAllTransactions(a.id, { dateFrom });
       for (const t of txs) {
-        db.upsertTransaction(mapTransaction(t, a.type === 'CREDIT', a.taxNumber ?? null));
+        db.upsertTransaction(mapTransaction(t, a.type === 'CREDIT', a.taxNumber ?? null, a.owner ?? null));
         counts.transactions++;
       }
       if (a.type === 'CREDIT' && client.fetchCreditCardBills) {
@@ -241,6 +281,23 @@ export async function syncPluggy(db: DB, client: PluggyLike, itemIds: string[], 
           }
           db.upsertInvestment(inv);
           continue;
+        }
+        // Fundo sem valor aplicado/data de compra: busca as movimentações uma vez por mês e completa.
+        if ((!inv.amountOriginal || !inv.purchaseDate) && client.fetchInvestmentTransactions) {
+          const cache = db.getSetting<Record<string, { checked: string; date?: string; amount?: number; multi?: boolean }>>('investmentPurchases3', {});
+          let c = cache[inv.id];
+          if (!c || c.checked < now.slice(0, 7)) {
+            const p = purchaseFrom((await client.fetchInvestmentTransactions(i.id).catch(() => ({ results: [] }))).results, inv.quantity);
+            c = { checked: now.slice(0, 7), ...(p ?? {}) };
+            cache[inv.id] = c;
+            db.setSetting('investmentPurchases3', cache);
+          }
+          // Compra única: vira o aplicado/data de compra do ativo. Vários aportes e resgates: o custo médio fica só
+          // para a ficha (costBasis no painel); a evolução do patrimônio segue desfazendo os resgates, como antes.
+          if (!c.multi) {
+            if (c.amount && !inv.amountOriginal) inv.amountOriginal = c.amount;
+            if (c.date && !inv.purchaseDate) inv.purchaseDate = c.date;
+          }
         }
         db.upsertInvestment(inv);
         counts.investments++;

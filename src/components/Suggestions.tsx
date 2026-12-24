@@ -1,22 +1,34 @@
 import type { Dashboard, Suggestion } from '../../shared/types';
-import { brl } from '../api';
+import { Money } from './Money';
+import { Building2, ChartPie, CircleAlert, Clock, PiggyBank, ShieldCheck, ShoppingCart, TriangleAlert } from 'lucide-react';
+import { Ic } from './Ic';
 
 const PRIORITY = { 1: 'Urgente', 2: 'Importante', 3: 'Quando puder' } as const;
-const KIND = { gasto: 'Gastos', carteira: 'Carteira', reserva: 'Reserva', divida: 'Dívidas' } as const;
+const KIND = {
+  gasto: { label: 'Gastos', icon: ShoppingCart, tone: 'gold' },
+  carteira: { label: 'Carteira', icon: ChartPie, tone: 'gold' },
+  reserva: { label: 'Reserva', icon: ShieldCheck, tone: 'blue' },
+  divida: { label: 'Dívidas', icon: Building2, tone: 'navy' },
+} as const;
+const PRIORITY_ICON = { 1: TriangleAlert, 2: CircleAlert, 3: Clock } as const;
 
 export function SuggestionList({ items }: { items: Suggestion[] }) {
   return (
     <div>
-      {items.map((s, i) => (
+      {items.map((s, i) => {
+        const P = PRIORITY_ICON[s.priority];
+        const k = KIND[s.kind];
+        return (
         <div className="sugg" key={i}>
-          <span className={`badge p${s.priority}`}>{PRIORITY[s.priority]}</span>
+          <span className={`badge p${s.priority}`}><P size={12} strokeWidth={2.2} />{PRIORITY[s.priority]}</span>
           <div>
             <div className="t">{s.title}</div>
             <div className="d">{s.detail}</div>
           </div>
-          <span className="muted hide-sm">{KIND[s.kind]}</span>
+          <span className="muted hide-sm kind"><Ic icon={k.icon} tone={k.tone} size="sm" />{k.label}</span>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -30,8 +42,8 @@ export function Suggestions({ data }: { data: Dashboard }) {
     <div className="stack">
       {savings > 0 && (
         <div className="card tile">
-          <div className="label">Economia possível seguindo as sugestões de gastos</div>
-          <div className="value pos">{brl(savings)} por mês</div>
+          <div className="label"><Ic icon={PiggyBank} tone="gold" />Economia possível seguindo as sugestões de gastos</div>
+          <div className="value pos"><Money value={savings} /> por mês</div>
         </div>
       )}
       <div className="card">
